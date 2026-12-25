@@ -2218,41 +2218,47 @@ async function memberPage(id) {
 
 // ---- admin ----
 
-async function adminPage() {
+// One tab to an address, such as /admin/schools, so an email opens the right one and a reload stays there.
+async function adminPage(tab) {
   if (!S.admin) return notFound();
   const d = await api("admin_overview");
   const act = async (action, body, done) => {
     try { await api(action, body); toast(done); } catch (x) { if (!(x instanceof Halt)) toast(x.message); }
     render();
   };
-  return {
-    title: "Admin",
-    html: '<div class="head"><h1>Admin</h1></div><div class="split">' +
-      '<section><h2>Waitlist</h2>' + (d.waiting.length ? d.waiting.map((w) => '<div class="item"><p class="names"><strong>' + person(w) + "</strong>, " + esc(w.email) + "</p>" +
+  const waitlist = '<div class="split"><section><h2>Waitlist</h2>' + (d.waiting.length ? d.waiting.map((w) => '<div class="item"><p class="names"><strong>' + person(w) + "</strong>, " + esc(w.email) + "</p>" +
         '<p class="sub">' + esc([w.schools || "No school", w.zip, CAME_FOR[w.role], w.links ? "Came by " + w.links + "'s link" : ""].filter(Boolean).join(". ")) + "</p>" +
         '<div class="actions"><button type="button" class="btn primary" data-let-in="' + esc(w.id) + '">Approve<span class="sr"> ' + esc(w.name) + "</span></button></div></div>").join("") : '<p class="sub">Nobody waiting.</p>') + "</section>" +
       '<section><h2>Offers to lead</h2>' + (d.offers.length ? d.offers.map((f) => '<div class="item"><p class="names"><strong>' + person(f.person) + "</strong>, " + esc(f.school) + (f.person.by_link ? ". Not approved yet." : "") + "</p>" +
-        '<div class="actions"><button type="button" class="btn primary" data-lead="' + esc(f.person.id) + '" data-at="' + esc(f.school_id) + '" data-on="1">Make lead</button><button type="button" class="btn" data-lead="' + esc(f.person.id) + '" data-at="' + esc(f.school_id) + '">Decline</button></div></div>').join("") : '<p class="sub">None.</p>') + "</section></div>" +
-      '<div class="split block">' +
-      '<section><h2>Schools to look at</h2>' + (d.school_requests.length ? d.school_requests.map((q) => '<div class="item"><p><strong>' + esc(q.school) + "</strong>, " + esc(q.city) + ", " + esc(q.state) + " " + esc(q.zip) + "</p>" +
+        '<div class="actions"><button type="button" class="btn primary" data-lead="' + esc(f.person.id) + '" data-at="' + esc(f.school_id) + '" data-on="1">Make lead</button><button type="button" class="btn" data-lead="' + esc(f.person.id) + '" data-at="' + esc(f.school_id) + '">Decline</button></div></div>').join("") : '<p class="sub">None.</p>') + "</section></div>";
+  const schools = '<div class="split"><div><section><h2>Schools to look at</h2>' + (d.school_requests.length ? d.school_requests.map((q) => '<div class="item"><p><strong>' + esc(q.school) + "</strong>, " + esc(q.city) + ", " + esc(q.state) + " " + esc(q.zip) + "</p>" +
         '<p class="sub names">' + (q.by ? "Added by " + person(q.by) + ". " : "") + plural(q.families, "family", "families") + "</p>" +
         '<div class="actions"><button type="button" class="btn primary" data-school="' + esc(q.id) + '" data-ok="1">Approve<span class="sr"> ' + esc(q.school) + '</span></button><button type="button" class="btn" data-school="' + esc(q.id) + '">Decline<span class="sr"> ' + esc(q.school) + "</span></button></div></div>").join("")
-        : '<p class="sub">None waiting.</p>') + "</section>" +
-      '<section><h2>Reports</h2>' + (d.reports.length ? d.reports.map((r) => '<div class="item"><p>' + esc(r.reason) + "</p>" +
+        : '<p class="sub">None waiting.</p>') + "</section>" + 
+      '<section class="block"><h2>Schools</h2>' + (d.schools.length ? '<ul class="people">' + d.schools.map((x) => "<li><span>" + esc(x.name) + '<span class="sub">, ' + esc(x.city) + ", " + esc(x.state) + (x.district ? ", " + esc(x.district) : "") + "</span></span>" +
+        '<span class="sub">' + plural(x.families, "family", "families") + "</span>" + (x.leads.some((l) => l.id === S.me.id) ? "" : '<button type="button" class="btn" data-lead="' + esc(S.me.id) + '" data-at="' + esc(x.id) + '" data-on="1">Lead it myself<span class="sr">, ' + esc(x.name) + "</span></button>") +
+        x.leads.map((l) => '<span class="lead-row"><span class="names">Lead: ' + person(l) + '</span><button type="button" class="linkish" data-lead="' + esc(l.id) + '" data-at="' + esc(x.id) + '">Remove<span class="sr"> ' + esc(l.name) + " as lead</span></button></span>").join("") + "</li>").join("") + "</ul>" : '<p class="sub">None yet.</p>') + "</section></div>" +
+      '<form id="school" class="panel" novalidate><h2>Add a school</h2><div class="block">' + schoolFields("name") + field("District", '<input type="text" name="district" maxlength="120">', "Optional") +
+      '</div><p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Add school</button></div></form></div>';
+  const reports = (d.reports.length ? d.reports.map((r) => '<div class="item"><p>' + esc(r.reason) + "</p>" +
         '<p class="sub names">From ' + person(r.reporter) + ", " + esc(fmtStamp(r.at, true)) + (r.sitter ? ". About " + esc(r.sitter.first_name) + ", whose parent is " + person(r.sitter.parent) : "") + (r.account ? ". About " + person(r.account) : "") + "</p>" +
         '<div class="actions">' + (r.sitter ? '<button type="button" class="btn" data-hide="' + esc(r.sitter.id) + '" data-on="' + (r.sitter.hidden ? "" : "1") + '">' + (r.sitter.hidden ? "Show " : "Hide ") + esc(r.sitter.first_name) + "</button>" : "") +
-        '<button type="button" class="btn" data-close-report="' + esc(r.id) + '">Close</button></div></div>').join("") : '<p class="sub">None open.</p>') + "</section></div>" +
-      '<section class="block"><h2>People</h2><div class="table-wrap"><table><thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Invited by</th><th scope="col">Sitters</th><th scope="col">Joined</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>' +
+        '<button type="button" class="btn" data-close-report="' + esc(r.id) + '">Close</button></div></div>').join("") : '<p class="empty">No open reports.</p>');
+  const people = '<div class="table-wrap"><table><thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Invited by</th><th scope="col">Sitters</th><th scope="col">Joined</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>' +
       d.people.map((p) => '<tr><th scope="row" class="names">' + person(p) + (p.status === "suspended" ? ' <span class="mark off">Suspended</span>' : "") + (p.waiting ? ' <span class="mark wait">Waiting</span>' : "") + "</th><td>" + esc(p.email) + "</td><td>" +
         esc(p.invited_by.map((x) => x.name).join(", ")) + "</td><td>" + esc(p.sitters) + "</td><td>" + esc(fmtStamp(p.at)) + '</td><td><div class="actions">' +
         (p.id === S.me.id ? "" : '<button type="button" class="btn" data-account="' + esc(p.id) + '" data-status="' + (p.status === "active" ? "suspended" : "active") + '">' + (p.status === "active" ? "Suspend" : "Restore") + '<span class="sr"> ' + esc(p.name) + "</span></button>") +
-        "</div></td></tr>").join("") + "</tbody></table></div></section>" +
-      '<div class="split block"><section><h2>Schools</h2><ul class="people">' + d.schools.map((x) => "<li><span>" + esc(x.name) + '<span class="sub">, ' + esc(x.city) + ", " + esc(x.state) + (x.district ? ", " + esc(x.district) : "") + "</span></span>" +
-        '<span class="sub">' + plural(x.families, "family", "families") + "</span>" + (x.leads.some((l) => l.id === S.me.id) ? "" : '<button type="button" class="btn" data-lead="' + esc(S.me.id) + '" data-at="' + esc(x.id) + '" data-on="1">Lead it myself<span class="sr">, ' + esc(x.name) + "</span></button>") +
-        x.leads.map((l) => '<span class="lead-row"><span class="names">Lead: ' + person(l) + '</span><button type="button" class="linkish" data-lead="' + esc(l.id) + '" data-at="' + esc(x.id) + '">Remove<span class="sr"> ' + esc(l.name) + " as lead</span></button></span>").join("") + "</li>").join("") + "</ul></section>" +
-      '<form id="school" class="panel" novalidate><h2>Add a school</h2><div class="block">' + schoolFields("name") + field("District", '<input type="text" name="district" maxlength="120">', "Optional") +
-      '</div><p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Add school</button></div></form></div>',
+        "</div></td></tr>").join("") + "</tbody></table></div>";
+  const PANES = [["waitlist", "Waitlist", waitlist, d.waiting.length + d.offers.length], ["schools", "Schools", schools, d.school_requests.length],
+    ["people", "People", people, 0], ["reports", "Reports", reports, d.reports.length]];
+  // With no tab in the address, the first with something to do.
+  const on = PANES.some(([k]) => k === tab) ? tab : (PANES.find(([, , , n]) => n) || PANES[0])[0];
+  history.replaceState(null, "", "/admin/" + on);
+  return {
+    title: "Admin",
+    html: '<div class="head"><h1>Admin</h1></div>' + tabs("Admin", PANES, on),
     bind() {
+      bindTabs(main, (k) => history.replaceState(null, "", "/admin/" + k));
       for (const b of $$("[data-let-in]")) b.addEventListener("click", () => act("admin_approve", { id: b.dataset.letIn }, "Approved"));
       for (const b of $$("[data-lead]")) b.addEventListener("click", () => act("admin_set_lead", { id: b.dataset.lead, school_id: b.dataset.at, on: !!b.dataset.on }, "Saved"));
       for (const b of $$("[data-school]")) b.addEventListener("click", () => act("admin_decide_school", { id: b.dataset.school, approve: !!b.dataset.ok }, b.dataset.ok ? "Approved" : "Declined"));
@@ -2341,7 +2347,7 @@ const ROUTES = [
   [/^\/family$/, familyPage], [/^\/family\/new$/, () => sitterFormPage()], [new RegExp("^/family/" + ID + "$"), availabilityPage],
   [new RegExp("^/family/" + ID + "/edit/([a-z]+)$"), sitterFormPage], [/^\/hired$/, () => hiredPage()], [new RegExp("^/hired/" + ID + "$"), hiredPage], [/^\/welcome$/, welcomePage],
   [/^\/saved$/, savedPage], [/^\/account$/, accountPage], [/^\/invites$/, invitesPage], [/^\/people$/, () => go("/invites", true)],
-  [new RegExp("^/members/" + ID + "$"), memberPage], [/^\/admin$/, adminPage],
+  [new RegExp("^/members/" + ID + "$"), memberPage], [/^\/admin(?:\/([a-z]+))?$/, adminPage],
 ];
 
 // A half finished sign-in belongs to the page it was started on.

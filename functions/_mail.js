@@ -53,13 +53,13 @@ export function letter(env, site, m) {
         html: page(site, [from + " joined from " + sitter + "'s link. Confirm them if you know who they are. Until you do, they cannot see other sitters and you cannot accept a request from them."], "Confirm or decline", "/requests") };
     case "waiting":
       return { to, subject: subjectFrom + " is waiting to join",
-        html: page(site, [from + " asked to join Student Babysitters. Approve them only if you know them. Until someone does, they see no students."], "See who is waiting", m.admins ? "/admin" : "/requests") };
+        html: page(site, [from + " asked to join Student Babysitters. Approve them only if you know them. Until someone does, they see no students."], "See who is waiting", m.admins ? "/admin/waitlist" : "/requests") };
     case "approved":
       return { to, subject: subjectFrom + " approved you on Student Babysitters",
         html: page(site, [from + " approved you, so you can now see students and ask their parents. " + from + "'s name is on your page."], "Open Student Babysitters", "/sitters") };
     case "offer":
       return { to, subject: subjectFrom + " offered to lead " + oneLine(m.school, 120),
-        html: page(site, [from + " offered to approve parents from " + esc(oneLine(m.school, 120)) + "."], "Open Admin", "/admin") };
+        html: page(site, [from + " offered to approve parents from " + esc(oneLine(m.school, 120)) + "."], "Open Admin", "/admin/waitlist") };
     case "lead":
       return { to, subject: "You are a lead for " + oneLine(m.school, 120),
         html: page(site, [from + " made you a lead for " + esc(oneLine(m.school, 120)) + ". You will hear when a parent from the school asks to join.",
@@ -84,10 +84,10 @@ export function letter(env, site, m) {
         html: page(site, [from + " sent you a message" + (sitter ? " about " + sitter : "") + "."], "Read it", thread) };
     case "report":
       return { to, subject: "A report from " + subjectFrom,
-        html: page(site, [from + " reported a concern."], "Open Admin", "/admin") };
+        html: page(site, [from + " reported a concern."], "Open Admin", "/admin/reports") };
     case "school":
       return { to, subject: "School request: " + oneLine(m.school, 120),
-        html: page(site, [from + " asked for " + esc(oneLine(m.school, 120)) + " to be added."], "Open Admin", "/admin") };
+        html: page(site, [from + " asked for " + esc(oneLine(m.school, 120)) + " to be added."], "Open Admin", "/admin/schools") };
     default:
       return null;
   }

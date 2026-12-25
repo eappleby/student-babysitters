@@ -91,7 +91,7 @@ sends. Nothing else needs to be installed. The data resets when it stops.
 * **Schools** are offered by distance from a parent's ZIP code. One that is
   not listed can be added. It is on their profile at once, marked pending,
   and offered to others when the admin approves it.
-* **Admin.** Approve schools, read reports, hide a sitter, suspend an
+* **Admin** comes in tabs: waitlist, schools, people and reports. Approve schools, read reports, hide a sitter, suspend an
   account, approve people waiting, name leads.
 
 ## Setup

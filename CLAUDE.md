@@ -382,6 +382,9 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   `sitters.steps` and in `sbs_save_sitter()`. `NEEDED` is the steps that
   cannot be skipped, which `sbs_save_sitter()` checks again on publishing. `choice()` is the large
   button with a picture from `PIC`, `picks()` the row of small ones.
+* `adminPage()` has four tabs, each with its own address, such as
+  `/admin/schools`: Waitlist with offers to lead, Schools, People, Reports.
+  The number on a tab is what waits there. Emails link to the right one.
 * `hiredPage()` is Sitters hired. `calendar()` takes `from`, `faces` and
   `onMonth` for it.
 * A sitter's page opens with a small avatar, the name and Save, then four

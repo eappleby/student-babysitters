@@ -382,6 +382,12 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await as("evan@example.com");
   await open("/admin");
   await check("admin");
+  for (const k of ["schools", "people", "reports"]) {
+    await page.click("#tab-" + k);
+    await check("admin-" + k);
+  }
+  await page.reload();
+  await page.waitForSelector("#pane-reports:not([hidden])");
 
   await context.close();
 }
