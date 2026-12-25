@@ -478,7 +478,12 @@ create function sbs_card(p_me text, s sitters) returns jsonb language sql stable
     'grade', 12 - (s.class_year - sbs_school_year()), 'level', s.level, 'rate', s.rate, 'rate_extra', s.rate_extra,
     'ages', to_jsonb(s.ages), 'max_kids', s.max_kids, 'max_hours', s.max_hours, 'training', to_jsonb(s.training),
     'helps', to_jsonb(s.helps), 'skills', s.skills, 'needs_ride', s.needs_ride, 'paused', s.paused, 'hidden', s.hidden,
-    'mine', s.account_id = p_me,
+    'mine', s.account_id = p_me, 'about', s.about,
+    -- What another parent wrote, for the tile: from one who hired them if there is one, then the newest.
+    'quote', (select jsonb_build_object('note', r.note, 'name', a.name, 'relation', r.relation)
+              from recommendations r join accounts a on a.id = r.author_id
+              where r.sitter_id = s.id and a.status = 'active' and r.note <> ''
+              order by (r.relation = 'hired') desc, r.created_at desc limit 1),
     'parent', sbs_person(s.account_id), 'schools', sbs_family_schools(s.account_id),
     'recs', (select count(*) from recommendations r join accounts a on a.id = r.author_id
              where r.sitter_id = s.id and a.status = 'active'),
@@ -615,8 +620,9 @@ end $$;
 -- is kept when the point is within the distance they go, or in a ZIP code
 -- they named. When is a date, with or without times. Who is how many kids
 -- and which ages. Each sitter comes back with the hourly price for that
--- many kids, and the total when both times were given. Nothing in the
--- answer says how far a sitter goes or what their hours are.
+-- many kids, the total when both times were given, and the hours they are
+-- free on the date searched, which their calendar shows too. Nothing in the
+-- answer says how far a sitter goes or what their usual week is.
 create function sbs_sitters(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   v_lat double precision := sbs_num(p, 'lat');
@@ -636,7 +642,11 @@ begin
   return jsonb_build_object('ok', true, 'hours', v_hours, 'kids', v_kids, 'sitters', (
     select coalesce(jsonb_agg(sbs_card(p_me, x) || jsonb_build_object(
         'price', x.rate + x.rate_extra * (v_kids - 1),
-        'total', round((x.rate + x.rate_extra * (v_kids - 1)) * v_hours)) order by x.first_name), '[]'::jsonb)
+        'total', round((x.rate + x.rate_extra * (v_kids - 1)) * v_hours),
+        -- Their hours on the date searched. Left out when part of that date is already taken.
+        'free', case when v_day is not null and not exists (select 1 from requests q
+            where q.sitter_id = x.id and q.status = 'accepted' and q.day = v_day)
+          then (select jsonb_build_array(to_char(f.w[1], 'HH24:MI'), to_char(f.w[2], 'HH24:MI')) from (select sbs_window(x, v_day) as w) f) end) order by x.first_name), '[]'::jsonb)
     from (
       select s.* from sitters s
       where s.account_id <> p_me and sbs_sees(p_me, s) and s.max_kids >= v_kids
@@ -660,7 +670,6 @@ begin
   select * into s from sitters where id = sbs_key(p ->> 'id');
   if not found or not sbs_sees(p_me, s) then return sbs_no('not_found'); end if;
   return jsonb_build_object('ok', true, 'sitter', sbs_card(p_me, s) || jsonb_build_object(
-    'about', s.about,
     'since', (select created_at from accounts where id = s.account_id),
     'invited_by', sbs_invited_by(s.account_id),
     'in_area', case when v_lat is not null and v_lng is not null
@@ -689,7 +698,7 @@ create function sbs_family(p_me text, p jsonb) returns jsonb language plpgsql se
 begin
   if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
   return jsonb_build_object('ok', true, 'sitters', (
-    select coalesce(jsonb_agg(sbs_card(p_me, s) || jsonb_build_object('about', s.about, 'travel_miles', s.travel_miles,
+    select coalesce(jsonb_agg(sbs_card(p_me, s) || jsonb_build_object('travel_miles', s.travel_miles,
       'zips', to_jsonb(s.zips), 'hours', s.hours, 'visible_to', s.visible_to,
       'days', (select coalesce(jsonb_agg(jsonb_build_object('day', x.day, 'off', x.off,
           'start', to_char(x.start_time, 'HH24:MI'), 'end', to_char(x.end_time, 'HH24:MI')) order by x.day), '[]'::jsonb)

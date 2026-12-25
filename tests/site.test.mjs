@@ -606,3 +606,28 @@ test("a parent limits who sees their sitter", async () => {
   await save("nobody");
   assert.equal((await seenBy()).length, 6);
 });
+
+test("a tile carries another parent's words and the hours free that day", async () => {
+  const w = await makeWorld();
+  const tomas = await signedIn(w, "tomas@example.com");
+  const day = saturday();
+  const list = async (q) => new Map((await tomas.api("sitters", q)).data.sitters.map((s) => [s.first_name, s]));
+  let by = await list({ day });
+  // Maya has two. The one from a parent who hired her comes first.
+  assert.deepEqual([by.get("Maya").quote.name, by.get("Maya").quote.relation], ["Priya Shah", "hired"]);
+  // Zoe's one recommendation has no words, so her tile falls back on her own parent's.
+  assert.equal(by.get("Zoe").quote, null);
+  assert.match(by.get("Zoe").about, /violin/);
+  assert.deepEqual(by.get("Leo").free, ["10:00", "23:00"]);
+  assert.equal((await list({})).get("Leo").free, null, "no date, no hours");
+  // Once part of the day is taken the tile does not claim the whole of it.
+  const leo = by.get("Leo").id;
+  const dana = await signedIn(w, "dana@example.com");
+  const { id } = (await tomas.api("send_request", { sitter_id: leo, day, start: "18:00", end: "20:00", kids: 1 })).data;
+  await dana.api("decide_request", { id, accept: true });
+  by = await list({ day, start: "12:00", end: "14:00" });
+  assert.equal(by.get("Leo").free, null);
+  // A suspended parent's words go with them.
+  await w.db.query("update accounts set status = 'suspended' where email = 'priya@example.com'");
+  assert.equal((await list({})).get("Maya").quote.name, "Hannah Goldberg");
+});

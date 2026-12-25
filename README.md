@@ -49,7 +49,8 @@ sends. Nothing else needs to be installed. The data resets when it stops.
 * **Finding one.** The first page is a search bar in three parts: where
   (a street address, home by default), when (a date, a start and an end)
   and who (kids by age). It answers with tiles of the sitters who fit,
-  each with the total price and how often they have sat here. Filters
+  each with the total price, how often they have sat here, what another
+  parent wrote and the hours they are free that day. Filters
   narrow the tiles after that.
 * **Asking.** On a sitter's page a parent picks a free date and hours and
   sends a request with a message, at the price shown. The sitter's parent
@@ -221,4 +222,6 @@ no terms or privacy page.
 * Changing an email address, and deleting one's own account
 * Limiting a sitter to certain streets. Distance and ZIP codes are built.
 * Notifications beyond the number on Messages
+* Requesting the free part of a date that is partly taken. The search finds
+  the sitter, but their calendar strikes out the whole date.
 * Sits that run past midnight

@@ -266,6 +266,7 @@ function marks(s) {
   const out = [];
   if (s.paused) out.push('<li class="mark off">Paused</li>');
   if (s.hidden) out.push('<li class="mark off">Hidden by the admin</li>');
+  if (VISIBLE_MARK[s.visible_to]) out.push('<li class="mark">' + VISIBLE_MARK[s.visible_to] + "</li>");
   if (s.known) out.push('<li class="mark known">You know this family</li>');
   return out.length ? '<ul class="marks">' + out.join("") + "</ul>" : "";
 }
@@ -275,24 +276,25 @@ const heart = (s, text) => (s.mine ? "" : '<button type="button" class="' + (tex
   (text ? ">" + icon("heart") + "<span>" + (s.saved ? "Saved" : "Save") + "</span>" : ' aria-label="Save ' + esc(s.first_name) + '">' + icon("heart")) + "</button>");
 
 /**
- * A sitter as a tile, after Airbnb's: the avatar with a heart on it, then
- * the name and their sits in bold, one line of the facts that matter most,
- * and the price. With a search behind it the price is for that many kids,
- * and the total when the search had both times.
+ * A sitter as a tile. The avatar is a small mark beside the name, and the
+ * room goes to what a parent decides on: the name and sits in bold, one
+ * line of facts, what another parent wrote, the hours free on the date
+ * searched, and the price. With nothing written yet it is the start of
+ * what their own parent says. With a search behind it the price is for that
+ * many kids, and the total when the search had both times.
  */
 function tile(s, { hours = null, kids = 1, foot = "" } = {}) {
   const price = s.price != null ? s.price : priceFor(s, kids);
   const cost = hours ? "<strong>$" + esc(Math.round(price * hours)) + " total</strong> <span>" + fmtHours(hours) + "</span>"
     : "<strong>$" + esc(price) + "</strong> <span>an hour" + (Number(kids) > 1 ? " for " + esc(kids) + " kids" : "") + "</span>";
-  // The third fact is dropped where the line is too short for it.
-  const facts = esc(s.grade + "th grade \u00b7 " + LEVEL_TILE[s.level]) +
-    (s.families > 0 ? '<span class="roomy"> \u00b7 ' + plural(s.families, "family", "families") + "</span>" : "");
-  return '<li class="tile"><div class="tile-pic">' + avatar(s) + "</div>" + heart(s) + '<div class="tile-text">' + (s.known ? '<span class="badge">You know this family</span>' : "") +
-    '<div class="tile-top"><h2><a href="/sitters/' + esc(s.id) + '">' + esc(s.first_name) + "</a></h2>" +
+  const words = s.quote ? '<div class="tile-words"><p class="clamp">\u201c' + esc(s.quote.note) + '\u201d</p><p class="tile-by">' + esc(s.quote.name) + ", " + esc(relationSays(s.quote.relation, s.first_name)) + "</p></div>"
+    : s.about ? '<div class="tile-words"><p class="clamp">' + esc(s.about) + "</p></div>" : "";
+  return '<li class="tile">' + heart(s) + '<div class="tile-head">' + avatar(s, "small") +
+    '<div><div class="tile-top"><h2><a href="/sitters/' + esc(s.id) + '">' + esc(s.first_name) + "</a></h2>" +
     "<strong>" + (s.sits > 0 ? plural(s.sits, "sit", "sits") : "New") + "</strong></div>" +
-    '<p class="tile-sub">' + facts + "</p>" +
-    (s.paused || s.hidden || VISIBLE_MARK[s.visible_to] ? '<ul class="marks">' + (s.paused ? '<li class="mark off">Paused</li>' : "") + (s.hidden ? '<li class="mark off">Hidden by the admin</li>' : "") +
-      (VISIBLE_MARK[s.visible_to] ? '<li class="mark">' + VISIBLE_MARK[s.visible_to] + "</li>" : "") + "</ul>" : "") +
+    '<p class="tile-sub">' + esc(s.grade + "th grade \u00b7 " + LEVEL_TILE[s.level]) + "</p></div></div>" +
+    marks(s) + words + '<div class="tile-end">' +
+    (s.free ? '<p class="tile-free">' + icon("clock") + "Free " + esc(fmtTime(s.free[0])) + " to " + esc(fmtTime(s.free[1])) + "</p>" : "") +
     '<p class="tile-price">' + cost + "</p>" + (foot ? '<div class="tile-foot">' + foot + "</div>" : "") + "</div></li>";
 }
 
@@ -816,12 +818,13 @@ async function sitterPage(id) {
   return {
     title: s.first_name,
     html: '<a class="back" href="/sitters' + queryString(q) + '">Find a sitter</a><div class="profile"><div class="profile-head">' +
-      '<div class="head"><div><h1>' + esc(s.first_name) + '</h1><p class="lead">' + gradeLine(s) + ", " + esc(LEVEL_SHORT[s.level]) + "</p></div>" + heart(s, true) + "</div>" +
-      marks(s) + avatar(s, "wide") + "</div>" +
+      '<div class="head"><div class="who">' + avatar(s, "small") + "<div><h1>" + esc(s.first_name) + '</h1><p class="lead">' + gradeLine(s) + ", " + esc(LEVEL_SHORT[s.level]) + "</p></div></div>" + heart(s, true) + "</div>" +
+      marks(s) + "</div>" +
       '<div class="profile-side"><div class="sticky"><div class="book">' + book + "</div></div></div>" +
       '<div class="profile-body"><dl class="record">' + num(s.sits, s.sits === 1 ? "sit here" : "sits here") + num(s.families, s.families === 1 ? "family" : "families") +
       num(s.repeat, "would hire again") + num(s.recs, s.recs === 1 ? "recommendation" : "recommendations") + "</dl>" +
-      '<ul class="rows">' +
+      '<section class="block"><h2>When ' + esc(s.first_name) + ' is free</h2><div id="cal"></div><p class="sub" id="cal-says" role="status"></p></section>' +
+      '<ul class="rows block">' +
       row(LEVEL_ICON[s.level], esc(LEVEL[s.level]), "Up to " + plural(s.max_kids, "kid", "kids") + " at once") +
       row("clock", "Up to " + fmtHours(s.max_hours) + " at a time", s.level === "with_adult" ? "Comes and goes with their parent" : s.needs_ride ? "Needs a ride home" : "Gets home on their own") +
       row("one", '<span class="names">' + person(s.parent) + "</span> is " + esc(s.first_name) + "'s parent",
@@ -831,7 +834,6 @@ async function sitterPage(id) {
         '<li class="age-' + k + '"><strong>' + WHO[k][0] + "</strong><span>" + WHO[k][1] + "</span></li>").join("") + "</ul></section>" : "") +
       (s.training.length ? '<section class="block"><h2>Training</h2><ul class="tags">' + s.training.map((t) => "<li>" + icon("check") + esc(TRAINING[t]) + "</li>").join("") +
         '</ul><p class="sub small block-s">As told by ' + esc(who) + "</p></section>" : "") +
-      '<section class="block"><h2>When ' + esc(s.first_name) + ' is free</h2><div id="cal"></div><p class="sub" id="cal-says" role="status"></p></section>' +
       '<section class="block"><h2>Recommended by</h2>' +
       (s.recommendations.length ? "<ul>" + s.recommendations.map((r) => '<li class="rec"><p><span class="names">' + person(r.author) + "</span>, " +
         esc(relationSays(r.relation, s.first_name)) + "</p>" + (r.note ? "<p>" + esc(r.note) + "</p>" : "") + '<p class="sub small">' + esc(fmtStamp(r.at)) + "</p></li>").join("") + "</ul>"

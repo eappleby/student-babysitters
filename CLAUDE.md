@@ -127,8 +127,10 @@ Later that day:
 * Wyndy's sitter page as a second reference.
 * Letting a sitter's parent limit who sees the page: parents they know,
   parents at the school, and so on.
+* Smaller avatars, with the room given to a parent's words, the hours free
+  and the price.
 
-See ADR 8 and ADR 9.
+See ADR 8, ADR 9 and ADR 10.
 
 ## Architecture
 
@@ -265,15 +267,16 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   both. No photos of students and no initials. To add either, add it to
   the list in `app.js`, to the check on the column and the list in
   `sbs_save_sitter()`, and for a color a `.bg-` rule in `style.css`.
-* A tile is the avatar with a heart on it, the first name and the sits in
-  bold, one line of facts with dots between (grade, kind, families, the
-  last dropped on a phone), and the price. Not the parent, the schools,
-  the skills or what they help with. Those are on the sitter's page.
-* A sitter's page follows an Airbnb listing: name, Save, avatar, four
-  numbers, rows with icons, the calendar, recommendations, and a card that
-  stays in view with the price, date, start, end, kids and Request. From
-  Wyndy it takes the ages as colored tiles, training as tags and the
-  numbers as soft tiles.
+* A tile is a card: a 56px avatar, the first name and the sits in bold, a
+  heart, one line of facts with dots between (grade, kind), another
+  parent's words from `quote` or else the start of `about`, the hours in
+  `free` when a date was searched, and the price. Not the sitter's parent,
+  the schools or the skills. See ADR 10.
+* A sitter's page opens with a small avatar, the name and Save, then four
+  numbers and the calendar, then rows with icons, ages as colored tiles,
+  training as tags, recommendations and More. Beside it a card stays in
+  view with the price, date, start, end, kids and Request. Do not bring
+  back a large avatar: Evan found it gave nothing for the room it took.
 * `calendar()` in `app.js` is the one month grid, used by the search, the
   sitter's page, its date dialog and the availability page. A day that is
   not free is struck through and, for other parents, cannot be picked.
