@@ -13,12 +13,14 @@
 
 import { configured, json, readBody, rpc, sameOrigin, whoIs, forget } from "../_auth.js";
 import { deliver } from "../_mail.js";
-import { placeFor } from "../_geo.js";
+import { placeFor, suggest } from "../_geo.js";
 
 const ACTIONS = new Map(Object.entries({
   update_account: "sbs_update_account",
   schools: "sbs_schools",
   school_request: "sbs_school_request",
+  // Answered by _geo.js, which asks this one first.
+  suggest: "sbs_may_suggest",
   sitters: "sbs_sitters",
   sitter: "sbs_sitter",
   family: "sbs_family",
@@ -107,6 +109,10 @@ export async function onRequest(context) {
   // A list of contacts is the one large body.
   const body = await readBody(request, action === "match_contacts" ? 512 * 1024 : 64 * 1024);
   if (!body) return json({ error: "That request could not be read." }, 400, who.setCookies);
+  // Suggestions for an address have no database function of their own to answer them.
+  if (action === "suggest") {
+    return json(await suggest(env, request, who.accountId, String(body.text || "").trim().slice(0, 200)), 200, who.setCookies);
+  }
   // Only this function says where a point is. A page sends an address, never a point.
   delete body.lat;
   delete body.lng;

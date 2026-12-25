@@ -129,8 +129,10 @@ Later that day:
   parents at the school, and so on.
 * Smaller avatars, with the room given to a parent's words, the hours free
   and the price.
+* ZIP codes that work, addresses that fill in while typing, and home as
+  the address to begin with.
 
-See ADR 8, ADR 9 and ADR 10.
+See ADR 8 to ADR 11.
 
 ## Architecture
 
@@ -159,11 +161,16 @@ See ADR 8, ADR 9 and ADR 10.
   `ACTIONS` for everyone and `ADMIN` for `SUPERADMIN_EMAILS` only, and calls
   it as `fn(p_me, p)`. `SAY` turns a function's `reason` into the sentence
   on the page.
-* `functions/_geo.js` turns an address into a point with the Census
-  Bureau's geocoder. The API calls it for `sitters`, `sitter` and
-  `update_account`, and deletes any `lat`, `lng` or `zip` a page sent, so
-  a point only ever comes from an address. `sbs_place()` knows a member's
-  home and the last address they searched, and counts new lookups.
+* `functions/_geo.js` turns an address into a point: a ZIP code alone from
+  the table in `_zips.js`, a street address from the Census geocoder, and
+  what that cannot place from the suggestion service. It also answers
+  `suggest`, addresses to offer while one is typed, from Geoapify when
+  `GEOAPIFY_KEY` is set and Photon when not. The API deletes any `lat`,
+  `lng` or `zip` a page sent and suggestions carry no point, so a point
+  only ever comes from an address. `sbs_place()` knows a member's home and
+  the last address they searched, and counts new lookups. See ADR 11.
+* `suggestAddresses()` in `app.js` puts the list under a field, for the
+  search and the profile. A search with no address is from home.
 * `functions/_mail.js` sends through CloudMailin. A database function asks
   for an email by returning `_mail`. The API sends it and strips it, so it
   never reaches the browser. An email never contains what a parent wrote.
@@ -238,8 +245,8 @@ has a case for each rule. Add a case with any new rule.
   `connections` or either invited the other.
 * Checking contacts sends SHA-256 hashes of addresses, never the addresses.
   Matches become `connections`. Limit: five checks a day, 5,000 hashes.
-* Daily limits: 20 invitations, 10 new requests, 200 messages, 10 reports
-  and 30 address lookups per account, and 50 school requests in all.
+* Daily limits: 20 invitations, 10 new requests, 200 messages, 10 reports,
+  30 address lookups and 300 address suggestions per account, and 50 school requests in all.
 * Admin actions leave a row in `audit_log`.
 
 ## The grade
@@ -305,6 +312,8 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   AA finding, any console message, any control under 48px, and any
   sideways scroll. Run it after any change to `public/`. Last clean run
   2026-12-25.
+* `npm run dev` asks the real geocoder and suggestion service, falling
+  back on the samples. Run it as `OFFLINE=1 npm run dev` for `npm run a11y`.
 * The functions cache who is who in module memory. A test that changes an
   account's standing calls `w.forget()` first.
 * Not covered by any test: the Google contacts button, which needs a real

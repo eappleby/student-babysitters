@@ -22,7 +22,9 @@ const PUBLIC = path.join(ROOT, "public");
 const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
   ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json", ".txt": "text/plain; charset=utf-8" };
 
-const w = await makeWorld({ origin });
+// Addresses are looked up for real, so any one can be typed. OFFLINE=1 keeps to the sample ones.
+const w = await makeWorld({ origin, live: !process.env.OFFLINE });
+if (process.env.GEOAPIFY_KEY) w.env.GEOAPIFY_KEY = process.env.GEOAPIFY_KEY;
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 async function devPage() {

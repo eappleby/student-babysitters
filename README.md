@@ -103,13 +103,15 @@ Connect the repository. No build command. **Build output directory:
 | `SUPERADMIN_EMAILS` | Your email. Needs no invitation and opens Admin. |
 | `CANONICAL_URL` | `https://studentbabysitters.com`, so the pages.dev address redirects |
 | `CLOUDMAILIN_USERNAME`, `CLOUDMAILIN_API_KEY`, `FROM_EMAIL` | For invitations and notices. Without them nothing is sent and the rest works. |
+| `GEOAPIFY_KEY` | Address suggestions while typing. Without it they come from a free server that promises nothing. Get a free key at geoapify.com before launch. |
 | `GOOGLE_CLIENT_ID` | Optional. Shows "Check Google contacts". |
 
 Sign in with the address in `SUPERADMIN_EMAILS`, add a school under Admin,
 and invite the first families under People.
 
-Addresses are looked up with the Census Bureau's geocoder, which needs no
-account and no key. It covers the United States only. See ADR 7.
+Street addresses are looked up with the Census Bureau's geocoder, which
+needs no account and no key, and ZIP codes in a table in the site. Both
+cover the United States only. See ADR 7 and ADR 11.
 
 ### 3. Google contacts, optional
 
@@ -205,7 +207,8 @@ By the OWASP Top 10:
 * **Logging.** Admin actions and contact checks are written to
   `audit_log`.
 * **Server side request forgery.** The functions call only Supabase,
-  CloudMailin, Gravatar and the Census geocoder, at fixed addresses. An address a
+  CloudMailin, Gravatar, the Census geocoder, Geoapify and Photon, at
+  fixed addresses. An address a
   member types goes into a query string and is never fetched.
 * **Errors.** A failure answers with a plain sentence and no detail from
   the database.

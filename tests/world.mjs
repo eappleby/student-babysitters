@@ -29,7 +29,19 @@ const sha256 = async (text) => Buffer.from(await crypto.subtle.digest("SHA-256",
 const b64url = (s) => Buffer.from(s).toString("base64url");
 const random = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => (b % 36).toString(36)).join("");
 
-export async function makeWorld({ seed = true, origin = "http://localhost:8788" } = {}) {
+const NATIVE_FETCH = globalThis.fetch;
+const SHORT = { st: "Street", ave: "Avenue", pl: "Place" };
+/** Photon's answer for text that begins one of the addresses above. */
+const photon = (text) => ({ type: "FeatureCollection", features: PLACES.filter(([starts, , , zip]) => zip.startsWith("112") && starts.startsWith(text.toLowerCase().split(",")[0]))
+  .map(([starts, lat, lng, postcode]) => {
+    const [housenumber, ...rest] = starts.split(" ");
+    const street = rest.map((x) => SHORT[x] || x[0].toUpperCase() + x.slice(1)).join(" ");
+    return { type: "Feature", geometry: { type: "Point", coordinates: [lng, lat] },
+      properties: { type: "house", housenumber, street, district: "Brooklyn", city: "New York", state: "New York", postcode, countrycode: "US" } };
+  }) });
+
+/** live sends address lookups and suggestions to the real services, and answers from PLACES only when those cannot be reached. */
+export async function makeWorld({ seed = true, origin = "http://localhost:8788", live = false } = {}) {
   const db = new PGlite();
   // Supabase's three roles, which the migrations grant to and revoke from.
   await db.exec("create role anon; create role authenticated; create role service_role;");
@@ -94,6 +106,11 @@ export async function makeWorld({ seed = true, origin = "http://localhost:8788" 
         ? new Response(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgaGD4DwAChAGAZ0VrFwAAAABJRU5ErkJggg==", "base64"), { headers: { "Content-Type": "image/png" } })
         : new Response("", { status: 404, headers: { "Content-Type": "text/plain" } });
     }
+    if (live && ["geocoding.geo.census.gov", "photon.komoot.io", "api.geoapify.com"].includes(url.hostname)) {
+      const real = await NATIVE_FETCH(input, init).catch(() => null);
+      if (real && real.ok) return real;
+    }
+    if (url.hostname === "photon.komoot.io") return reply(photon(url.searchParams.get("q")));
     if (url.hostname === "geocoding.geo.census.gov") {
       looked.push(url.searchParams.get("address"));
       const hit = PLACES.find(([starts]) => String(url.searchParams.get("address")).toLowerCase().startsWith(starts));

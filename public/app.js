@@ -15,7 +15,7 @@ const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
 // q is the search a parent last ran: where, when and who. The sitter's page
 // picks it up. f is the filters over its results.
-const S = { me: null, admin: false, google: null, down: "", signin: null, searched: false,
+const S = { me: null, admin: false, google: null, down: "", signin: null,
   q: { where: "", day: "", start: "", end: "", who: { infant: 0, toddler: 0, preschool: 0, school: 0, older: 0 } },
   f: { level: "", grade: "", max: "", training: [], helps: [], school: "", known: false, sat: false } };
 let turn = 0;
@@ -313,6 +313,85 @@ document.addEventListener("click", async (e) => {
   b.disabled = false;
 });
 
+/**
+ * Offers whole addresses under a field while one is typed. The arrow keys
+ * move through them, Enter or a tap takes one, Escape puts them away. The
+ * field stays an ordinary one, so whatever is typed can be sent as it is.
+ */
+let suggestBoxes = 0;
+function suggestAddresses(input) {
+  const id = "suggest-" + (++suggestBoxes);
+  const box = document.createElement("div");
+  box.className = "suggest";
+  box.innerHTML = '<div class="suggest-in" hidden><ul role="listbox" id="' + id + '" aria-label="Addresses"></ul><p class="suggest-from"></p></div><p class="sr" role="status"></p>';
+  input.closest("label").after(box);
+  const pane = $(".suggest-in", box);
+  const list = $("ul", box);
+  for (const [k, v] of [["role", "combobox"], ["aria-autocomplete", "list"], ["aria-controls", id], ["aria-expanded", "false"]]) input.setAttribute(k, v);
+  let found = [];
+  let at = -1;
+  let timer = 0;
+  let asked = 0;
+  const shut = () => {
+    clearTimeout(timer);
+    asked++;
+    pane.hidden = true;
+    at = -1;
+    input.setAttribute("aria-expanded", "false");
+    input.removeAttribute("aria-activedescendant");
+  };
+  const mark = (i) => {
+    at = i;
+    $$("li", list).forEach((li, n) => li.setAttribute("aria-selected", n === i ? "true" : "false"));
+    if (i < 0) input.removeAttribute("aria-activedescendant");
+    else input.setAttribute("aria-activedescendant", id + "-" + i);
+  };
+  const take = (i) => {
+    input.value = found[i];
+    shut();
+    // The page hears of it as typing, and it asks for nothing more.
+    input.dispatchEvent(new CustomEvent("input", { bubbles: true, detail: "taken" }));
+  };
+  input.addEventListener("input", (e) => {
+    if (e.detail === "taken") return;
+    shut();
+    const text = input.value.trim();
+    if (text.length < 4) return;
+    const mine = asked;
+    timer = setTimeout(async () => {
+      const r = await send("/api/suggest", { text }).catch(() => null);
+      if (mine !== asked || !input.isConnected || document.activeElement !== input) return;
+      found = (r && r.resp.ok && r.data && r.data.suggestions) || [];
+      $("[role=status]", box).textContent = found.length ? plural(found.length, "address", "addresses") : "";
+      if (!found.length || (found.length === 1 && found[0] === text)) return;
+      list.innerHTML = found.map((x, i) => '<li role="option" id="' + id + "-" + i + '" aria-selected="false">' + esc(x) + "</li>").join("");
+      $(".suggest-from", box).innerHTML = r.data.from === "geoapify" ? 'Powered by <a href="https://www.geoapify.com/" target="_blank" rel="noopener">Geoapify</a>'
+        : r.data.from === "osm" ? 'Addresses from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' : "";
+      pane.hidden = false;
+      input.setAttribute("aria-expanded", "true");
+    }, 250);
+  });
+  input.addEventListener("keydown", (e) => {
+    if (pane.hidden) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const n = found.length;
+      mark(e.key === "ArrowDown" ? (at + 1) % n : (at <= 0 ? n : at) - 1);
+    } else if (e.key === "Enter" && at >= 0) {
+      e.preventDefault();
+      take(at);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      shut();
+    }
+  });
+  // Pressing on the list must not take the focus from the field.
+  pane.addEventListener("mousedown", (e) => { if (!e.target.closest("a")) e.preventDefault(); });
+  list.addEventListener("click", (e) => { const li = e.target.closest("li"); if (li) take([...list.children].indexOf(li)); });
+  input.addEventListener("blur", () => setTimeout(() => { if (!box.contains(document.activeElement)) shut(); }, 0));
+}
+
 // ---- a month of days to pick from ----
 
 const pad = (n) => String(n).padStart(2, "0");
@@ -521,7 +600,7 @@ function searchBar() {
     seg("where", "Where") + seg("when", "When") + seg("who", "Who") +
     '<button type="submit" class="go">' + icon("sitters") + "<span>Search</span></button></div>" +
     '<div class="pop pop-where" id="pop-where" role="group" aria-label="Where" hidden>' +
-    field("Street address", '<input type="text" name="where" maxlength="200" autocomplete="street-address" enterkeyhint="search" value="' + esc(q.where) + '">', "With a city and state, or a ZIP code.") +
+    field("Street address", '<input type="text" name="where" maxlength="200" autocomplete="off" enterkeyhint="search" value="' + esc(q.where) + '">', "With a city and state, or a ZIP code.") +
     (S.me.located ? '<div class="actions"><button type="button" class="btn" id="w-home">Home</button></div>' : "") + "</div>" +
     '<div class="pop pop-when" id="pop-when" role="group" aria-label="When" hidden><div id="when-cal"></div><div class="row">' +
     field("Start", '<select name="start"><option value="">Any time</option>' + options(halfHours("06:00", "23:00"), q.start) + "</select>") +
@@ -574,6 +653,7 @@ function searchBar() {
 
       const where = bar.elements.where;
       where.addEventListener("input", () => { q.where = where.value.trim(); say(); });
+      suggestAddresses(where);
       const setWhere = (v) => { where.value = v; q.where = v; say(); where.focus(); };
       if ($("#w-home")) $("#w-home").addEventListener("click", () => setWhere(S.me.address));
 
@@ -644,12 +724,12 @@ function filtersDialog(schoolList, done) {
 
 async function sittersPage() {
   const q = S.q;
-  // The first look starts from home. After that the address bar says what was searched.
-  if (!S.searched && !location.search && S.me.located) {
+  readQuery(q, new URLSearchParams(location.search));
+  // A search with no address is from home.
+  if (!q.where && S.me.located) {
     q.where = S.me.address;
     history.replaceState(null, "", "/sitters" + queryString(q));
-  } else readQuery(q, new URLSearchParams(location.search));
-  S.searched = true;
+  }
   const kids = kidsOf(q) || 1;
   let d;
   let problem = "";
@@ -780,6 +860,7 @@ const relationSays = (r, name) => ({ hired: "hired " + name, friend: "family fri
 
 async function sitterPage(id) {
   const q = S.q;
+  if (!q.where && S.me.located) q.where = S.me.address;
   let got;
   try {
     got = await api("sitter", { id, where: q.where });
@@ -1028,6 +1109,7 @@ function accountForm(schools, welcome) {
       '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">' + (welcome ? "Continue" : "Save") + "</button></div></form>",
     bind() {
       draw();
+      suggestAddresses($("#account input[name=address]"));
       $("#add-school").addEventListener("change", (e) => {
         const x = schools.find((y) => y.id === e.target.value);
         if (x) { chosen.set(x.id, x); draw(); $("#add-school").focus(); }

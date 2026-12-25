@@ -42,6 +42,9 @@ create table accounts (
   -- How many addresses they have had looked up today.
   lookups int not null default 0,
   lookups_day date,
+  -- How many times their typing has asked for suggestions today.
+  suggests int not null default 0,
+  suggests_day date,
   status text not null default 'active' check (status in ('active', 'suspended')),
   verified_at timestamptz,
   notify boolean not null default true,
@@ -778,7 +781,22 @@ begin
   if a.lookups_day = current_date and a.lookups >= 30 then return sbs_no('slow_down'); end if;
   update accounts set lookups = case when lookups_day = current_date then lookups + 1 else 1 end, lookups_day = current_date
   where id = p_me;
-  return jsonb_build_object('ok', true, 'lookup', true);
+  -- Their home comes along so that an address with no state is taken as one nearby.
+  return jsonb_build_object('ok', true, 'lookup', true, 'lat', round(a.lat::numeric, 2), 'lng', round(a.lng::numeric, 2));
+end $$;
+
+-- Whether typing may still ask for address suggestions today, and the home
+-- to put the nearest ones first. The limit keeps one member from using up
+-- the whole site's allowance with the suggestion service.
+create function sbs_may_suggest(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  a accounts;
+begin
+  update accounts set suggests = case when suggests_day = current_date then suggests + 1 else 1 end, suggests_day = current_date
+  where id = p_me and status = 'active' returning * into a;
+  if not found then return sbs_no('signed_out'); end if;
+  if a.suggests > 300 then return sbs_no('slow_down'); end if;
+  return jsonb_build_object('ok', true, 'lat', round(a.lat::numeric, 2), 'lng', round(a.lng::numeric, 2));
 end $$;
 
 create function sbs_save_place(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$

@@ -89,6 +89,14 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   const turnTo = async (box) => { while (!(await page.$(box + ' [data-day="' + day + '"]'))) await page.click(box + ' [data-move="1"]'); };
   await part("where");
   await check("search-where");
+  // Typing offers addresses. Down and Enter take the first.
+  await page.fill("#bar input[name=where]", "");
+  await page.type("#bar input[name=where]", "288 12th st");
+  await page.waitForSelector("#pop-where [role=option]");
+  await check("search-suggest");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await page.click("#w-home");
   await part("when");
   await turnTo("#when-cal");
   await page.click('#when-cal [data-day="' + day + '"]');

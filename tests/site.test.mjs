@@ -631,3 +631,30 @@ test("a tile carries another parent's words and the hours free that day", async 
   await w.db.query("update accounts set status = 'suspended' where email = 'priya@example.com'");
   assert.equal((await list({})).get("Maya").quote.name, "Hannah Goldberg");
 });
+
+test("a ZIP code alone is a place, and typing an address gets suggestions", async () => {
+  const w = await makeWorld();
+  const priya = await signedIn(w, "priya@example.com");
+  const names = (r) => r.data.sitters.map((s) => s.first_name);
+  // A ZIP code needs no outside service. Eli goes only to 11201 and one other, by name.
+  assert.ok(names(await priya.api("sitters", { where: "11201" })).includes("Eli"));
+  assert.ok(!names(await priya.api("sitters", { where: "Brooklyn, NY 11215" })).includes("Eli"));
+  assert.deepEqual(names(await priya.api("sitters", { where: "90210" })), []);
+  assert.equal(w.looked.length, 0);
+  assert.equal((await priya.api("sitters", { where: "00000" })).data.reason, "address");
+  assert.equal((await priya.api("update_account", { name: "Priya Shah", address: "11215" })).data.me.located, true);
+
+  // Suggestions are whole addresses, to the borough, and never a point.
+  let s = await priya.api("suggest", { text: "412 7t" });
+  assert.deepEqual(s.data, { suggestions: ["412 7th Street, Brooklyn, NY 11215"], from: "osm" });
+  assert.deepEqual((await priya.api("suggest", { text: "412" })).data.suggestions, [], "too short to ask about");
+  assert.deepEqual((await priya.api("suggest", { text: "11215" })).data.suggestions, ["11215"]);
+  assert.equal((await w.browser().api("suggest", { text: "412 7th" })).status, 401);
+  // What the Census cannot place, the suggestion service can.
+  const beyond = await priya.api("sitters", { where: "412 7th Street, Brooklyn" });
+  assert.equal(beyond.status, 200);
+  // One member cannot use up the whole site's allowance, and typing never shows an error.
+  await w.db.query("update accounts set suggests = 300, suggests_day = current_date where email = 'priya@example.com'");
+  s = await priya.api("suggest", { text: "412 7th" });
+  assert.deepEqual([s.status, s.data.suggestions], [200, []]);
+});
