@@ -26,9 +26,9 @@ emails, and replies in chat:
   as punctuation. Hyphenated words are fine. Use two sentences or a comma.
 * **Do not be wordy.** A sentence earns its place only when the information
   is not obvious from the screen. No section descriptions, no hints for a
-  visible control, no reassurance, no feature blurbs, no slogans. The
-  signed out homepage is one line, one field and one button beside a
-  photograph.
+  visible control, no reassurance, no slogans. The one page that explains
+  the site is the signed out homepage, where Evan asked for more on
+  2026-12-25: `homeMore()`. Nothing there may say what is not built.
 * **Nothing that reads as written by AI.** No all caps labels, no dots
   between facts, no arrows on buttons, no gradients, no purple. The one
   exception is the line of facts on a sitter's tile and page, where Evan asked for
@@ -49,7 +49,8 @@ emails, and replies in chat:
 The sentences that are in the interface on purpose, because each says
 something a parent could not otherwise know: "Your name stays on the page
 of everyone you invite", who sees a hire again answer, that contacts stay
-in the browser, and who answers messages about a sitter. Evan has cut the
+in the browser, who answers messages about a sitter, and what a shared
+link lets someone do. Evan has cut the
 others, on the profile and in the sitter form, so do not bring them back.
 
 ## What Evan decided on 2026-12-24
@@ -152,8 +153,22 @@ Later that day:
 * Fewer hints: none on the profile, none about who sees the distance.
 * Remove is a button under the steps when changing a sitter, and is not
   in the form while adding one.
+* No "Has sat here before" filter.
+* "New" in place of 0 sits on a sitter's page.
+* Referrals, and asking people for one.
+* Ranges of dates a sitter is free.
+* A link for each student to share. Someone new makes an account and goes
+  straight to the page.
+* Other training, and dates for training. Epinephrine is one of the four
+  named kinds, after Code Ana's course. A new kind goes in `TRAINING` and
+  the training step in `app.js`, the check on `sitters.training` and the
+  list in `sbs_save_sitter()`.
+* CloudMailin for all email, the sign-in email included.
+* No period after the homepage's line or "Leo's mom, Dana, answers messages".
 
-See ADR 8 to ADR 13.
+* The student's parent confirms each parent who joins from a link.
+
+See ADR 8 to ADR 14.
 
 ## Architecture
 
@@ -173,7 +188,8 @@ See ADR 8 to ADR 13.
   `identify()` reads the `sbs_at` and `sbs_rt` HttpOnly cookies and asks
   Supabase Auth, `whoIs()` turns the proved email into an account through
   `sbs_session()`, kept for 30 seconds.
-* `functions/auth/[[route]].js`: `start`, `verify`, `logout`, `me`,
+* `functions/auth/[[route]].js`: `start`, `verify`, `logout`, `me`, `link`
+  (the first name and avatar behind a shared link),
   `avatar` (the member's own Gravatar, fetched here so the browser never
   calls Gravatar), and `request` (a school asked for by someone signed
   out). `/auth/me` answers
@@ -192,7 +208,9 @@ See ADR 8 to ADR 13.
   the last address they searched, and counts new lookups. See ADR 11.
 * `suggestAddresses()` in `app.js` puts the list under a field, for the
   search and the profile. A search with no address is from home.
-* `functions/_mail.js` sends through CloudMailin. A database function asks
+* `functions/_mail.js` sends through CloudMailin. The sign-in email is
+  made with Supabase's `admin/generate_link` and sent from here too, with
+  Supabase's own `otp` email as the fallback. A database function asks
   for an email by returning `_mail`. The API sends it and strips it, so it
   never reaches the browser. An email never contains what a parent wrote.
 * `supabase/migrations/` holds the tables and every `sbs_` function. See
@@ -208,11 +226,21 @@ See ADR 8 to ADR 13.
 All of it is enforced in the `sbs_` functions, and `tests/site.test.mjs`
 has a case for each rule. Add a case with any new rule.
 
-* Only a member's or an invited address is sent a sign-in email, and the
-  answer is the same for every address. A suspended account is sent none.
+* Only a member's address, an invited one, or one that came with a live
+  sitter's link is sent a sign-in email (`sbs_start()`), and the answer is
+  the same for every address. A suspended account is sent none.
 * The first sign in of an invited address makes the account and ties every
   invitation sent to it. `sbs_invited_by()` lists those inviters whose own
   account is still active.
+* `/s/<token>` is a sitter's link. An account made from one is `by_link`
+  until the sitter's parent confirms it (`sbs_confirm()`) or a member
+  invites it by email, and `sbs_guest()` holds it
+  to the sitters whose links it opened. Any new action that reaches past
+  one sitter must check `sbs_guest()`. No request from one is accepted
+  before that. `sbs_joined()` is who waits to be confirmed. See ADR 14.
+* `referral_asks` is who was asked for a referral. `sbs_asks()` gives a
+  member their own open ones. Those and the parents waiting to be
+  confirmed count in the number on Messages, all from `sbs_unread()`.
 * Inviting an address that is already a member makes no invitation. It adds
   that member to the inviter's private `connections`, so nobody can put
   their name on a stranger's page.
@@ -222,8 +250,8 @@ has a case for each rule. Add a case with any new rule.
   among those the parent chose in `visible_to`: every member, parents at
   the family's schools plus parents they know, or only parents they know.
   Knowing is read from the sitter's parent's side (invited either way, in
-  the parent's own `connections`, or a request that is waiting or was
-  accepted), so nobody lets themselves in. Every function that touches a
+  the parent's own `connections`, the sitter's own link, or a request that
+  is waiting or was accepted), so nobody lets themselves in. Every function that touches a
   sitter goes through it. Only the parent is told the setting. See ADR 9.
 * Nobody's email appears in anything a member receives. A phone number
   appears only to the other parent of a request, and only once accepted.
@@ -273,7 +301,8 @@ has a case for each rule. Add a case with any new rule.
   `connections` or either invited the other.
 * Checking contacts sends SHA-256 hashes of addresses, never the addresses.
   Matches become `connections`. Limit: five checks a day, 5,000 hashes.
-* Daily limits: 20 invitations, 10 new requests, 200 messages, 10 reports,
+* Daily limits: 20 invitations, 20 referral requests, 50 new addresses
+  from one link, 10 new requests, 200 messages, 10 reports,
   30 address lookups and 300 address suggestions per account, and 50 school requests in all.
 * Admin actions leave a row in `audit_log`.
 
@@ -319,7 +348,7 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   `onMonth` for it.
 * A sitter's page opens with a small avatar, the name and Save, then four
   numbers and the calendar, then rows with icons, ages as colored tiles,
-  training as tags, recommendations and More. Beside it a card stays in
+  training as tags, referrals and More. Beside it a card stays in
   view with the price, date, start, end, kids and Request. Do not bring
   back a large avatar: Evan found it gave nothing for the room it took.
 * `calendar()` in `app.js` is the one month grid, used by the search, the

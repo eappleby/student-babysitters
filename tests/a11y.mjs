@@ -55,6 +55,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
 
   await context.clearCookies();
   await open("/");
+  await page.click(".asked summary >> nth=2");
   await check("home");
   await page.fill("input[name=email]", "priya@example.com");
   await page.click("button[type=submit]");
@@ -144,6 +145,18 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.waitForSelector("dialog[open]");
   await check("sitter-recommend");
   await page.keyboard.press("Escape");
+  // Leah asked Priya for a referral for Nora.
+  await open("/requests");
+  if (size === "phone" || (await page.$(".asks"))) {
+    await check("requests-asked");
+    await page.click(".asks a.primary");
+    await page.waitForSelector("dialog[open] textarea");
+    await check("refer");
+    await page.keyboard.press("Escape");
+  }
+  await open("/sitters");
+  await page.click(".tile h2 a >> text=Leo");
+  await page.waitForSelector(".book");
   await page.click("#msg");
   await page.waitForSelector("dialog[open]");
   await page.fill("dialog textarea", "Is Leo free most Saturdays?");
@@ -204,6 +217,10 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await next("hours");
   await check("sitter-hours");
   await next("training");
+  await page.check('#step input[value="cpr"]');
+  await page.fill("#step input[name=on_cpr]", "2026-05-02");
+  await page.click("#add-other");
+  await page.fill("#step input[name=other0]", "Water safety");
   await check("sitter-training");
   await next("about");
   await check("sitter-about");
@@ -230,6 +247,69 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.waitForSelector("dialog[open]");
   await check("availability-day");
   await page.keyboard.press("Escape");
+  await page.click("#range");
+  await page.waitForSelector("dialog[open]");
+  const inDays = (n) => { const d = new Date(Date.now() + n * 864e5); return d.toISOString().slice(0, 10); };
+  await page.fill("dialog input[name=from]", inDays(30));
+  await page.fill("dialog input[name=to]", inDays(72));
+  await page.uncheck('dialog input[value="d0"]');
+  await page.uncheck('dialog input[value="d6"]');
+  await check("availability-range");
+  await page.click("dialog button[type=submit]");
+  await page.waitForSelector("dialog", { state: "detached" });
+  await check("availability-set");
+  // Dana asks for a referral and shares Leo's link.
+  await open("/family");
+  await page.click(".tile h2 a >> text=Leo");
+  await page.waitForSelector("#ask-ref");
+  await check("sitter-own");
+  await page.click("#ask-ref");
+  await page.waitForSelector("dialog[open]");
+  await check("ask-referral");
+  await page.keyboard.press("Escape");
+  await page.click("#share");
+  await page.waitForSelector("dialog[open] #link");
+  await check("share");
+  const link = await page.inputValue("#link");
+  // Someone new opens it, joins, and lands on Leo's page. The code comes from the dev page's list of emails.
+  await context.clearCookies();
+  await page.goto(link);
+  await page.waitForSelector("#start");
+  await check("link");
+  const guest = size + "-guest@example.com";
+  await page.fill("#start input", guest);
+  await page.click("#start button");
+  await page.waitForSelector("#code input");
+  const mails = await (await context.request.get(site + "/dev")).text();
+  await page.fill("#code input", mails.match(new RegExp(guest + "<br>Code (\\d+)"))[1]);
+  await page.click("#code button[type=submit]");
+  await page.waitForSelector("#account");
+  await page.fill("#account input[name=name]", "Gia Guest");
+  await page.click("#account button[type=submit]");
+  await page.waitForSelector(".book");
+  if (!/\/sitters\/sitr_/.test(page.url())) problems.push(size + ": a new member did not land on the sitter");
+  await check("link-landed");
+  await page.click("#msg");
+  await page.fill("dialog textarea", "Is Leo free on Sundays?");
+  await page.click("dialog button[type=submit]");
+  await page.waitForSelector("#talk .msg");
+  await open("/invites");
+  await check("invites-guest");
+  await as("dana@example.com");
+  await open("/invites");
+  await check("invites-came");
+  await open("/requests");
+  await page.waitForSelector("[data-confirm]");
+  await check("requests-confirm");
+  await page.click("#tab-chats");
+  await page.click("#pane-chats .thread a:has-text('Sundays')");
+  await page.waitForSelector("[data-confirm]");
+  await check("request-guest");
+  await page.click("[data-confirm]");
+  await page.waitForSelector("dialog[open]");
+  await check("request-confirm");
+  await page.click("dialog button[type=submit]");
+  await page.waitForSelector("[data-confirm]", { state: "detached" });
   await as("priya@example.com");
   await open("/invites");
   await page.click(".names a >> text=Dana Rivera");

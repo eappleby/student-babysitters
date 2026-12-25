@@ -1,6 +1,6 @@
 // Student Babysitters. The emails the site sends itself, through
-// CloudMailin: an invitation, and a notice that a request or a message is
-// waiting. The sign-in email is Supabase Auth's own.
+// CloudMailin: the sign-in link and code, an invitation, and a notice that
+// a request, a message or a referral is waiting.
 //
 // An email never carries what a parent wrote. It says who, about which
 // sitter, and links to the site, where the reader has to be signed in.
@@ -8,7 +8,8 @@
 // Environment variables, set on the Pages project:
 //   CLOUDMAILIN_USERNAME, CLOUDMAILIN_API_KEY
 //   FROM_EMAIL   the sending address
-// Until all three are set nothing is sent and nothing else changes.
+// Until all three are set Supabase Auth sends the sign-in email itself, and
+// nothing else is sent.
 
 import { superadmins } from "./_auth.js";
 
@@ -39,6 +40,19 @@ export function letter(env, site, m) {
       return { to, subject: subjectFrom + " invited you to Student Babysitters",
         html: page(site, [from + " invited you to Student Babysitters, where parents find student babysitters through parents they know.",
           "Sign in with this email address. " + from + " is shown on your page as the person who invited you."], "Sign in", "/") };
+    case "signin":
+      return { to, subject: "Sign in to Student Babysitters",
+        html: page(site, ["Sign in as " + esc(m.to) + ". Your code is:", '<span style="font-size:28px;font-weight:700;letter-spacing:4px">' + esc(m.code) + "</span>",
+          "Enter it on the site, or use this button. Either one works once.", "If you did not ask to sign in, you can ignore this email."],
+        "Sign in", "/login?token_hash=" + encodeURIComponent(m.hash)) };
+    case "joined":
+      return { to, subject: subjectFrom + " joined from " + oneLine(m.sitter, 40) + "'s link",
+        html: page(site, [from + " joined from " + sitter + "'s link. Confirm them if you know who they are. Until you do, they cannot see other sitters and you cannot accept a request from them."], "Confirm or decline", "/requests") };
+    case "referral":
+      return { to, subject: subjectFrom + " asked you for a referral for " + oneLine(m.sitter, 40),
+        html: page(site, [from + " asked you to write a few words about " + sitter + ", who babysits."].concat(m.joins
+          ? ["Sign in with this email address. " + from + " is shown on your page as the person who invited you."] : []),
+        "Write a referral", "/sitters/" + encodeURIComponent(String(m.id || "")) + "/refer") };
     case "request":
       return { to, subject: subjectFrom + " asked about " + oneLine(m.sitter, 40),
         html: page(site, [from + " sent you a request about " + sitter + "."], "Open the request", thread) };

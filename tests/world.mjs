@@ -96,7 +96,9 @@ export async function makeWorld({ seed = true, origin = "http://localhost:8788",
     const headers = new Headers(init.headers || {});
     const body = init.body ? JSON.parse(init.body) : {};
     if (url.hostname === "api.cloudmailin.com") {
-      outbox.push({ to: body.to, subject: body.subject, html: body.html, plain: body.plain });
+      const hash = (String(body.html).match(/token_hash=(\w+)/) || [])[1];
+      const otp = hash && otps.get(body.to);
+      outbox.push({ to: body.to, subject: body.subject, html: body.html, plain: body.plain, ...(otp ? { code: otp.code, link: origin + "/login?token_hash=" + hash } : {}) });
       return reply({ id: random(8) });
     }
     if (url.hostname === "gravatar.com") {
@@ -131,6 +133,11 @@ export async function makeWorld({ seed = true, origin = "http://localhost:8788",
       outbox.push({ to: body.email, subject: "Sign in to Student Babysitters", code: otp.code,
         link: origin + "/login?token_hash=" + otp.hash });
       return reply({});
+    }
+    if (p === "/auth/v1/admin/generate_link") {
+      const otp = { code: String(Math.floor(10000000 + Math.random() * 89999999)), hash: random(32) };
+      otps.set(body.email, otp);
+      return reply({ ...user(body.email), email_otp: otp.code, hashed_token: otp.hash, verification_type: "magiclink" });
     }
     if (p === "/auth/v1/verify") {
       for (const [email, otp] of otps) {

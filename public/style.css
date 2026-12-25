@@ -575,3 +575,49 @@ td .btn { padding: 0 14px; }
 @media print {
   .top, .nav, .toast, .actions, .say, .bar, .chips { display: none; }
 }
+
+/* The homepage under the sign-in */
+.about { margin-top: 72px; }
+.about h2 { font-size: 1.5rem; margin-bottom: 20px; }
+.cards { display: grid; gap: 28px 20px; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); }
+.cards .choice-pic { height: 160px; border-radius: 20px; }
+.cards h3 { margin-top: 16px; font-size: 1.125rem; }
+.cards p { margin-top: 4px; }
+.about-two { display: grid; gap: 48px 40px; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); }
+.ticks li { display: flex; gap: 12px; }
+.ticks li + li { margin-top: 14px; }
+.ticks .icon { color: var(--teal); }
+.asked details { border-top: 1px solid var(--line); }
+.asked details:last-child { border-bottom: 1px solid var(--line); }
+.asked summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; font-weight: 600; cursor: pointer; list-style: none; }
+.asked summary::-webkit-details-marker { display: none; }
+.asked details[open] .icon path { d: path("M6 12h12"); }
+.asked p { padding: 0 40px 20px 0; max-width: 75ch; }
+.hero-card > .ava { width: 88px; margin-bottom: 20px; }
+/* A referral someone was asked for, over their messages */
+.asks { margin-bottom: 28px; }
+.asks li { display: flex; align-items: flex-start; gap: 16px; padding: 20px; border-radius: 20px; background: var(--wait-wash); }
+.asks li + li { margin-top: 12px; }
+.asks h2 { font-size: 1.0625rem; }
+.guest .actions { margin: 0; }
+.asks .actions { margin-top: 12px; }
+.guest { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 20px; }
+.block-line { display: block; }
+.record.few { grid-template-columns: repeat(auto-fit, minmax(120px, 180px)); }
+.others { margin-top: 28px; }
+.other { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: end; margin-bottom: 16px; }
+.other .field { margin: 0; grid-column: 1; }
+.other .round { grid-column: 2; grid-row: 1; }
+.others + .choices { margin-top: 28px; }
+@media (min-width: 760px) {
+  .other { grid-template-columns: minmax(0, 1fr) 220px auto; }
+  .other .field { grid-column: auto; }
+  .other .round { grid-column: 3; }
+}
+@media (max-width: 759px) {
+  .about { margin-top: 56px; }
+  .cards li { display: grid; grid-template-columns: 96px minmax(0, 1fr); column-gap: 16px; align-content: center; }
+  .cards .choice-pic { grid-row: 1 / 3; width: 96px; height: 96px; }
+  .cards .choice-pic svg { width: 68px; height: 68px; }
+  .cards h3 { margin-top: 0; align-self: end; }
+}

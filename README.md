@@ -31,13 +31,15 @@ sends. Nothing else needs to be installed. The data resets when it stops.
 
 ## What it does
 
-* **Joining** takes an invitation from a member. Everyone who invited a
+* **Joining** takes an invitation from a member, or a link a sitter's
+  family shared. Everyone who invited a
   person is named on that person's page. Signing in is a link or a code
   sent by email. There are no passwords.
 * **Sitters.** A parent adds a page for each student of theirs who
   babysits: first name, grade, an avatar on a plain color, an hourly rate
   for one kid and what each additional kid adds, the ages they watch (babies, toddlers,
-  preschoolers, 5 to 7, 8 and up) and training. A sitter is on their own, with an adult at home, or comes with
+  preschoolers, 5 to 7, 8 and up) and training, with dates:
+  a babysitting course, CPR, first aid, epinephrine, or any other by name. A sitter is on their own, with an adult at home, or comes with
   their parent. The parent can pause the page.
 * **Who sees a sitter.** The parent chooses: every member, parents at
   their schools and parents they know, or only parents they know.
@@ -49,7 +51,7 @@ sends. Nothing else needs to be installed. The data resets when it stops.
   codes. Other parents never see either. A search only tells
   them whether the sitter comes to their address.
 * **When a sitter is free.** The hours of a usual week, the longest one
-  sit, and any date that differs. The sitter's page shows it as a calendar.
+  sit, and any date or range of dates that differs. The sitter's page shows it as a calendar.
 * **Finding one.** The first page is a search bar in three parts: where
   (a street address, home by default), when (a date, a start and an end)
   and who (kids by age). It answers with tiles of the sitters who fit,
@@ -65,7 +67,12 @@ sends. Nothing else needs to be installed. The data resets when it stops.
   filter for a member who hires or has several sitters.
 * **Messages.** A parent can also write to another parent without asking
   for a date.
-* **Vouching.** Parents recommend a sitter under their own name. After the
+* **A link to share.** Each sitter has one. Someone new makes an account
+  and lands on that sitter's page. The student's parent confirms or
+  declines each one. Until then they see no other sitters, and a request
+  from them cannot be accepted. The family can replace the link or turn it off.
+* **Referrals.** Parents write one under their own name, and a sitter's
+  parent can ask people they know, or anyone by email. After the
   day, the parent who hired says privately whether they would hire again.
 * **Saving.** A heart keeps a sitter on the member's Saved page. Nobody
   else is told.
@@ -87,12 +94,11 @@ sends. Nothing else needs to be installed. The data resets when it stops.
 2. `supabase link`, then `supabase db push` to apply `supabase/migrations/`.
 3. Authentication, Sign In / Providers: turn off "Allow new users to sign
    up". Email stays on.
-4. Authentication, Emails, Templates, Magic Link: paste
-   `supabase/templates/sign-in-email.html`, subject "Sign in to Student
-   Babysitters". Set the email code to 8 digits and 10 minutes.
+4. Authentication, Emails: set the email code to 8 digits and 10 minutes.
+   The site sends the sign-in email through CloudMailin. For the fallback,
+   paste `supabase/templates/sign-in-email.html` into Templates, Magic
+   Link, subject "Sign in to Student Babysitters".
 5. Authentication, URL Configuration: set the Site URL to the site's address.
-6. Authentication, Emails, SMTP: use your own sender. Supabase's built in
-   one sends only a few emails an hour.
 
 The functions send the service key as both `apikey` and the bearer token.
 That is how condoboard works with the legacy `service_role` key. A project
@@ -109,7 +115,7 @@ Connect the repository. No build command. **Build output directory:
 | `SUPABASE_SERVICE_ROLE_KEY` | Its service key |
 | `SUPERADMIN_EMAILS` | Your email. Needs no invitation and opens Admin. |
 | `CANONICAL_URL` | `https://studentbabysitters.com`, so the pages.dev address redirects |
-| `CLOUDMAILIN_USERNAME`, `CLOUDMAILIN_API_KEY`, `FROM_EMAIL` | For invitations and notices. Without them nothing is sent and the rest works. |
+| `CLOUDMAILIN_USERNAME`, `CLOUDMAILIN_API_KEY`, `FROM_EMAIL` | For every email, the sign-in email included. `FROM_EMAIL` has to be on a domain verified in CloudMailin. Without them Supabase sends the sign-in email, a few an hour, and nothing else is sent. |
 | `GEOAPIFY_KEY` | Address suggestions while typing. Without it they come from a free server that promises nothing. Get a free key at geoapify.com before launch. |
 | `GOOGLE_CLIENT_ID` | Optional. Shows "Connect Google contacts" on Invitations. `npm run dev` reads it, and `GEOAPIFY_KEY`, from `.dev.vars` too. |
 
@@ -198,7 +204,7 @@ By the OWASP Top 10:
   No student photos or last names. Email addresses are never shown, and a
   phone number only after a request is accepted. A home address is seen
   by its owner alone, and how far a sitter goes by their parent alone.
-  Daily limits on invitations, requests, messages, reports, contact
+  A link opens one sitter, never the rest. Daily limits on invitations, requests, messages, reports, contact
   checks and address lookups.
 * **Security misconfiguration.** Only `public/` is published. Row level
   security is on for every table with no policy, and the public keys hold
@@ -206,7 +212,8 @@ By the OWASP Top 10:
 * **Vulnerable components.** Nothing from a CDN and no runtime
   dependencies. The two packages in `package.json` are for tests only.
 * **Authentication failures.** Supabase Auth, with one time links and
-  codes. Only invited addresses are sent one, the answer never says which
+  codes. Only invited addresses, or ones with a sitter's live link, are
+  sent one, at most ten in 15 minutes, the answer never says which
   addresses exist, and the link needs a press so mail scanners cannot use
   it up or sign anyone in.
 * **Integrity failures.** No third party script except Google's sign-in

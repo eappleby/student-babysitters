@@ -53,6 +53,6 @@ export async function onRequest({ request, env, next }) {
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) resp.headers.set(k, v);
   // Signed in pages hold other families' details. Nothing outside the static files is kept.
   const path = new URL(request.url).pathname;
-  if (path.startsWith("/api/") || path.startsWith("/auth/")) resp.headers.set("X-Robots-Tag", "noindex");
+  if (path.startsWith("/api/") || path.startsWith("/auth/") || path.startsWith("/s/")) resp.headers.set("X-Robots-Tag", "noindex");
   return resp;
 }

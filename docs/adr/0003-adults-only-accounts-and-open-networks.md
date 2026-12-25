@@ -8,7 +8,8 @@ Every account belongs to a parent. A student who babysits is a page kept
 by their parent, who answers every request. Students never sign in and are
 never messaged.
 
-Joining takes an invitation from any member. Everyone who invited a person
+Joining takes an invitation from any member, or since ADR 14 a sitter's
+link. Everyone who invited a person
 before they joined is named on that person's page for good. The platform
 admin needs no invitation.
 

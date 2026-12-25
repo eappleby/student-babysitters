@@ -75,10 +75,12 @@ begin
     (leah, 'Nora', '', 'rabbit', 'butter', sy + 1, 'sitter', 20, 4, 3, '{}',
       '{"0": ["12:00", "22:00"], "1": ["17:00", "22:00"], "2": ["17:00", "22:00"], "3": ["17:00", "22:00"], "4": ["17:00", "22:00"], "5": ["17:00", "23:30"], "6": ["12:00", "23:30"]}', 8,
       'Nora wants to be a pediatric nurse. She volunteers in the infant room at our congregation and drives.',
-      array['infant', 'toddler', 'preschool', 'school', 'older'], 3, array['course', 'cpr', 'first_aid'], false, array['bedtime', 'dinner'], 'Drives, infant care') returning id into nora;
+      array['infant', 'toddler', 'preschool', 'school', 'older'], 3, array['course', 'cpr', 'first_aid', 'epinephrine'], false, array['bedtime', 'dinner'], 'Drives, infant care') returning id into nora;
   update sitters set parent_is = 'mom' where id in (maya, leo, nora);
   update sitters set parent_is = 'dad' where id in (zoe, eli);
   update sitters set steps = array['name', 'kind', 'kids', 'price', 'area', 'hours', 'training', 'about', 'seen'];
+  update sitters set training_on = '{"cpr": "2026-05-16", "course": "2025-06-28"}', training_other = '[{"name": "Water safety", "on": "2026-06-20"}]' where id = leo;
+  insert into referral_asks (sitter_id, email, account_id) values (nora, 'priya@example.com', priya);
   -- Dates that differ from the ordinary week.
   insert into sitter_days (sitter_id, day, off) values (leo, current_date + 10, true), (leo, current_date + 11, true), (nora, current_date + 6, true);
   insert into sitter_days (sitter_id, day, off, start_time, end_time) values (maya, current_date + 8, false, '12:00', '15:00');

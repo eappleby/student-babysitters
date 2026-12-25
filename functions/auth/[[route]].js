@@ -1,9 +1,11 @@
 // Student Babysitters. Signing in and out, and the signed out request for a school.
 //
-//   POST /auth/start     { email }  emails a sign-in link and code when the
-//                        address is a member's or was invited by one. The
-//                        answer is the same either way, so it never says
-//                        which emails are here.
+//   POST /auth/start     { email, link }  emails a sign-in link and code when
+//                        the address is a member's, was invited by one, or
+//                        comes with the link a family shared. The answer is
+//                        the same either way, so it never says which emails
+//                        are here.
+//   GET  /auth/link      the first name and avatar behind a shared link.
 //   POST /auth/verify    { email, code } typed, or { token_hash } from the
 //                        link. Sets the session cookies.
 //   POST /auth/logout    ends the session.
@@ -17,18 +19,27 @@
 
 import { authFetch, clearCookies, configured, forget, isSuperadmin, json, readBody, readCookies, rpc,
   sameOrigin, sessionCookies, whoIs } from "../_auth.js";
-import { deliver } from "../_mail.js";
+import { deliver, mailOn } from "../_mail.js";
 
+// What follows /s/ in a link a family shares.
+const TOKEN = /^[0-9A-Za-z]{16}$/;
 const EMAIL = /^[^@\s\\]+@[^@\s\\]+\.[^@\s\\]+$/;
 
-async function start(env, body) {
+async function start(env, request, body) {
   const email = String(body.email || "").trim().toLowerCase();
   if (!EMAIL.test(email) || email.length > 320) return json({ error: "Enter your email address." }, 400);
-  let may = isSuperadmin(env, email);
-  if (!may) may = (await rpc(env, "sbs_may_sign_in", { p_email: email })).data === true;
+  const link = TOKEN.test(String(body.link || "")) ? body.link : null;
+  const may = (await rpc(env, "sbs_start", { p_email: email, p_token: link, p_admin: isSuperadmin(env, email) })).data === true;
   if (may) {
     // Public sign-ups stay off in Supabase, so the user is made here. An existing one is left as is.
     await authFetch(env, "admin/users", { method: "POST", body: { email, email_confirm: true } }).catch(() => {});
+    // CloudMailin carries the email when it is set up. Supabase sends its own when it is not, or when that fails.
+    if (mailOn(env)) {
+      const made = await authFetch(env, "admin/generate_link", { method: "POST", body: { type: "magiclink", email } })
+        .then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      if (made && made.hashed_token && made.email_otp
+        && await deliver(env, request, { kind: "signin", to: email, code: made.email_otp, hash: made.hashed_token })) return json({ ok: true });
+    }
     await authFetch(env, "otp", { method: "POST", body: { email, create_user: false } }).catch(() => {});
   }
   return json({ ok: true });
@@ -123,11 +134,17 @@ export async function onRequest({ request, env, params }) {
   const route = [].concat(params.route || []).join("/");
   if (route === "me" && request.method === "GET") return me(env, request);
   if (route === "avatar" && request.method === "GET") return avatar(env, request);
+  if (route === "link" && request.method === "GET") {
+    const token = new URL(request.url).searchParams.get("token") || "";
+    const r = TOKEN.test(token) ? await rpc(env, "sbs_link_card", { p_token: token }) : {};
+    // Not an error: a link that has ended is an ordinary thing to open.
+    return json({ sitter: r.data || null });
+  }
   if (request.method !== "POST") return json({ error: "Not found." }, 404);
   if (!sameOrigin(request)) return json({ error: "That request did not come from this site." }, 403);
   const body = await readBody(request);
   if (!body) return json({ error: "That request could not be read." }, 400);
-  if (route === "start") return start(env, body);
+  if (route === "start") return start(env, request, body);
   if (route === "verify") return verify(env, body);
   if (route === "logout") return logout(env, request);
   if (route === "request") return requestSchool(env, request, body);

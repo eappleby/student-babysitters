@@ -29,7 +29,7 @@ The search is three things, as on Airbnb: where, when and who.
   sitter's parent approves or declines, as before. A message with no date
   is still there for everything else.
 * **Filters** come after the search: kind, grade, price, training, what
-  they help with, school, who has sat before, families you know.
+  they help with, school, families you know.
 * **Avatars.** A sitter is shown by an animal on a plain color, both
   picked by their parent. The drawings of interests are gone. What a
   sitter helps with and their skills moved to the bottom of their page,

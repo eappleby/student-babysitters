@@ -18,7 +18,7 @@ const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const S = { me: null, admin: false, google: null, down: "", signin: null,
   q: { where: "", day: "", start: "", end: "", who: { infant: 0, toddler: 0, preschool: 0, school: 0, older: 0 } },
   box: { tab: "", who: "" },
-  f: { level: "", grade: "", max: "", training: [], helps: [], school: "", known: false, sat: false } };
+  f: { level: "", grade: "", max: "", training: [], helps: [], school: "", known: false } };
 let turn = 0;
 
 // Sitting alone is what a babysitter does, so it is named only where kinds are chosen between.
@@ -35,7 +35,7 @@ const WHO = { infant: ["Babies", "Under 1"], toddler: ["Toddlers", "Ages 1 and 2
 // Who a parent lets see their sitter's page. Each choice takes in the ones after it.
 const VISIBLE_MARK = { school: "Seen by your schools and parents you know", known: "Seen only by parents you know" };
 const LEVEL_TILE = { sitter: "", helper: LEVEL.helper, with_adult: LEVEL.with_adult };
-const TRAINING = { course: "Babysitting course", cpr: "CPR", first_aid: "First aid" };
+const TRAINING = { course: "Babysitting course", cpr: "CPR", first_aid: "First aid", epinephrine: "Epinephrine" };
 const RELATION = { hired: "I hired them", friend: "Family friend", neighbor: "Neighbor", coach: "Coach or teacher", other: "I know the family" };
 const STATUS = { sent: "Waiting for an answer", accepted: "Accepted", declined: "Declined", canceled: "Canceled" };
 const HELPS = { homework: "Homework", bedtime: "Bedtime", dinner: "Making dinner" };
@@ -539,25 +539,27 @@ function bindReport(root) {
 const hero = (card) => '<div class="hero"><div class="hero-card">' + card + "</div>" +
   '<img src="/home.jpg" srcset="/home-small.jpg 900w, /home.jpg 1600w" sizes="(max-width: 759px) 100vw, 640px" alt="A sitter and a child laugh over a book in a play tent." width="1600" height="1067"></div>';
 
-function homePage() {
+/**
+ * The way in: an email, then the code sent to it. link is the token of a
+ * shared link, which lets an address nobody invited join.
+ */
+function signInCard(top, link) {
   const step = S.signin;
-  const form = step
-    ? '<form id="code" novalidate><p>A link and a code are on their way to <strong>' + esc(step.email) + "</strong>, if that address has been invited.</p>" +
-      '<div class="block">' + field("Code from the email", '<input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required>') + "</div>" +
-      '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Sign in</button>' +
-      '<button type="button" class="linkish" id="again">Use a different email</button></div></form>'
-    : '<form id="start" novalidate>' + field("Email", '<input type="email" name="email" autocomplete="email" autocapitalize="none" spellcheck="false" enterkeyhint="send" required>') +
-      '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Email me a sign-in link</button></div></form>';
   return {
-    title: "",
-    html: hero("<h1>Student babysitters, through parents you know.</h1>" + form +
-      '<p class="fine">Joining takes an invitation from a parent who is already here. <a href="/request-school">Ask to add your school</a></p>'),
+    html: top + (step
+      ? '<form id="code" novalidate><p>A link and a code are on their way to <strong>' + esc(step.email) + "</strong>" + (link ? "." : ", if that address has been invited.") + "</p>" +
+        '<div class="block">' + field("Code from the email", '<input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required>') + "</div>" +
+        '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Sign in</button>' +
+        '<button type="button" class="linkish" id="again">Use a different email</button></div></form>'
+      : '<form id="start" novalidate>' + field("Email", '<input type="email" name="email" autocomplete="email" autocapitalize="none" spellcheck="false" enterkeyhint="send" required>') +
+        '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Email me a sign-in link</button></div></form>'),
     bind() {
       if (!step) {
         onSubmit($("#start"), async (v) => {
           if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email)) throw new Error("Enter your email address.");
-          const { resp, data } = await send("/auth/start", { email: v.email });
+          const { resp, data } = await send("/auth/start", { email: v.email, link });
           if (!resp.ok) throw new Error((data && data.error) || "That did not work. Try again in a minute.");
+          if (link) keepAfter("/s/" + link);
           S.signin = { email: v.email };
           render();
         });
@@ -574,12 +576,74 @@ function homePage() {
   };
 }
 
+// What a parent deciding whether to join wants to know, under the sign-in.
+const homeMore = () => {
+  const card = (key, color, title, text) => '<li><span class="choice-pic bg-' + color + '">' + pic(key) + "</span><h3>" + title + "</h3><p>" + text + "</p></li>";
+  const ask = (q, a) => "<details><summary>" + q + icon("plus") + "</summary><p>" + a + "</p></details>";
+  return '<section class="about"><h2>Hiring a student</h2><ol class="cards">' +
+    card("known", "pink", "1. Join", "A parent invites you, or a student shares a link to their page.") +
+    card("search", "sky", "2. Search", "Enter an address, a time and your kids' ages. You see who is free and the total price.") +
+    card("ask", "butter", "3. Ask", "The student's parent answers. You pay the student directly.") + "</ol></section>" +
+    '<section class="about"><h2>Three ways to babysit</h2><ul class="cards">' +
+    card("helper", "peach", "Mother's Helper", "An adult is at home the whole time. A good first job.") +
+    card("sitter", "mint", "Babysitter", "The student is in charge while the parents are out.") +
+    card("with_adult", "lilac", "Student + Parent", "The student's parent goes along and stays.") + "</ul></section>" +
+    '<section class="about about-two"><div><h2>For the student\'s parent</h2><ul class="ticks">' +
+    ["You keep the page and answer every request.", "You set the price, the hours and how far they go.", "You choose who sees the page: every member, your school, or only parents you know."].map((x) => "<li>" + icon("check") + "<span>" + x + "</span></li>").join("") + "</ul></div>" +
+    '<div><h2>Keeping students safe</h2><ul class="ticks">' +
+    ["Every account belongs to an adult. Students are never messaged.", "Pages have no photos and no last names.", "Home addresses are never shown, and a phone number only after a request is accepted.", "Each parent's page says who invited them, or that they joined from a link."].map((x) => "<li>" + icon("check") + "<span>" + x + "</span></li>").join("") + "</ul></div></section>" +
+    '<section class="about"><h2>Questions</h2><div class="asked">' +
+    ask("How old are the students?", "They are in 6th through 12th grade. Each page shows the grade.") +
+    ask("How is a price set?", "Each family sets a price per hour and what each additional kid adds. You see the total before you ask.") +
+    ask("Are students background checked?", "No. You can see how many times a student has sat here, how many families would hire them again, their training, and referrals from parents by name. Talk with the student's parent before you decide.") +
+    ask("What if my school is not here?", 'You can join from any school. You can also <a href="/request-school">ask to add yours</a>.') + "</div></section>";
+};
+
+function homePage() {
+  const card = signInCard("<h1>Student babysitters, through parents you know</h1>");
+  return {
+    title: "",
+    html: hero(card.html + '<p class="fine">Joining takes an invitation from a parent, or a link from a student.</p>') + homeMore(),
+    bind: card.bind,
+  };
+}
+
+// Someone signed out who opened a link a family shared.
+async function linkPage(token) {
+  const resp = await fetch("/auth/link?token=" + token, { credentials: "same-origin" }).catch(() => null);
+  const s = resp && resp.ok ? (await resp.json()).sitter : null;
+  if (!s) return { title: "Link", html: '<div class="panel"><h1>This link is not in use</h1><p class="block-s">Ask the family for a new one.</p><p class="block"><a href="/">Go to the start</a></p></div>' };
+  const card = signInCard(avatar(s, "small") + "<h1>Hire " + esc(s.first_name) + " to babysit</h1>", token);
+  return {
+    title: s.first_name,
+    html: hero(card.html + '<p class="fine">New here? This also makes your account. Accounts are for adults.</p>'),
+    bind: card.bind,
+  };
+}
+
+// The same link for someone signed in goes straight to the sitter.
+async function openLinkPage(token) {
+  return go("/sitters/" + (await api("open_link", { token })).id, true);
+}
+
 async function signedIn() {
   S.signin = null;
   await loadMe();
-  let after = "/";
-  try { after = sessionStorage.getItem("sbs_after") || "/"; sessionStorage.removeItem("sbs_after"); } catch (e) { /* private mode */ }
-  go(after, true);
+  go(S.me && S.me.welcomed ? takeAfter() || "/" : "/", true);
+}
+
+// The page someone was on their way to when asked to sign in. It is kept
+// for an hour, and in localStorage, because the link in the email opens a
+// new tab. A new member fills in their profile first.
+function keepAfter(path) {
+  try { localStorage.setItem("sbs_after", JSON.stringify([Date.now(), path])); } catch (e) { /* private mode */ }
+}
+function takeAfter() {
+  try {
+    const [at, path] = JSON.parse(localStorage.getItem("sbs_after")) || [];
+    localStorage.removeItem("sbs_after");
+    return Date.now() - at < 36e5 && /^\/(?!\/)/.test(path) ? path : "";
+  } catch (e) { return ""; }
 }
 
 // The link in the email lands here. A button finishes it, because mail scanners open links.
@@ -750,8 +814,8 @@ document.addEventListener("click", (e) => {
   if (searchBar.bar && searchBar.bar.isConnected && !e.composedPath().includes(searchBar.bar)) searchBar.shut();
 });
 
-const noFilters = () => ({ level: "", grade: "", max: "", training: [], helps: [], school: "", known: false, sat: false });
-const filterCount = (f) => [f.level, f.grade, f.max, f.school, f.known, f.sat].filter(Boolean).length + f.training.length + f.helps.length;
+const noFilters = () => ({ level: "", grade: "", max: "", training: [], helps: [], school: "", known: false });
+const filterCount = (f) => [f.level, f.grade, f.max, f.school, f.known].filter(Boolean).length + f.training.length + f.helps.length;
 
 function filtersDialog(schoolList, done) {
   const f = S.f;
@@ -763,7 +827,6 @@ function filtersDialog(schoolList, done) {
       checks("Training", "training", TRAINING, f.training, "inline") +
       checks("Can help with", "helps", HELPS, f.helps, "inline") +
       field("Family's school", '<select name="school"><option value="">Any school</option>' + options(schoolList.map((x) => [x.id, x.name]), f.school) + "</select>") +
-      '<label class="check"><input type="checkbox" name="sat"' + (f.sat ? " checked" : "") + "><span>Has sat here before</span></label>" +
       '<label class="check"><input type="checkbox" name="known"' + (f.known ? " checked" : "") + "><span>Families I know</span></label>",
     submit: "Show sitters",
     left: '<button type="button" class="btn left" id="f-clear">Clear all</button>',
@@ -801,14 +864,13 @@ async function sittersPage() {
   // The chips are the filters people reach for most. The rest are behind Filters.
   const CHIPS = [["Babysitter", () => f.level === "sitter", () => { f.level = f.level === "sitter" ? "" : "sitter"; }],
     ["CPR trained", () => f.training.includes("cpr"), () => { f.training = f.training.includes("cpr") ? f.training.filter((t) => t !== "cpr") : f.training.concat("cpr"); }],
-    ["Has sat here before", () => f.sat, () => { f.sat = !f.sat; }],
     ["Families I know", () => f.known, () => { f.known = !f.known; }]];
 
   function pick() {
     return all.filter((s) => (!f.school || s.schools.some((x) => x.id === f.school)) &&
       (!f.grade || (f.grade === "middle" ? s.grade <= 8 : s.grade >= 9)) && (!f.level || s.level === f.level) &&
       (!f.max || s.price <= Number(f.max)) && f.training.every((t) => s.training.includes(t)) && f.helps.every((h) => s.helps.includes(h)) &&
-      (!f.known || s.known) && (!f.sat || s.sits > 0))
+      (!f.known || s.known))
       .sort((a, b) => (b.known - a.known) || (b.sits - a.sits) || a.first_name.localeCompare(b.first_name));
   }
   function draw(focus) {
@@ -899,14 +961,16 @@ function messageDialog(what, parent, called) {
 
 function recommendDialog(s, mine) {
   dialog({
-    title: "Recommend " + s.first_name,
+    title: "Referral for " + s.first_name,
     body: field("How you know " + s.first_name, '<select name="relation">' + options(Object.entries(RELATION), mine ? mine.relation : "hired") + "</select>") +
       field("A few words", '<textarea name="note" maxlength="300">' + esc(mine ? mine.note : "") + "</textarea>", "Optional. Your name is shown with it."),
-    submit: mine ? "Save" : "Recommend",
+    submit: "Save",
     left: mine ? '<button type="button" class="btn danger left" id="unrec">Remove</button>' : "",
     work: async (v) => {
       await api("recommend", { ...v, sitter_id: s.id });
-      toast("Recommendation saved");
+      toast("Referral saved");
+      await loadMe();
+      drawNav();
       render();
     },
   });
@@ -920,7 +984,66 @@ function recommendDialog(s, mine) {
 
 const relationSays = (r, name) => ({ hired: "hired " + name, friend: "family friend", neighbor: "neighbor", coach: "coach or teacher", other: "knows the family" }[r] || "");
 
-async function sitterPage(id) {
+/** Asks people for a referral: any number the parent knows here, and one more by email. */
+async function askReferralDialog(s) {
+  const { people } = await api("referral_people", { id: s.id });
+  const open = people.filter((p) => !p.state);
+  const been = people.filter((p) => p.state);
+  dialog({
+    title: "Ask for a referral for " + s.first_name,
+    body: (open.length ? checks("People you know here", "who", Object.fromEntries(open.map((p) => [p.id, p.name])), []) : "") +
+      '<fieldset class="checks"><legend>Someone else</legend><div class="row">' + field("Name", '<input type="text" name="name" maxlength="80" autocomplete="off">') +
+      field("Email", '<input type="email" name="email" autocomplete="off" autocapitalize="none" spellcheck="false">') + "</div></fieldset>" +
+      (been.length ? '<ul class="people block-s">' + been.map((p) => "<li><span>" + esc(p.name) + '</span><span class="mark ' + (p.state === "done" ? "accepted" : "wait") + '">' + (p.state === "done" ? "Written" : "Asked") + "</span></li>").join("") + "</ul>" : ""),
+    submit: "Ask",
+    work: async (v) => {
+      const asks = (v.who || []).map((account_id) => ({ account_id }));
+      if (v.name || v.email) {
+        if (!v.name || !v.email) throw new Error("Enter their name and their email.");
+        asks.push({ name: v.name, email: v.email });
+      }
+      if (!asks.length) throw new Error("Choose someone, or enter a name and an email.");
+      // One already asked is not asked twice, so trying again after an error is safe.
+      for (const a of asks) await api("ask_referral", { id: s.id, ...a });
+      toast(asks.length === 1 ? "Asked" : plural(asks.length, "person", "people") + " asked");
+    },
+  });
+}
+
+/** The link a family shares for one sitter, to copy, send, change or end. */
+async function shareDialog(s) {
+  const { token } = await api("sitter_link", { id: s.id });
+  const send = !!navigator.share && window.matchMedia("(pointer: coarse)").matches;
+  const d = dialog({
+    title: "Share " + s.first_name + "'s page",
+    body: field("Link", '<input type="text" readonly id="link" value="' + esc(location.origin + "/s/" + token) + '">') +
+      '<p class="sub block-s">Anyone with this link can join and ask about ' + esc(s.first_name) + ". You confirm each parent before you can accept a request from them.</p>",
+    left: '<button type="button" class="btn left" id="link-new">New link</button><button type="button" class="btn danger" id="link-off">Turn off</button>',
+    submit: send ? "Share" : "Copy link",
+    work: async () => {
+      const url = $("#link", d).value;
+      if (send) return navigator.share({ title: s.first_name + " on Student Babysitters", url }).catch(() => {});
+      try { await navigator.clipboard.writeText(url); } catch (e) { $("#link", d).select(); throw new Error("Copy the link from the field."); }
+      toast("Link copied");
+    },
+  });
+  $("#link", d).addEventListener("focus", (e) => e.target.select());
+  const turn = async (what, says) => {
+    try {
+      const r = await api("sitter_link", { id: s.id, do: what });
+      if (r.token) $("#link", d).value = location.origin + "/s/" + r.token; else d.close();
+      toast(says);
+    } catch (x) { if (!(x instanceof Halt)) toast(x.message); }
+  };
+  $("#link-new", d).addEventListener("click", () => turn("new", "The old link no longer works"));
+  $("#link-off", d).addEventListener("click", () => turn("off", "Link turned off"));
+}
+const orToast = (p) => p.catch((x) => { if (!(x instanceof Halt)) toast(x.message); });
+
+/** Training with a date reads "CPR, May 2026". */
+const trained = (name, on) => name + (on ? ", " + MONTHS[Number(on.slice(5, 7)) - 1] + " " + on.slice(0, 4) : "");
+
+async function sitterPage(id, then) {
   const q = S.q;
   if (!q.where && S.me.located) q.where = S.me.address;
   let got;
@@ -949,7 +1072,7 @@ async function sitterPage(id) {
   const area = s.mine || s.in_area == null ? "" : s.in_area ? '<p class="yes">' + icon("check") + "Comes to " + place + "</p>"
     : '<p class="note">' + esc(s.first_name) + " does not come to " + place + ".</p>";
   const book = s.mine
-    ? '<p class="price"><strong>$' + esc(s.rate) + '</strong> <span>an hour</span></p><a class="btn primary" href="/family/' + esc(s.id) + '">Availability</a><a class="btn" href="/family/' + esc(s.id) + '/edit/name">Edit</a>'
+    ? '<p class="price"><strong>$' + esc(s.rate) + '</strong> <span>an hour</span></p><a class="btn primary" href="/family/' + esc(s.id) + '">Availability</a><a class="btn" href="/family/' + esc(s.id) + '/edit/name">Edit</a>' + (s.draft ? "" : '<button type="button" class="btn" id="share">Share link</button>')
     : '<p class="price"><strong id="b-price"></strong> <span id="b-unit"></span></p>' +
       '<div class="book-grid"><button type="button" class="book-cell wide" id="b-day"><span>Date</span><strong></strong></button>' +
       '<label class="book-cell"><span>Start</span><select id="b-start"></select></label>' +
@@ -960,7 +1083,7 @@ async function sitterPage(id) {
       '<p class="book-sum" id="b-sum" role="status"></p>' +
       (s.my_request ? '<a class="btn" href="/requests/' + esc(s.my_request) + '">Open your request</a>' : "") +
       '<button type="button" class="btn" id="msg">Message ' + esc(parentOf(s.first_name, s.parent_is)) + "</button>" +
-      '<p class="sub small center">' + esc(parentOf(s.first_name, s.parent_is)) + ", " + esc(who) + ", answers messages.</p>";
+      '<p class="sub small center">' + esc(parentOf(s.first_name, s.parent_is)) + ", " + esc(who) + ", answers messages" + (S.me.by_link ? " and has to confirm you before accepting a request" : "") + "</p>";
   const num = (n, label) => "<div><dt>" + label + "</dt><dd>" + esc(n) + "</dd></div>";
   return {
     title: s.first_name,
@@ -968,8 +1091,8 @@ async function sitterPage(id) {
       '<div class="head"><div class="who">' + avatar(s, "small") + "<div><h1>" + esc(s.first_name) + '</h1><p class="lead">' + gradeLine(s) + "</p></div></div>" + heart(s, true) + "</div>" +
       marks(s) + "</div>" +
       '<div class="profile-side"><div class="sticky"><div class="book">' + book + "</div></div></div>" +
-      '<div class="profile-body"><dl class="record">' + num(s.sits, s.sits === 1 ? "sit here" : "sits here") + num(s.families, s.families === 1 ? "family" : "families") +
-      num(s.repeat, "would hire again") + num(s.recs, s.recs === 1 ? "recommendation" : "recommendations") + "</dl>" +
+      '<div class="profile-body"><dl class="record' + (s.sits ? "" : " few") + '">' + (s.sits ? num(s.sits, s.sits === 1 ? "sit here" : "sits here") + num(s.families, s.families === 1 ? "family" : "families") + num(s.repeat, "would hire again") : num("New", "sitter here")) +
+      (s.sits || s.recs ? num(s.recs, s.recs === 1 ? "referral" : "referrals") : "") + "</dl>" +
       '<section class="block"><h2>When ' + esc(s.first_name) + ' is free</h2><div id="cal"></div><p class="sub" id="cal-says" role="status"></p></section>' +
       '<ul class="rows block">' +
       (s.level === "sitter" ? row("one", "Up to " + plural(s.max_kids, "kid", "kids") + " at once", "")
@@ -981,13 +1104,15 @@ async function sitterPage(id) {
       "</ul>" + (s.about ? '<p class="prose">' + esc(s.about) + "</p>" : "") +
       (s.ages.length ? '<section class="block"><h2>Ages</h2><ul class="ages">' + Object.keys(WHO).filter((k) => s.ages.includes(k)).map((k) =>
         '<li class="age-' + k + '">' + pic(k) + "<strong>" + WHO[k][0] + "</strong><span>" + WHO[k][1] + "</span></li>").join("") + "</ul></section>" : "") +
-      (s.training.length ? '<section class="block"><h2>Training</h2><ul class="tags">' + s.training.map((t) => "<li>" + icon("check") + esc(TRAINING[t]) + "</li>").join("") +
+      (s.training.length || s.training_other.length ? '<section class="block"><h2>Training</h2><ul class="tags">' + s.training.map((t) => trained(TRAINING[t], s.training_on[t])).concat(s.training_other.map((t) => trained(t.name, t.on)))
+        .map((t) => "<li>" + icon("check") + "<span>" + esc(t) + "</span></li>").join("") +
         "</ul></section>" : "") +
-      '<section class="block"><h2>Recommended by</h2>' +
+      '<section class="block"><h2>Referrals</h2>' +
       (s.recommendations.length ? "<ul>" + s.recommendations.map((r) => '<li class="rec"><p><span class="names">' + person(r.author) + "</span>, " +
         esc(relationSays(r.relation, s.first_name)) + "</p>" + (r.note ? "<p>" + esc(r.note) + "</p>" : "") + '<p class="sub small">' + esc(fmtStamp(r.at)) + "</p></li>").join("") + "</ul>"
         : '<p class="sub">Nobody yet.</p>') +
-      (s.mine ? "" : '<p class="block"><button type="button" class="btn" id="rec">' + (mineRec ? "Change your recommendation" : "Recommend " + esc(s.first_name)) + "</button></p>") + "</section>" +
+      (s.mine ? (s.draft ? "" : '<p class="block"><button type="button" class="btn" id="ask-ref">Ask for a referral</button></p>')
+        : s.may_refer ? '<p class="block"><button type="button" class="btn" id="rec">' + (mineRec ? "Change your referral" : "Write a referral") + "</button></p>" : "") + "</section>" +
       (s.helps.length || s.skills || s.schools.length ? '<section class="block"><h2>More</h2><dl class="facts">' +
         (s.helps.length ? '<dt class="by-pills">Can help with</dt><dd><ul class="tags">' + s.helps.map((h) => "<li>" + esc(HELPS[h]) + "</li>").join("") + "</ul></dd>" : "") +
         (s.skills ? "<dt>Skills</dt><dd>" + esc(s.skills) + "</dd>" : "") +
@@ -1002,6 +1127,15 @@ async function sitterPage(id) {
       says();
       const rec = $("#rec");
       if (rec) rec.addEventListener("click", () => recommendDialog(s, mineRec));
+      const share = $("#share");
+      if (share) share.addEventListener("click", () => orToast(shareDialog(s)));
+      const askRef = $("#ask-ref");
+      if (askRef) askRef.addEventListener("click", () => orToast(askReferralDialog(s)));
+      // Someone asked for a referral arrives with it open.
+      if (then === "refer") {
+        history.replaceState(null, "", "/sitters/" + id);
+        if (rec) recommendDialog(s, mineRec);
+      }
       bindReport(main);
       if (s.mine) return;
 
@@ -1081,7 +1215,7 @@ const boxOf = (r) => (r.status === "chat" ? "chats" : r.status === "declined" ||
 // Requests and conversations, sorted by what they need. A member who both
 // hires and has sitters, or has several sitters, can look at one at a time.
 async function requestsPage() {
-  const { requests } = await api("requests");
+  const { requests, asks, joined } = await api("requests");
   const mine = new Map();
   for (const r of requests) if (!r.asked && r.sitter_id) mine.set(r.sitter_id, r);
   const hires = requests.some((r) => r.asked);
@@ -1106,9 +1240,36 @@ async function requestsPage() {
   }
   return {
     title: "Messages",
-    html: '<div class="head"><h1>Messages</h1></div>' + (requests.length ? '<div id="boxes"></div>' : '<p class="empty">Nothing yet. <a href="/sitters">Find a sitter</a></p>'),
-    bind() { if (requests.length) draw(); },
+    html: '<div class="head"><h1>Messages</h1></div>' + (asks.length || joined.length ? '<ul class="asks">' + joined.map((j) => "<li>" + avatar(j, "small") + '<div><h2><span class="names">' + person(j) + "</span> joined from " + esc(j.sitters) + "'s link</h2>" + confirmButtons(j) + "</div></li>").join("") + asks.map((a) => "<li>" + avatar(a, "small") + "<div><h2>" + esc(parentOf(a.sitter, a.parent_is)) + ", " + esc(first(a.parent.name)) + ", asked you for a referral</h2>" +
+      '<div class="actions"><a class="btn primary" href="/sitters/' + esc(a.sitter_id) + '/refer">Write it</a><button type="button" class="btn" data-not-now="' + esc(a.sitter_id) + '">No thanks<span class="sr"> for ' + esc(a.sitter) + "</span></button></div></div></li>").join("") + "</ul>" : "") +
+      (requests.length ? '<div id="boxes"></div>' : asks.length || joined.length ? "" : '<p class="empty">Nothing yet. <a href="/sitters">Find a sitter</a></p>'),
+    bind() {
+      if (requests.length) draw();
+      bindConfirm(joined);
+      for (const b of $$("[data-not-now]")) b.addEventListener("click", async () => {
+        try { S.me.unread = (await api("decline_ask", { id: b.dataset.notNow })).unread; } catch (x) { if (x instanceof Halt) return; toast(x.message); }
+        drawNav();
+        render();
+      });
+    },
   };
+}
+
+// The sitter's parent confirms someone who joined from their link, or turns them away.
+const confirmButtons = (who) => '<div class="actions"><button type="button" class="btn primary" data-confirm="' + esc(who.id) + '">Confirm<span class="sr"> ' + esc(who.name) + '</span></button><button type="button" class="btn" data-turn-away="' + esc(who.id) + '">Decline<span class="sr"> ' + esc(who.name) + "</span></button></div>";
+function bindConfirm(people) {
+  const act = async (id, yes) => {
+    const name = first((people.find((p) => p.id === id) || {}).name);
+    if (!(await confirmFirst(yes ? "Confirm " + name + "? Your name will be on their page as the person who invited them." : "Decline " + name + "? They will not be able to see your page again.", yes ? "Confirm" : "Decline"))) return;
+    try {
+      S.me.unread = (await api("confirm", { id, yes })).unread;
+      toast(name + (yes ? " confirmed" : " declined"));
+    } catch (x) { if (x instanceof Halt) return; toast(x.message); }
+    drawNav();
+    render();
+  };
+  for (const b of $$("[data-confirm]")) b.addEventListener("click", () => act(b.dataset.confirm, true));
+  for (const b of $$("[data-turn-away]")) b.addEventListener("click", () => act(b.dataset.turnAway, false));
 }
 
 async function requestPage(id) {
@@ -1121,10 +1282,12 @@ async function requestPage(id) {
   const open = r.status === "sent" || r.status === "accepted" || r.status === "chat";
   const role = r.parent_is ? parentOf(r.sitter, r.parent_is) : "";
   // The one thing to do now, over everything else.
-  const act = over ? "" : r.status === "sent" && !r.asked
+  const act = over || (r.other.by_link && !r.asked) ? "" : r.status === "sent" && !r.asked
     ? '<div class="status sent"><h2>' + esc(who) + ' is waiting for your answer</h2><div class="actions"><button type="button" class="btn primary" data-do="accept">Accept</button><button type="button" class="btn" data-do="decline">Decline</button></div></div>'
     : r.status === "sent" ? '<div class="status sent"><h2>Waiting for ' + esc(role || who) + " to answer</h2></div>"
     : r.status === "accepted" && r.phone ? '<div class="status accepted"><h2>' + esc(role ? role + ", " + who : who) + ': <a href="tel:' + esc(r.phone.replace(/[^0-9+]/g, "")) + '">' + esc(r.phone) + "</a></h2></div>" : "";
+  // Someone who came by a link has nobody's name behind them, which the parent answering should know.
+  const guest = r.other.by_link && !r.asked ? '<div class="note guest"><p>' + esc(first(r.other.name)) + " joined from a link. Confirm them before you accept a request.</p>" + confirmButtons(r.other) + "</div>" : "";
   const hours = hoursBetween(r.start, r.end);
   const fact = (label, value) => (value ? "<dt>" + label + "</dt><dd>" + value + "</dd>" : "");
   const details = '<dl class="facts">' + fact("Date", esc(fmtDay(r.day))) + fact("Time", r.start && r.end ? esc(fmtTime(r.start) + " to " + fmtTime(r.end)) : "") +
@@ -1153,7 +1316,7 @@ async function requestPage(id) {
   return {
     title: r.sitter || r.other.name,
     html: '<a class="back" href="/requests">Messages</a><div class="head"><div class="who">' + (r.avatar ? avatar(r, "small") : "") + '<div><h1 class="names">' + name + '</h1><p class="lead">' +
-      esc(r.day ? fmtSpan(r) : r.sitter ? r.other.name : "") + "</p></div></div>" + markOf(r) + "</div>" + act + tabs("Request", panes, rates && r.hire_again === null ? "went" : "talk"),
+      esc(r.day ? fmtSpan(r) : r.sitter ? r.other.name : "") + "</p></div></div>" + markOf(r) + "</div>" + act + guest + tabs("Request", panes, rates && r.hire_again === null ? "went" : "talk"),
     bind() {
       bindTabs(main);
       for (const b of $$("[data-do]")) {
@@ -1169,6 +1332,7 @@ async function requestPage(id) {
           render();
         });
       }
+      bindConfirm([r.other]);
       const say = $("#say");
       if (say) onSubmit(say, async (v) => {
         if (!v.body) throw new Error("Write a message first.");
@@ -1225,10 +1389,16 @@ function accountForm(schools, welcome) {
       }));
       onSubmit($("#account"), async (v) => {
         if (!v.name) throw new Error("Enter your name.");
+        const start = S.me.start;
         const d = await api("update_account", { ...v, school_ids: [...chosen.keys()] });
         S.me = d.me;
         // A new member looks for people they know next.
-        if (welcome) { S.fresh = true; return go("/invites", true); }
+        if (welcome) {
+          const to = takeAfter() || start;
+          if (to || S.me.by_link) return go(to || "/sitters", true);
+          S.fresh = true;
+          return go("/invites", true);
+        }
         toast("Saved");
         drawNav();
       });
@@ -1240,6 +1410,8 @@ function accountForm(schools, welcome) {
 
 // Small pictures for the choices, drawn here like the avatars.
 const PIC = {
+  search: '<rect x="10" y="16" width="48" height="48" rx="8" fill="#fff"/><path d="M10 30h48v-6a8 8 0 0 0-8-8H18a8 8 0 0 0-8 8z" fill="#e8743b"/><path d="M22 11v10M46 11v10" stroke="#2a2f36" stroke-width="4" stroke-linecap="round"/><path d="M20 40h6M32 40h6M20 51h6" stroke="#77858f" stroke-width="5" stroke-linecap="round"/><circle cx="50" cy="50" r="13" fill="#d6e9fb" stroke="#0b7a6e" stroke-width="5"/><path d="m60 60 10 10" stroke="#0b7a6e" stroke-width="6" stroke-linecap="round"/>',
+  ask: '<path d="M16 14h34a8 8 0 0 1 8 8v14a8 8 0 0 1-8 8H30L18 54V44h-2a8 8 0 0 1-8-8V22a8 8 0 0 1 8-8z" fill="#fff"/><path d="M19 25h28M19 34h18" stroke="#77858f" stroke-width="4" stroke-linecap="round"/><path d="M40 40h24a8 8 0 0 1 8 8v12a8 8 0 0 1-8 8h-1v8l-10-8H40a8 8 0 0 1-8-8V48a8 8 0 0 1 8-8z" fill="#0b7a6e"/><path d="m44 54 6 6 11-11" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>',
   helper: '<path d="M8 38 40 12l32 26" fill="none" stroke="#0b7a6e" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 36v32h48V36L40 17z" fill="#fff"/><circle cx="31" cy="40" r="6" fill="#8a5a3b"/><path d="M21 68c0-12 3-19 10-19s10 7 10 19z" fill="#e8743b"/><circle cx="50" cy="47" r="5" fill="#c98f5e"/><path d="M42 68c0-9 3-14 8-14s8 5 8 14z" fill="#0b7a6e"/>',
   sitter: '<circle cx="34" cy="26" r="9" fill="#8a5a3b"/><path d="M18 70c0-21 5-32 16-32s16 11 16 32z" fill="#0b7a6e"/><circle cx="57" cy="44" r="6.5" fill="#c98f5e"/><path d="M47 70c0-11 3-17 10-17s10 6 10 17z" fill="#f2a03d"/>',
   with_adult: '<circle cx="24" cy="22" r="8.5" fill="#6d4630"/><path d="M9 70c0-24 5-37 15-37s15 13 15 37z" fill="#5b6fb0"/><circle cx="47" cy="30" r="7.5" fill="#8a5a3b"/><path d="M34 70c0-19 4-29 13-29s13 10 13 29z" fill="#0b7a6e"/><circle cx="66" cy="48" r="5.5" fill="#c98f5e"/><path d="M58 70c0-9 2-14 8-14s8 5 8 14z" fill="#f2a03d"/>',
@@ -1251,6 +1423,7 @@ const PIC = {
   course: '<rect x="10" y="14" width="60" height="42" rx="5" fill="#fff"/><path d="M20 26h32M20 35h24" stroke="#77858f" stroke-width="3.5" stroke-linecap="round"/><path d="m49 52-3 20 9-6 9 6-3-20z" fill="#e8743b"/><circle cx="55" cy="46" r="11" fill="#f2a03d"/>',
   cpr: '<path d="M40 70S10 52 10 30a16 16 0 0 1 30-8 16 16 0 0 1 30 8c0 22-30 40-30 40z" fill="#d9465f"/><path d="M14 40h15l6-13 9 25 6-12h16" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
   first_aid: '<path d="M30 24v-7c0-3 2-5 5-5h10c3 0 5 2 5 5v7" fill="none" stroke="#2a2f36" stroke-width="4"/><rect x="9" y="23" width="62" height="45" rx="9" fill="#d9465f"/><path d="M35 33h10v8h8v10h-8v8H35v-8h-8V41h8z" fill="#fff"/>',
+  epinephrine: '<g transform="rotate(40 40 40)"><rect x="31" y="6" width="18" height="12" rx="4" fill="#5b6fb0"/><rect x="28" y="16" width="24" height="44" rx="6" fill="#fff"/><path d="M28 28h24v20H28z" fill="#f2a03d"/><path d="M40 32v12M34 38h12" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M32 60h16l-3 12H35z" fill="#e8743b"/></g>',
   homework: '<path d="M40 24c-8-7-18-8-29-6v44c11-2 21-1 29 6 8-7 18-8 29-6V18c-11-2-21-1-29 6z" fill="#fff"/><path d="M40 24v44" stroke="#77858f" stroke-width="3"/><path d="M19 30c5 0 9 1 13 3M19 41c5 0 9 1 13 3" stroke="#77858f" stroke-width="3" fill="none" stroke-linecap="round"/><path d="m50 53 3-10 16-19 7 6-16 19z" fill="#f2a03d"/>',
   bedtime: '<path d="M51 52A26 26 0 0 1 32 11a30 30 0 1 0 37 38 26 26 0 0 1-18 3z" fill="#5b6fb0"/><path d="m55 14 2.5 6.5L64 23l-6.5 2.5L55 32l-2.5-6.5L46 23l6.5-2.5z" fill="#f2a03d"/>',
   dinner: '<path d="M13 36h54v18a14 14 0 0 1-14 14H27a14 14 0 0 1-14-14z" fill="#0b7a6e"/><path d="M5 42h8M67 42h8" stroke="#0b7a6e" stroke-width="6" stroke-linecap="round"/><rect x="10" y="29" width="60" height="7" rx="3.5" fill="#2a2f36"/><path d="M30 22c-4-5 4-7 0-12M42 22c-4-5 4-7 0-12M54 22c-4-5 4-7 0-12" fill="none" stroke="#77858f" stroke-width="3.5" stroke-linecap="round"/>',
@@ -1289,8 +1462,12 @@ function readWeek(v) {
 
 const dollars = (name, max, value) => '<span class="money"><span aria-hidden="true">$</span><input type="number" name="' + name + '" min="0" max="' + max + '" step="1" inputmode="numeric" value="' + esc(value) + '"></span>';
 
+const dateIn = (name, value) => '<input type="date" name="' + name + '" max="' + today() + '" value="' + esc(value || "") + '">';
+const otherRow = (t, i) => '<div class="other">' + field("Name", '<input type="text" name="other' + i + '" maxlength="60" value="' + esc(t.name) + '">') + field("Date", dateIn("when" + i, t.on)) +
+  '<button type="button" class="round" data-drop-other aria-label="Remove ' + (esc(t.name) || "this training") + '">' + icon("minus") + "</button></div>";
+
 const NEW_SITTER = { first_name: "", parent_is: "", pronouns: "", avatar: "bear", color: "sky", grade: "", level: "", rate: null, rate_extra: 0, travel_miles: 1, zips: [],
-  ages: [], max_kids: 2, training: [], helps: [], skills: "", needs_ride: false, about: "", paused: false, visible_to: "everyone", hours: {}, max_hours: 4, draft: true, steps: [] };
+  ages: [], max_kids: 2, training: [], training_on: {}, training_other: [], helps: [], skills: "", needs_ride: false, about: "", paused: false, visible_to: "everyone", hours: {}, max_hours: 4, draft: true, steps: [] };
 
 // Each step: its name in the list, its question, its fields, and what it
 // gives back to be saved. ask() may refuse with a sentence.
@@ -1354,11 +1531,46 @@ const STEPS = [
   { key: "training", label: "Training and help", title: (n) => "What has " + n + " learned?",
     html: (v) => choices("Training", choice("checkbox", "training", "course", v.training.includes("course"), "course", "butter", "Babysitting course", "Red Cross, a hospital, or a school class.") +
       choice("checkbox", "training", "cpr", v.training.includes("cpr"), "cpr", "pink", "CPR", "A certificate that has not run out.") +
-      choice("checkbox", "training", "first_aid", v.training.includes("first_aid"), "first_aid", "peach", "First aid", "Cuts, burns, choking, allergies."), "small") +
+      choice("checkbox", "training", "first_aid", v.training.includes("first_aid"), "first_aid", "peach", "First aid", "Cuts, burns, choking.") +
+      choice("checkbox", "training", "epinephrine", v.training.includes("epinephrine"), "epinephrine", "sky", "Epinephrine", "For severe allergies. Code Ana or the Red Cross."), "small") +
+      '<div class="row block-s" id="when-trained">' + Object.entries(TRAINING).map(([k, l]) => '<div data-on="' + k + '"' + (v.training.includes(k) ? "" : " hidden") + ">" + field(l + " date", dateIn("on_" + k, v.training_on[k])) + "</div>").join("") + "</div>" +
+      '<fieldset class="checks others"><legend>Other training</legend><div id="others">' + v.training_other.map(otherRow).join("") + '</div><button type="button" class="btn" id="add-other">Add training</button></fieldset>' +
       choices("Can also help with", choice("checkbox", "helps", "homework", v.helps.includes("homework"), "homework", "sky", "Homework") +
       choice("checkbox", "helps", "bedtime", v.helps.includes("bedtime"), "bedtime", "lilac", "Bedtime") +
       choice("checkbox", "helps", "dinner", v.helps.includes("dinner"), "dinner", "mint", "Making dinner"), "small") +
-      field("Skills", '<input type="text" name="skills" maxlength="200" value="' + esc(v.skills) + '">', "Such as lifeguard, plays piano, speaks Spanish.") },
+      field("Skills", '<input type="text" name="skills" maxlength="200" value="' + esc(v.skills) + '">', "Such as lifeguard, plays piano, speaks Spanish."),
+    bind: (form) => {
+      for (const x of $$('input[name="training"]', form)) x.addEventListener("change", () => { $('[data-on="' + x.value + '"]', form).hidden = !x.checked; });
+      const box = $("#others");
+      const add = $("#add-other");
+      let made = $$(".other", box).length;
+      const count = () => { add.hidden = $$(".other", box).length >= 5; };
+      add.addEventListener("click", () => {
+        box.insertAdjacentHTML("beforeend", otherRow({ name: "", on: "" }, made++));
+        $(".other:last-child input", box).focus();
+        count();
+      });
+      box.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-drop-other]");
+        if (!b) return;
+        b.closest(".other").remove();
+        count();
+        form.dispatchEvent(new Event("input"));
+        (add.hidden ? $("input", box) : add).focus();
+      });
+      count();
+    },
+    ask: (f) => {
+      const out = { training: f.training || [], helps: f.helps || [], skills: f.skills, training_on: {}, training_other: [] };
+      const past = (d) => { if (d && d > today()) throw new Error("A training date cannot be in the future."); return d || null; };
+      for (const k of out.training) if (past(f["on_" + k])) out.training_on[k] = f["on_" + k];
+      for (const k of Object.keys(f).filter((x) => /^other\d+$/.test(x))) {
+        const on = past(f["when" + k.slice(5)]);
+        if (f[k]) out.training_other.push({ name: f[k], on });
+        else if (on) throw new Error("Name the training.");
+      }
+      return out;
+    } },
   { key: "about", label: "About", title: (n) => "What should other parents know about " + n + "?",
     html: (v) => field("About", '<textarea name="about" maxlength="600">' + esc(v.about) + "</textarea>") +
       '<fieldset class="checks faces" id="faces"><legend>Avatar</legend>' + Object.entries(AVATARS).map(([k, a]) => '<label><input type="radio" name="avatar" value="' + k + '"' + (k === v.avatar ? " checked" : "") + ">" +
@@ -1471,13 +1683,15 @@ async function familyPage() {
   const fam = await api("family");
   const foot = (s) => (s.draft ? '<a class="btn primary" href="/family/' + esc(s.id) + "/edit/" + nextStep(s) + '">Continue<span class="sr"> with ' + esc(s.first_name) + '</span></a><button type="button" class="btn" data-drop-sitter="' + esc(s.id) + '">Remove<span class="sr"> ' + esc(s.first_name) + "</span></button>"
     : '<a class="btn" href="/family/' + esc(s.id) + '/edit/name">Edit<span class="sr"> ' + esc(s.first_name) + "</span></a>" +
-      '<a class="btn" href="/family/' + esc(s.id) + '">Availability<span class="sr"> of ' + esc(s.first_name) + "</span></a>");
+      '<a class="btn" href="/family/' + esc(s.id) + '">Availability<span class="sr"> of ' + esc(s.first_name) + "</span></a>" +
+      '<button type="button" class="btn" data-share="' + esc(s.id) + '">Share<span class="sr"> ' + esc(s.first_name) + "'s page</span></button>");
   return {
     title: "My family",
     html: '<div class="head"><h1>My family</h1><a class="btn primary" href="/family/new">Add a sitter</a></div>' +
       (fam.sitters.length ? '<ul class="tiles">' + fam.sitters.map((s) => tile(s, { foot: foot(s) })).join("") + "</ul>"
         : '<p class="panel">Add a page for a middle or high school student of yours who babysits. You keep the page and answer every request.</p>'),
     bind() {
+      for (const b of $$("[data-share]")) b.addEventListener("click", () => orToast(shareDialog(fam.sitters.find((s) => s.id === b.dataset.share))));
       for (const b of $$("[data-drop-sitter]")) b.addEventListener("click", () => dropSitter(fam.sitters.find((s) => s.id === b.dataset.dropSitter)));
     },
   };
@@ -1547,6 +1761,34 @@ async function savedPage() {
 }
 
 // When one of your sitters is free: the hours of a usual week, and any date that differs.
+const addDays = (day, n) => { const d = dateOf(day); d.setDate(d.getDate() + n); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
+/**
+ * Changed dates as the ranges they were set in. Dates with the same hours
+ * are one range when they are every such day of the week from the first to
+ * the last, and runs of dates in a row when they are not.
+ */
+function inRanges(dates) {
+  const alike = new Map();
+  for (const x of dates) { const k = x.off ? "off" : x.start + x.end; alike.set(k, (alike.get(k) || []).concat(x)); }
+  const out = [];
+  const dow = (x) => dateOf(x.day).getDay();
+  const put = (run, some) => out.push({ ...run[0], some, from: run[0].day, to: run[run.length - 1].day, days: [...new Set(run.map(dow))].sort() });
+  for (const same of alike.values()) {
+    const on = new Set(same.map(dow));
+    const end = same[same.length - 1].day;
+    let n = 0;
+    for (let d = same[0].day; d <= end; d = addDays(d, 1)) if (on.has(dateOf(d).getDay())) n++;
+    if (n === same.length && n > on.size) { put(same, on.size < 7); continue; }
+    let run = [];
+    for (const x of same) {
+      if (run.length && addDays(run[run.length - 1].day, 1) !== x.day) { put(run); run = []; }
+      run.push(x);
+    }
+    put(run);
+  }
+  return out.sort((a, b) => a.from.localeCompare(b.from));
+}
+
 async function availabilityPage(id) {
   const fam = await api("family");
   const s = fam.sitters.find((x) => x.id === id);
@@ -1556,15 +1798,16 @@ async function availabilityPage(id) {
   const span = (w) => fmtTime(w[0]) + " to " + fmtTime(w[1]);
   const usual = (day) => s.hours[dateOf(day).getDay()] || null;
   const windowOf = (day) => { const x = days.get(day); return x ? (x.off ? null : [x.start, x.end]) : usual(day); };
-  const changed = [...days.values()];
+  const changed = inRanges([...days.values()]);
+  const when = (x) => (x.from === x.to ? fmtDay(x.from) : fmtDay(x.from) + " to " + fmtDay(x.to) + (!x.some ? "" : ", " + ({ 12345: "weekdays", "06": "weekends" }[x.days.join("")] || x.days.map((d) => DAYS[d]).join(", "))));
   return {
     title: s.first_name + "'s availability",
     html: '<a class="back" href="/family">My family</a><div class="head"><h1>When ' + esc(s.first_name) + " is free</h1></div>" +
       '<div class="split"><form id="week" novalidate><h2>A usual week</h2>' + weekFields(s) +
       '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Save</button></div></form>' +
-      '<section><h2>One date at a time</h2><div id="cal" class="block-s"></div>' +
-      (changed.length ? '<h3 class="block">Dates you changed</h3><ul class="people">' + changed.map((x) => "<li><span>" + esc(fmtDay(x.day)) + '<span class="sub">, ' + (x.off ? "not free" : esc(span([x.start, x.end]))) + "</span></span>" +
-        '<button type="button" class="btn" data-usual="' + esc(x.day) + '">Back to usual<span class="sr"> on ' + esc(fmtDay(x.day)) + "</span></button></li>").join("") + "</ul>" : "") +
+      '<section><div class="head"><h2>Certain dates</h2><button type="button" class="btn" id="range">Set a range of dates</button></div><div id="cal"></div>' +
+      (changed.length ? '<h3 class="block">Dates you changed</h3><ul class="people">' + changed.map((x, i) => "<li><span>" + esc(when(x)) + '<span class="sub block-line">' + (x.off ? "Not free" : esc(span([x.start, x.end]))) + "</span></span>" +
+        '<button type="button" class="btn" data-usual="' + i + '">Back to usual<span class="sr">, ' + esc(when(x)) + "</span></button></li>").join("") + "</ul>" : "") +
       "</section></div>",
     bind() {
       onSubmit($("#week"), async (v) => {
@@ -1590,8 +1833,31 @@ async function availabilityPage(id) {
         },
       });
       for (const b of $$("[data-usual]")) b.addEventListener("click", async () => {
-        await api("set_day", { id, day: b.dataset.usual, mode: "week" }).catch((x) => toast(x.message));
+        const { from, to, days: on } = changed[b.dataset.usual];
+        await orToast(api("set_days", { id, from, to, days: on, mode: "week" }));
         render();
+      });
+      $("#range").addEventListener("click", () => {
+        const last = addDays(today(), 365);
+        const day = (name) => '<input type="date" name="' + name + '" min="' + today() + '" max="' + last + '" required>';
+        const d = dialog({
+          title: "Set a range of dates",
+          body: '<div class="row">' + field("First date", day("from")) + field("Last date", day("to")) + "</div>" +
+            checks("Days", "days", Object.fromEntries([1, 2, 3, 4, 5, 6, 0].map((n) => ["d" + n, DAYS[n]])), ["d0", "d1", "d2", "d3", "d4", "d5", "d6"], "inline") +
+            radios("On those days", "mode", { hours: "Free", off: "Not free", week: "Back to usual hours" }, "hours") +
+            '<div class="row" id="range-hours">' + field("Start", '<select name="start">' + options(halfHours("06:00", "23:00"), "09:00") + "</select>") +
+            field("End", '<select name="end">' + options(halfHours("06:30", "23:30"), "17:00") + "</select>") + "</div>",
+          submit: "Save",
+          work: async (v) => {
+            if (!v.from || !v.to) throw new Error("Choose a first and a last date.");
+            if (v.to < v.from) throw new Error("The last date comes before the first.");
+            if (!v.days.length) throw new Error("Choose at least one day of the week.");
+            await api("set_days", { id, ...v, days: v.days.map((x) => x.slice(1)) });
+            toast("Saved");
+            render();
+          },
+        });
+        for (const x of $$('input[name="mode"]', d)) x.addEventListener("change", () => { $("#range-hours", d).hidden = x.value !== "hours"; });
       });
     },
   };
@@ -1694,6 +1960,7 @@ function readContacts(text) {
 
 // Invitations, and the people someone already knows here. A new member lands here after their profile.
 async function invitesPage() {
+  if (S.me.by_link) return { title: "Invitations", html: '<div class="head"><h1>Invitations</h1></div><p class="panel">You joined from a link. You can invite parents once the student\'s parent has confirmed you.</p>' };
   const d = await api("people");
   const fresh = S.fresh;
   S.fresh = false;
@@ -1744,7 +2011,7 @@ async function invitesPage() {
       '<button type="button" class="btn" id="pick">Contacts file</button><input type="file" id="file" accept=".vcf,.csv,text/vcard,text/csv" hidden></div>' +
       '<p class="sub small block-s">Your contacts stay in your browser. Only a scrambled form of each address is checked.</p>' +
       '<div id="found" class="block" tabindex="-1"></div></section></div>' +
-      '<div><section><h2>You invited</h2><div class="block-s">' + invited + "</div></section>" +
+      '<div>' + '<section><h2>You invited</h2><div class="block-s">' + invited + "</div></section>" +
       (d.invited_by.length ? '<section class="block"><h2>Invited you</h2><ul class="people">' + d.invited_by.map(row).join("") + "</ul></section>" : "") +
       (d.known.length ? '<section class="block"><h2>People you know here</h2><ul class="people">' + d.known.map(row).join("") + "</ul></section>" : "") +
       "</div></div>",
@@ -1781,7 +2048,7 @@ async function memberPage(id) {
   return {
     title: m.name,
     html: '<div class="head"><div><h1>' + esc(m.name) + '</h1><p class="sub">Joined ' + esc(fmtMonth(m.since)) + "</p>" +
-      ((m.known || m.verified) ? '<ul class="marks">' + (m.known ? '<li class="mark known">You know this family</li>' : "") + (m.verified ? '<li class="mark">ID checked</li>' : "") + "</ul>" : "") + "</div>" +
+      ((m.known || m.verified || m.by_link) ? '<ul class="marks">' + (m.known ? '<li class="mark known">You know this family</li>' : "") + (m.verified ? '<li class="mark">ID checked</li>' : "") + (m.by_link ? '<li class="mark">Joined from a link</li>' : "") + "</ul>" : "") + "</div>" +
       (m.me ? '<a class="btn" href="/account">Edit your profile</a>' : '<button type="button" class="btn primary" id="msg">Message ' + esc(first(m.name)) + "</button>") + "</div>" +
       '<div class="split wide-right"><div><dl class="facts">' + (m.invited_by.length ? '<dt>Invited by</dt><dd class="names">' + persons(m.invited_by) + "</dd>" : "") +
       (m.schools.length ? "<dt>Schools</dt><dd>" + esc(m.schools.map((x) => x.name).join(", ")) + "</dd>" : "") + "</dl>" +
@@ -1905,7 +2172,7 @@ function show(view) {
 }
 
 const ROUTES = [
-  [/^\/sitters$/, sittersPage], [new RegExp("^/sitters/" + ID + "$"), sitterPage],
+  [/^\/sitters$/, sittersPage], [new RegExp("^/sitters/" + ID + "(?:/(refer))?$"), sitterPage], [/^\/s\/([0-9A-Za-z]{16})$/, openLinkPage],
   [/^\/requests$/, requestsPage], [new RegExp("^/requests/" + ID + "$"), requestPage],
   [/^\/family$/, familyPage], [/^\/family\/new$/, () => sitterFormPage()], [new RegExp("^/family/" + ID + "$"), availabilityPage],
   [new RegExp("^/family/" + ID + "/edit/([a-z]+)$"), sitterFormPage], [/^\/hired$/, () => hiredPage()], [new RegExp("^/hired/" + ID + "$"), hiredPage], [/^\/welcome$/, welcomePage],
@@ -1923,11 +2190,15 @@ async function render(firstLoad) {
     else if (!S.me) {
       if (path === "/login") view = loginPage();
       else if (path === "/request-school") view = requestSchoolPage();
+      else if (/^\/s\/[0-9A-Za-z]{16}$/.test(path)) view = await linkPage(path.slice(3));
       else {
-        if (path !== "/") { try { sessionStorage.setItem("sbs_after", path + location.search); } catch (e) { /* private mode */ } history.replaceState(null, "", "/"); }
+        if (path !== "/") { keepAfter(path + location.search); history.replaceState(null, "", "/"); }
         view = homePage();
       }
-    } else if (!S.me.welcomed && path !== "/welcome") return go("/welcome", true);
+    } else if (!S.me.welcomed && path !== "/welcome") {
+      if (path !== "/" && path !== "/login") keepAfter(path);
+      return go("/welcome", true);
+    }
     else if (path === "/" || path === "/login" || path === "/request-school") return go("/sitters", true);
     else {
       const hit = ROUTES.map(([re, fn]) => [path.match(re), fn]).find(([m]) => m);

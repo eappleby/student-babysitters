@@ -27,10 +27,17 @@ const ACTIONS = new Map(Object.entries({
   save_sitter: "sbs_save_sitter",
   set_hours: "sbs_set_hours",
   set_day: "sbs_set_day",
+  set_days: "sbs_set_days",
   save: "sbs_save",
   remove_sitter: "sbs_remove_sitter",
   recommend: "sbs_recommend",
   unrecommend: "sbs_unrecommend",
+  referral_people: "sbs_referral_people",
+  ask_referral: "sbs_ask_referral",
+  decline_ask: "sbs_decline_ask",
+  sitter_link: "sbs_sitter_link",
+  open_link: "sbs_open_link",
+  confirm: "sbs_confirm",
   requests: "sbs_requests",
   request: "sbs_request",
   hired: "sbs_hired",
@@ -93,9 +100,15 @@ const SAY = {
   email: "Enter an email address.",
   self: "That is your own account.",
   reason: "Say what happened.",
+  range: "Choose a first and a last date within the next year.",
+  days: "Choose at least one day of the week.",
+  hours: "Choose a start and a later end.",
+  link: "This link is no longer in use. Ask the family for a new one.",
+  by_link: "You joined from a link. The student's parent has to confirm you before you can do that.",
+  unconfirmed: "Confirm this parent first.",
 };
 
-const STATUS = { signed_out: 401, not_found: 404, slow_down: 429, busy: 429, geocoder: 503 };
+const STATUS = { signed_out: 401, not_found: 404, link: 404, slow_down: 429, busy: 429, geocoder: 503 };
 
 export async function onRequest(context) {
   const { request, env, params } = context;
