@@ -36,8 +36,8 @@ sends. Nothing else needs to be installed. The data resets when it stops.
   sent by email. There are no passwords.
 * **Sitters.** A parent adds a page for each student of theirs who
   babysits: first name, grade, an avatar on a plain color, an hourly rate
-  for one kid and what each additional kid adds, the ages they watch and
-  training. A sitter is on their own, with an adult at home, or comes with
+  for one kid and what each additional kid adds, the ages they watch (babies, toddlers,
+  preschoolers, 5 to 7, 8 and up) and training. A sitter is on their own, with an adult at home, or comes with
   their parent. The parent can pause the page.
 * **Where a sitter goes.** How far from home, in miles, and any ZIP codes
   on top of that. Other parents never see either. A search only tells
@@ -57,8 +57,14 @@ sends. Nothing else needs to be installed. The data resets when it stops.
   for a date.
 * **Vouching.** Parents recommend a sitter under their own name. After the
   day, the parent who hired says privately whether they would hire again.
-* **People you know.** Invite by email, or check Google contacts or a
-  pasted list to see who is already here.
+* **Saving.** A heart keeps a sitter on the member's Saved page. Nobody
+  else is told.
+* **Invitations.** Invite by email, see who has joined and how many
+  invitations are left today, and find who is already here from Google
+  contacts, a phone's contacts or a contacts file.
+* **The top** is a heart for Saved, Messages with the number new, and the
+  member's picture, from Gravatar when they have one, which opens their
+  menu.
 * **Schools** are labels to filter by. Anyone can ask for one to be added.
 * **Admin.** Approve schools, read reports, hide a sitter, suspend an
   account, mark an ID as checked.
@@ -153,9 +159,8 @@ Built to WCAG 2.1 AA, and checked on every page by `npm run a11y`:
 
 ## Phones
 
-* The menu is a bar along the bottom on a phone, as Apple's and Google's
-  guidance both suggest for a few top level pages, and it clears the home
-  indicator and the notch.
+* The top holds two things on a phone: Messages and the member's picture,
+  which opens the menu. The search bar is one line until tapped.
 * Fields ask for the right keyboard and offer autofill: email, phone,
   one time code, name.
 * Fields are 16px so iOS does not zoom in on focus.
@@ -197,7 +202,7 @@ By the OWASP Top 10:
 * **Logging.** Admin actions and contact checks are written to
   `audit_log`.
 * **Server side request forgery.** The functions call only Supabase,
-  CloudMailin and the Census geocoder, at fixed addresses. An address a
+  CloudMailin, Gravatar and the Census geocoder, at fixed addresses. An address a
   member types goes into a query string and is never fetched.
 * **Errors.** A failure answers with a plain sentence and no detail from
   the database.
@@ -213,4 +218,5 @@ no terms or privacy page.
 * A bot check on the two public forms
 * Changing an email address, and deleting one's own account
 * Limiting a sitter to certain streets. Distance and ZIP codes are built.
+* Notifications beyond the number on Messages
 * Sits that run past midnight

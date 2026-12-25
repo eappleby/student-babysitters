@@ -144,7 +144,8 @@ create table sitters (
     check (color in ('sky', 'mint', 'butter', 'peach', 'pink', 'lilac', 'sand', 'aqua')),
   pronouns text not null default '' check (pronouns in ('', 'she', 'he', 'they')),
   about text not null default '' check (length(about) <= 600),
-  ages text[] not null default '{}' check (ages <@ array['infant', 'toddler', 'preschool', 'school']),
+  -- school is ages 5 to 7 and older is 8 and up.
+  ages text[] not null default '{}' check (ages <@ array['infant', 'toddler', 'preschool', 'school', 'older']),
   max_kids int not null default 2 check (max_kids between 1 and 6),
   training text[] not null default '{}' check (training <@ array['course', 'cpr', 'first_aid']),
   -- The hours they are free in an ordinary week: day of the week, 0 for
@@ -173,6 +174,14 @@ create table sitter_days (
   end_time time,
   primary key (sitter_id, day),
   check (off or (start_time is not null and end_time is not null and end_time > start_time))
+);
+
+-- A sitter a member has hearted, to find again. Theirs alone: nobody is told.
+create table saved (
+  account_id text not null references accounts (id) on delete cascade,
+  sitter_id text not null references sitters (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (account_id, sitter_id)
 );
 
 -- One adult vouching for one sitter, under their own name.
@@ -260,13 +269,14 @@ alter table account_schools enable row level security;
 alter table school_requests enable row level security;
 alter table sitters enable row level security;
 alter table sitter_days enable row level security;
+alter table saved enable row level security;
 alter table recommendations enable row level security;
 alter table requests enable row level security;
 alter table messages enable row level security;
 alter table reports enable row level security;
 alter table audit_log enable row level security;
 
-revoke all on accounts, invitations, connections, schools, account_schools, school_requests, sitters, sitter_days,
+revoke all on accounts, invitations, connections, schools, account_schools, school_requests, sitters, sitter_days, saved,
   recommendations, requests, messages, reports, audit_log from anon, authenticated;
 
 -- ---------------------------------------------------------------------
@@ -460,7 +470,8 @@ create function sbs_card(p_me text, s sitters) returns jsonb language sql stable
     'families', (select count(distinct q.from_id) from requests q
                  where q.sitter_id = s.id and q.status = 'accepted' and q.day <= current_date),
     'repeat', (select count(distinct q.from_id) from requests q where q.sitter_id = s.id and q.hire_again),
-    'known', s.account_id <> p_me and sbs_knows(p_me, s.account_id))
+    'known', s.account_id <> p_me and sbs_knows(p_me, s.account_id),
+    'saved', exists (select 1 from saved v where v.account_id = p_me and v.sitter_id = s.id))
 $$;
 
 -- ---------------------------------------------------------------------
@@ -582,6 +593,7 @@ end $$;
 -- The search: where, when and who, each of them optional. With none it
 -- lists every sitter.
 --
+-- saved: true keeps only the sitters the member has hearted.
 -- Where is a point the Pages Function looked up from an address. A sitter
 -- is kept when the point is within the distance they go, or in a ZIP code
 -- they named. When is a date, with or without times. Who is how many kids
@@ -597,7 +609,7 @@ declare
   v_start time := sbs_time(p ->> 'start');
   v_end time := sbs_time(p ->> 'end');
   v_kids int := least(greatest(coalesce(sbs_int(p, 'kids'), 1), 1), 8);
-  v_ages text[] := sbs_pick(p, 'ages', array['infant', 'toddler', 'preschool', 'school']);
+  v_ages text[] := sbs_pick(p, 'ages', array['infant', 'toddler', 'preschool', 'school', 'older']);
   v_hours numeric;
 begin
   if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
@@ -612,6 +624,7 @@ begin
       select s.* from sitters s
       where s.account_id <> p_me and sbs_sees(p_me, s) and s.max_kids >= v_kids
         and (cardinality(v_ages) = 0 or cardinality(s.ages) = 0 or v_ages <@ s.ages)
+        and (not sbs_bool(p, 'saved') or exists (select 1 from saved v where v.account_id = p_me and v.sitter_id = s.id))
         and (v_lat is null or v_lng is null or sbs_in_area(s, v_lat, v_lng, v_zip))
         and (v_day is null or sbs_fits(s, v_day, v_start, v_end))
       limit 500) x));
@@ -685,7 +698,7 @@ declare
     then p ->> 'color' else 'sky' end;
   v_pronouns text := case when p ->> 'pronouns' in ('she', 'he', 'they') then p ->> 'pronouns' else '' end;
   v_zips text[] := sbs_zips(p, 'zips');
-  v_ages text[] := sbs_pick(p, 'ages', array['infant', 'toddler', 'preschool', 'school']);
+  v_ages text[] := sbs_pick(p, 'ages', array['infant', 'toddler', 'preschool', 'school', 'older']);
   v_training text[] := sbs_pick(p, 'training', array['course', 'cpr', 'first_aid']);
   v_helps text[] := sbs_pick(p, 'helps', array['homework', 'bedtime', 'dinner']);
 begin
@@ -747,6 +760,24 @@ begin
     place_lng = round(sbs_num(p, 'lng')::numeric, 3), place_zip = case when p ->> 'zip' ~ '^[0-9]{5}$' then p ->> 'zip' else '' end
   where id = p_me and status = 'active';
   return jsonb_build_object('ok', found);
+end $$;
+
+-- Hearts a sitter, or takes the heart away.
+create function sbs_save(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  s sitters;
+begin
+  if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
+  select * into s from sitters where id = sbs_key(p ->> 'sitter_id');
+  if not found or not sbs_sees(p_me, s) then return sbs_no('not_found'); end if;
+  if s.account_id = p_me then return sbs_no('own'); end if;
+  if sbs_bool(p, 'on') then
+    if (select count(*) from saved where account_id = p_me) >= 200 then return sbs_no('too_many_saved'); end if;
+    insert into saved (account_id, sitter_id) values (p_me, s.id) on conflict do nothing;
+  else
+    delete from saved where account_id = p_me and sitter_id = s.id;
+  end if;
+  return jsonb_build_object('ok', true, 'saved', sbs_bool(p, 'on'));
 end $$;
 
 -- The hours of a sitter's ordinary week, and the longest one sit may run.
@@ -1016,6 +1047,9 @@ begin
   if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
   return jsonb_build_object('ok', true,
     'invited_by', sbs_invited_by(p_me),
+    -- How many more invitations they may send today.
+    'left', greatest(0, 20 - (select count(*) from audit_log where actor_id = p_me and action = 'invite'
+      and created_at > now() - interval '1 day'))::int,
     'invited', (select coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'email', i.email,
         'name', coalesce(nullif(a.name, ''), i.name), 'account_id', i.account_id, 'at', i.created_at)
         order by i.created_at desc), '[]'::jsonb)

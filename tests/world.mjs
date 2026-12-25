@@ -1,8 +1,8 @@
 // Student Babysitters. A whole site in one process, for the tests and for
 // `npm run dev`: the real migrations in an in-memory Postgres (PGlite), the
 // real Pages Functions, and stand-ins for the two outside services the
-// functions call, Supabase (its Auth and its database API), CloudMailin and
-// the Census Bureau's geocoder.
+// functions call, Supabase (its Auth and its database API), CloudMailin, the
+// Census Bureau's geocoder and Gravatar.
 //
 // Nothing here ships. It exists so the site can be run and tested with
 // `npm install` alone: no Supabase project, no Docker, no wrangler.
@@ -25,6 +25,7 @@ const PLACES = [
   ["75 prospect park west", 40.66905, -73.97391, "11215"],
 ];
 
+const sha256 = async (text) => Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))).toString("hex");
 const b64url = (s) => Buffer.from(s).toString("base64url");
 const random = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => (b % 36).toString(36)).join("");
 
@@ -43,6 +44,7 @@ export async function makeWorld({ seed = true, origin = "http://localhost:8788" 
   const outbox = [];            // every email that left: sign-in codes and CloudMailin's
   const calls = [];             // every database function called, with its arguments
   const looked = [];            // every address sent to the geocoder
+  const pictures = [];          // every hash Gravatar was asked for
   const signatures = new Map();
 
   const env = { SUPABASE_URL: SUPABASE, SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY, SUPERADMIN_EMAILS: ADMIN_EMAIL,
@@ -84,6 +86,13 @@ export async function makeWorld({ seed = true, origin = "http://localhost:8788" 
     if (url.hostname === "api.cloudmailin.com") {
       outbox.push({ to: body.to, subject: body.subject, html: body.html, plain: body.plain });
       return reply({ id: random(8) });
+    }
+    if (url.hostname === "gravatar.com") {
+      pictures.push(url.pathname.split("/").pop());
+      // Only Evan has a picture.
+      return url.pathname.includes(await sha256(ADMIN_EMAIL))
+        ? new Response(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgaGD4DwAChAGAZ0VrFwAAAABJRU5ErkJggg==", "base64"), { headers: { "Content-Type": "image/png" } })
+        : new Response("", { status: 404, headers: { "Content-Type": "text/plain" } });
     }
     if (url.hostname === "geocoding.geo.census.gov") {
       looked.push(url.searchParams.get("address"));
@@ -204,5 +213,5 @@ export async function makeWorld({ seed = true, origin = "http://localhost:8788" 
 
   const one = async (sql, params = []) => (await db.query(sql, params)).rows[0];
 
-  return { db, env, handle, browser, cookiesFor, outbox, otps, calls, looked, one, origin, forget: mods.shared.forget };
+  return { db, env, handle, browser, cookiesFor, outbox, otps, calls, looked, pictures, one, origin, forget: mods.shared.forget };
 }

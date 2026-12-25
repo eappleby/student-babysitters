@@ -59,26 +59,28 @@ begin
     (dana, 'Leo', 'he', 'bear', 'sky', sy + 2, 'sitter', 18, 3, 2, array['11218'],
       '{"0": ["10:00", "20:00"], "1": ["17:00", "22:00"], "2": ["17:00", "22:00"], "3": ["17:00", "22:00"], "4": ["17:00", "22:00"], "5": ["17:00", "23:00"], "6": ["10:00", "23:00"]}', 6,
       'Leo has sat for three families on our block for two years. He is a lifeguard at the Y in the summer.',
-      array['toddler', 'preschool', 'school'], 3, array['course', 'cpr', 'first_aid'], false, array['homework', 'bedtime', 'dinner'], 'Lifeguard, swim team') returning id into leo;
+      array['toddler', 'preschool', 'school', 'older'], 3, array['course', 'cpr', 'first_aid'], false, array['homework', 'bedtime', 'dinner'], 'Lifeguard, swim team') returning id into leo;
   insert into sitters (account_id, first_name, pronouns, avatar, color, class_year, level, rate, rate_extra, travel_miles, zips, hours, max_hours, about, ages, max_kids, training, needs_ride, helps, skills) values
     (marcus, 'Zoe', 'she', 'owl', 'lilac', sy + 3, 'sitter', 16, 2, 2, '{}',
       '{"0": ["12:00", "20:00"], "1": ["17:30", "21:30"], "2": ["17:30", "21:30"], "3": ["17:30", "21:30"], "4": ["17:30", "21:30"], "5": ["17:30", "23:00"], "6": ["12:00", "23:00"]}', 5,
       'Zoe plays violin and is happy to help with homework and practice. She has watched her brother, who is six, since she was twelve.',
-      array['preschool', 'school'], 2, array['course'], true, array['homework', 'bedtime'], 'Violin, speaks Mandarin') returning id into zoe;
+      array['preschool', 'school', 'older'], 2, array['course'], true, array['homework', 'bedtime'], 'Violin, speaks Mandarin') returning id into zoe;
   -- Eli goes only to the ZIP codes named.
   insert into sitters (account_id, first_name, pronouns, avatar, color, class_year, level, rate, rate_extra, travel_miles, zips, hours, max_hours, about, ages, max_kids, training, needs_ride, helps, skills) values
     (tomas, 'Eli', 'he', 'frog', 'mint', sy + 4, 'with_adult', 12, 2, null, array['11201', '11205'],
       '{"0": ["09:00", "17:00"], "1": ["15:30", "18:30"], "2": ["15:30", "18:30"], "3": ["15:30", "18:30"], "4": ["15:30", "18:30"], "5": ["15:30", "18:30"], "6": ["09:00", "17:00"]}', 4,
       'Eli is the oldest of four and is used to a busy house. Soccer, Lego, and reading aloud are his thing. For now I come along and stay in the next room.',
-      array['toddler', 'preschool', 'school'], 2, array['cpr'], false, array['homework'], 'Soccer, Lego') returning id into eli;
+      array['toddler', 'preschool', 'school', 'older'], 2, array['cpr'], false, array['homework'], 'Soccer, Lego') returning id into eli;
   insert into sitters (account_id, first_name, pronouns, avatar, color, class_year, level, rate, rate_extra, travel_miles, zips, hours, max_hours, about, ages, max_kids, training, needs_ride, helps, skills) values
     (leah, 'Nora', '', 'rabbit', 'butter', sy + 1, 'sitter', 20, 4, 3, '{}',
       '{"0": ["12:00", "22:00"], "1": ["17:00", "22:00"], "2": ["17:00", "22:00"], "3": ["17:00", "22:00"], "4": ["17:00", "22:00"], "5": ["17:00", "23:30"], "6": ["12:00", "23:30"]}', 8,
       'Nora wants to be a pediatric nurse. She volunteers in the infant room at our congregation and drives.',
-      array['infant', 'toddler', 'preschool', 'school'], 3, array['course', 'cpr', 'first_aid'], false, array['bedtime', 'dinner'], 'Drives, infant care') returning id into nora;
+      array['infant', 'toddler', 'preschool', 'school', 'older'], 3, array['course', 'cpr', 'first_aid'], false, array['bedtime', 'dinner'], 'Drives, infant care') returning id into nora;
   -- Dates that differ from the ordinary week.
   insert into sitter_days (sitter_id, day, off) values (leo, current_date + 10, true), (leo, current_date + 11, true), (nora, current_date + 6, true);
   insert into sitter_days (sitter_id, day, off, start_time, end_time) values (maya, current_date + 8, false, '12:00', '15:00');
+
+  insert into saved (account_id, sitter_id) values (priya, nora), (evan, leo);
 
   insert into recommendations (sitter_id, author_id, relation, note, created_at) values
     (maya, priya, 'hired', 'Maya kept both of mine busy with a craft project while I worked upstairs. They asked when she is coming back.', now() - interval '12 days'),

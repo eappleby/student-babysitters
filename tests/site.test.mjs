@@ -196,6 +196,7 @@ test("the search takes where, when and who, and prices it", async () => {
   assert.deepEqual(names(await priya.api("sitters", { ...q, start: "13:00", end: "19:00" })), ["Leo", "Nora"]);
   assert.deepEqual(names(await priya.api("sitters", { ...q, start: "08:00", end: "11:00" })), [], "before anyone starts");
   assert.deepEqual(names(await priya.api("sitters", { ...q, ages: ["infant"] })), ["Nora"]);
+  assert.deepEqual(names(await priya.api("sitters", { ...q, start: "13:00", end: "15:00", kids: 1, ages: ["older"] })), ["Leo", "Nora", "Zoe"]);
   // Another address is looked up once. Eli is found there by ZIP code, the others by distance.
   const away = { ...q, where: "30 Clinton St, Brooklyn, NY 11201", start: "13:00", end: "16:00" };
   assert.deepEqual(names(await priya.api("sitters", away)), ["Eli", "Leo", "Nora", "Zoe"]);
@@ -503,4 +504,58 @@ test("nothing is readable with Supabase's public keys", async () => {
     await assert.rejects(w.db.query("select sbs_me('acct_0000000000000000')"), /permission denied/);
     await w.db.exec("reset role");
   }
+});
+
+test("a member saves sitters, and nobody else is told", async () => {
+  const w = await makeWorld();
+  const hannah = await signedIn(w, "hannah@example.com");
+  const dana = await signedIn(w, "dana@example.com");
+  const leo = await sitterId(w, "Leo");
+  const saved = async (b) => (await b.api("sitters", { saved: true })).data.sitters.map((s) => s.first_name);
+  assert.deepEqual(await saved(hannah), []);
+  assert.deepEqual((await hannah.api("save", { sitter_id: leo, on: true })).data, { ok: true, saved: true });
+  await hannah.api("save", { sitter_id: leo, on: true });
+  assert.deepEqual(await saved(hannah), ["Leo"]);
+  assert.equal((await hannah.api("sitter", { id: leo })).data.sitter.saved, true);
+  // Leo's parent sees nothing of it, and cannot save their own sitter.
+  assert.equal((await dana.api("save", { sitter_id: leo, on: true })).data.reason, "own");
+  assert.doesNotMatch(JSON.stringify((await dana.api("family")).data), /"saved":true/);
+  assert.equal((await dana.api("sitter", { id: leo })).data.sitter.saved, false);
+  // A paused sitter drops off the list, and cannot be saved.
+  await dana.api("save_sitter", { id: leo, first_name: "Leo", grade: 10, rate: 18, level: "sitter", travel_miles: 2, paused: true });
+  assert.deepEqual(await saved(hannah), []);
+  assert.equal((await hannah.api("save", { sitter_id: leo, on: true })).status, 404);
+  await dana.api("save_sitter", { id: leo, first_name: "Leo", grade: 10, rate: 18, level: "sitter", travel_miles: 2 });
+  await hannah.api("save", { sitter_id: leo, on: false });
+  assert.deepEqual(await saved(hannah), []);
+});
+
+test("the invitations page says how many are left today", async () => {
+  const w = await makeWorld();
+  const priya = await signedIn(w, "priya@example.com");
+  assert.equal((await priya.api("people")).data.left, 20);
+  await priya.api("invite", { email: "one@example.com", name: "One" });
+  await priya.api("invite", { email: "two@example.com", name: "Two" });
+  const people = (await priya.api("people")).data;
+  assert.equal(people.left, 18);
+  assert.equal(people.invited.filter((i) => !i.account_id).length, 2);
+});
+
+test("a member's own picture comes through the site, and only theirs", async () => {
+  const w = await makeWorld();
+  const none = await w.handle(new Request(w.origin + "/auth/avatar"));
+  assert.equal(none.headers.get("Content-Type"), "image/gif");
+  assert.equal(w.pictures.length, 0, "a visitor is not looked up");
+  const send = async (b) => w.handle(new Request(w.origin + "/auth/avatar", { headers: { Cookie: [...b.jar].map(([k, v]) => k + "=" + v).join("; ") } }));
+  const admin = await signedIn(w, ADMIN_EMAIL);
+  const mine = await send(admin);
+  assert.equal(mine.headers.get("Content-Type"), "image/png");
+  assert.match(mine.headers.get("Cache-Control"), /private/);
+  assert.match(w.pictures[0], /^[0-9a-f]{64}$/, "the email goes to Gravatar only as a hash");
+  // Someone with no picture gets a clear image, never an error.
+  const priya = await signedIn(w, "priya@example.com");
+  const hers = await send(priya);
+  assert.equal(hers.status, 200);
+  assert.equal(hers.headers.get("Content-Type"), "image/gif");
+  assert.doesNotMatch(JSON.stringify((await priya.get("/auth/me")).data), /[0-9a-f]{64}/);
 });

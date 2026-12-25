@@ -79,6 +79,30 @@ async function me(env, request) {
   return json({ me: who.me, admin: who.admin, google: env.GOOGLE_CLIENT_ID ? String(env.GOOGLE_CLIENT_ID) : null }, 200, who.setCookies);
 }
 
+// A 1 by 1 clear GIF, for a member with no picture. The page shows their initial under it.
+const CLEAR = Uint8Array.from(atob("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"), (c) => c.charCodeAt(0));
+
+/**
+ * The signed in member's own Gravatar. It is fetched here, so the page
+ * never holds a hash of anyone's email and the Content Security Policy
+ * still lets images come only from this site. Nobody else is shown it.
+ */
+async function avatar(env, request) {
+  const who = await whoIs(request, env);
+  const clear = () => new Response(CLEAR, { headers: { "Content-Type": "image/gif", "Cache-Control": "private, max-age=600" } });
+  if (!who.email) return clear();
+  try {
+    const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(who.email.trim().toLowerCase()));
+    const hash = [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    const resp = await fetch("https://gravatar.com/avatar/" + hash + "?s=96&d=404&r=g", { signal: AbortSignal.timeout(5000) });
+    const type = resp.headers.get("Content-Type") || "";
+    if (!resp.ok || !/^image\/(png|jpeg|gif|webp)$/.test(type)) return clear();
+    return new Response(await resp.arrayBuffer(), { headers: { "Content-Type": type, "Cache-Control": "private, max-age=86400" } });
+  } catch (e) {
+    return clear();
+  }
+}
+
 async function requestSchool(env, request, body) {
   // A field people never see. Only a script fills it in.
   if (String(body.website || "").trim()) return json({ ok: true });
@@ -98,6 +122,7 @@ export async function onRequest({ request, env, params }) {
   if (!configured(env)) return json({ error: "The login is not set up. See README.md, Setup." }, 503);
   const route = [].concat(params.route || []).join("/");
   if (route === "me" && request.method === "GET") return me(env, request);
+  if (route === "avatar" && request.method === "GET") return avatar(env, request);
   if (request.method !== "POST") return json({ error: "Not found." }, 404);
   if (!sameOrigin(request)) return json({ error: "That request did not come from this site." }, 403);
   const body = await readBody(request);

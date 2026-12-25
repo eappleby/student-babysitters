@@ -30,7 +30,9 @@ emails, and replies in chat:
   signed out homepage is one line, one field and one button beside a
   photograph.
 * **Nothing that reads as written by AI.** No all caps labels, no dots
-  between facts, no arrows on buttons, no gradients, no purple.
+  between facts, no arrows on buttons, no gradients, no purple. The one
+  exception is the line of facts on a sitter's tile, where Evan asked for
+  dots, as Airbnb has.
 * **Every page fills the content pane.** Evan asked on 2026-12-24 for no
   page that sits in a narrow column with the rest empty, naming /family.
   Use `.split` for two columns that together span the pane. There is no
@@ -108,6 +110,24 @@ See ADR 5 and ADR 6.
 See ADR 7, which was built without waiting for him and lists what is his
 to confirm. "Limited to certain streets" is not built.
 
+Later that day:
+
+* His own avatar at the top, maybe from Gravatar, opening a menu with his
+  profile, his family and sign out. A simple top. An icon for messages
+  with the number unread.
+* People need not be its own page. A list of invitations and how many are
+  left.
+* Contacts from Google or some other way when setting up. No box for
+  pasting email addresses.
+* No Anywhere button in the search.
+* Ages 5 to 7 and 8 and up in place of school age.
+* A tile like Airbnb's: name and a number in bold, one line of key facts
+  with dots between them, then the price.
+* A heart to save a sitter.
+* Wyndy's sitter page as a second reference.
+
+See ADR 8.
+
 ## Architecture
 
 * `public/index.html`, `style.css`, `app.js` are the whole front end.
@@ -126,8 +146,10 @@ to confirm. "Limited to certain streets" is not built.
   `identify()` reads the `sbs_at` and `sbs_rt` HttpOnly cookies and asks
   Supabase Auth, `whoIs()` turns the proved email into an account through
   `sbs_session()`, kept for 30 seconds.
-* `functions/auth/[[route]].js`: `start`, `verify`, `logout`, `me`, and
-  `request` (a school asked for by someone signed out). `/auth/me` answers
+* `functions/auth/[[route]].js`: `start`, `verify`, `logout`, `me`,
+  `avatar` (the member's own Gravatar, fetched here so the browser never
+  calls Gravatar), and `request` (a school asked for by someone signed
+  out). `/auth/me` answers
   200 with `me: null` when signed out, so a visitor's console stays clean.
 * `functions/api/[[route]].js` maps an action to one database function,
   `ACTIONS` for everyone and `ADMIN` for `SUPERADMIN_EMAILS` only, and calls
@@ -189,6 +211,12 @@ has a case for each rule. Add a case with any new rule.
   refused with `when` or `not_free`.
 * Thirty new address lookups a day for each account, counted in
   `sbs_place()`. See ADR 7 for why.
+* A saved sitter, `saved`, is known to the member who saved them and
+  nobody else. `sbs_card()` says `saved` for the viewer only. A member
+  cannot save their own sitter or one they cannot see.
+* `/auth/avatar` answers with the signed in member's own picture or a
+  clear image, never anyone else's, and never an error.
+* `sbs_people()` gives `left`, the invitations still allowed today.
 * A sit is counted once its day has come: an accepted request that was not
   canceled. `sits` and `families` on a sitter count those.
 * The price is `rate + rate_extra * (kids - 1)` an hour. A request keeps
@@ -216,6 +244,10 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
 * The look follows Airbnb, as Evan asked: white, thin lines, a lot of
   room. The search bar has three parts, Where, When and Who, each opening
   a panel under it. Then a row of filter chips, then tiles.
+* The top is the name, a heart for Saved, a speech bubble for Messages
+  with the number new, and the member's picture, which opens their menu.
+  `drawNav()` builds it. While the menu is open `main` is inert. There is
+  no bar along the bottom of a phone any more. See ADR 8.
 * One teal, `--teal`, for the one button to press. Everything else is ink
   on white: links, outlined buttons, the open page in the menu. The only
   bright colors are the backgrounds behind the avatars. Amber and red
@@ -225,19 +257,21 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   both. No photos of students and no initials. To add either, add it to
   the list in `app.js`, to the check on the column and the list in
   `sbs_save_sitter()`, and for a color a `.bg-` rule in `style.css`.
-* A tile shows the avatar, first name, sits, grade, kind, families and who
-  would hire again, and the price. Not the parent, the schools, the skills
-  or what they help with. Those are on the sitter's page, the last two at
-  the bottom under More.
-* A sitter's page follows an Airbnb listing: name, avatar, a box of four
+* A tile is the avatar with a heart on it, the first name and the sits in
+  bold, one line of facts with dots between (grade, kind, families, the
+  last dropped on a phone), and the price. Not the parent, the schools,
+  the skills or what they help with. Those are on the sitter's page.
+* A sitter's page follows an Airbnb listing: name, Save, avatar, four
   numbers, rows with icons, the calendar, recommendations, and a card that
-  stays in view with the price, date, start, end, kids and Request.
+  stays in view with the price, date, start, end, kids and Request. From
+  Wyndy it takes the ages as colored tiles, training as tags and the
+  numbers as soft tiles.
 * `calendar()` in `app.js` is the one month grid, used by the search, the
   sitter's page, its date dialog and the availability page. A day that is
   not free is struck through and, for other parents, cannot be picked.
-* On a phone the menu is a bar along the bottom, the search bar is one
-  line until tapped, tiles turn sideways, and the price and Request sit
-  right under the sitter's name.
+* On a phone the search bar is one line until tapped, tiles turn
+  sideways, the account button is the picture alone, and the price and
+  Request sit right under the sitter's name.
 * The photograph on the signed out pages is from Unsplash, by Vitaly
   Gariev. See README.md, Photo, for what is wrong with it.
 * The typeface's zero has a slash through it. That is the typeface, not a
@@ -248,8 +282,9 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
 
 * `npm test` runs `tests/site.test.mjs`: the real migrations in PGlite and
   the real functions, with `tests/world.mjs` standing in for Supabase Auth,
-  Supabase's database API, CloudMailin and the Census geocoder, which
-  here knows the addresses in `PLACES` and nothing else. Run it after any change to a
+  Supabase's database API, CloudMailin, Gravatar and the Census geocoder,
+  which here knows the addresses in `PLACES` and nothing else. Only the
+  admin's address has a picture there, a single green dot. Run it after any change to a
   function or a migration.
 * `npm run dev` serves the same world at http://localhost:8788. `/dev`
   signs in as any sample person and lists every email sent. Sample people
@@ -262,7 +297,8 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
 * The functions cache who is who in module memory. A test that changes an
   account's standing calls `w.forget()` first.
 * Not covered by any test: the Google contacts button, which needs a real
-  Google client id, and real Supabase, CloudMailin and Census geocoder.
+  Google client id, the phone's contact picker, and real Supabase,
+  CloudMailin, Gravatar and Census geocoder.
 
 ## Migrations
 
@@ -278,7 +314,8 @@ The yearly fee for families who hire (Stripe), identity checks by Stripe
 Identity (today the admin sets the mark by hand), terms and a privacy
 page, a bot check on the sign-in and school request forms, changing an
 email, deleting one's own account, paging past 500 sitters, limiting a
-sitter to certain streets, and sits that run past midnight.
+sitter to certain streets, sits that run past midnight, and notifications
+beyond the number on Messages.
 
 ## Keep documentation current
 

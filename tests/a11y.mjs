@@ -63,8 +63,15 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await open("/request-school");
   await check("request-school");
 
+  // A new member goes from their profile to the people they know. Sam is new only once, so the second size skips this.
   await as("sam.patel@example.com");
-  await check("welcome");
+  if (await page.$("#account")) {
+    await check("welcome");
+    await page.fill("#account input[name=name]", "Sam Patel");
+    await page.click("#account button[type=submit]");
+    await page.waitForSelector("#invite");
+    await check("welcome-invites");
+  }
 
   await as("priya@example.com");
   await page.waitForSelector(".tile");
@@ -95,6 +102,13 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click("#bar .go");
   await page.waitForSelector(".tile-price strong >> text=total");
   await check("search-results");
+  await page.click(".tile .heart >> nth=0");
+  await page.waitForSelector('.tile .heart[aria-pressed="true"]');
+  await check("search-saved");
+  await page.click("#me");
+  await page.waitForSelector("#me-list:not([hidden])");
+  await check("menu");
+  await page.keyboard.press("Escape");
   await page.click('[data-chip="0"]');
   await check("search-chip");
   await page.click("#more");
@@ -127,11 +141,16 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click(".thread a:has(.mark.accepted) >> nth=0");
   await page.waitForSelector(".status");
   await check("request-accepted");
-  await open("/people");
-  await page.fill("textarea[name=emails]", "leah@example.com, tomas@example.com, friend@example.com");
-  await page.click("#paste button[type=submit]");
+  await open("/invites");
+  // A contacts file: one person who is here, one who is not.
+  await page.setInputFiles("#file", { name: "contacts.vcf", mimeType: "text/vcard",
+    buffer: Buffer.from("BEGIN:VCARD\nFN:Leah Kim\nEMAIL;TYPE=home:leah@example.com\nEND:VCARD\nBEGIN:VCARD\nFN:A Friend\nEMAIL:friend@example.com\nEND:VCARD\n") });
   await page.waitForSelector("#found h3");
-  await check("people");
+  await check("invites");
+  await open("/saved");
+  await check("saved");
+  await open("/account");
+  await check("account");
   await open("/family");
   await check("family");
   await page.click("#add");
@@ -152,8 +171,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await check("availability-day");
   await page.keyboard.press("Escape");
   await as("priya@example.com");
-  await open("/people");
-  await page.click("a[href^='/people']");
+  await open("/invites");
   await page.click(".names a >> text=Dana Rivera");
   await page.waitForSelector("main h1 >> text=Dana Rivera");
   await check("member");
