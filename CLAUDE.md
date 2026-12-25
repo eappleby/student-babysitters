@@ -29,8 +29,9 @@ emails, and replies in chat:
 * **Do not be wordy.** A sentence earns its place only when the information
   is not obvious from the screen. No section descriptions, no hints for a
   visible control, no reassurance, no slogans. The one page that explains
-  the site is the signed out homepage, where Evan asked for more on
-  2026-12-25: `homeMore()`. Nothing there may say what is not built.
+  the site is the signed out homepage: the hero, one section and the
+  questions in `homeMore()`. Evan cut it back to that on 2026-12-25.
+  Nothing there may say what is not built.
 * **Nothing that reads as written by AI.** No all caps labels, no dots
   between facts, no arrows on buttons, no gradients, no purple. The one
   exception is the line of facts on a sitter's tile and page, where Evan asked for
@@ -66,7 +67,8 @@ others, on the profile and in the sitter form, so do not bring them back.
 * People can ask for a network for their school.
 * No school accounts, no default rates or modifiers, nothing for a PTA or
   class parents, no school directory check, no renewing of membership.
-* Identity checks are optional.
+* No identity or background checks. Never write verified, vetted or safe.
+  Say who approved someone. See ADR 16.
 * The school is not a hard boundary. Anyone can contact anyone, with
   filters by school and district.
 * Seeing who you already know from Google contacts.
@@ -171,8 +173,13 @@ Later that day:
 * No period after the homepage's line or "Leo's mom, Dana, answers messages".
 
 * The student's parent confirms each parent who joins from a link.
+* Anyone may join, from a Join button in the hero, saying whether they need
+  a sitter or have a student who babysits, with a ZIP code and a school.
+  They wait until someone who knows them approves them. Leads start new
+  schools. A Log in button at the top right, which says the same thing to
+  every address.
 
-See ADR 8 to ADR 14.
+See ADR 8 to ADR 16.
 
 ## Architecture
 
@@ -192,11 +199,11 @@ See ADR 8 to ADR 14.
   `identify()` reads the `sbs_at` and `sbs_rt` HttpOnly cookies and asks
   Supabase Auth, `whoIs()` turns the proved email into an account through
   `sbs_session()`, kept for 30 seconds.
-* `functions/auth/[[route]].js`: `start`, `verify`, `logout`, `me`, `link`
-  (the first name and avatar behind a shared link),
+* `functions/auth/[[route]].js`: `start`, `join` and `schools` (the Join
+  page), `verify`, `logout`, `me`, `link` (the first name and avatar behind
+  a shared link),
   `avatar` (the member's own Gravatar, fetched here so the browser never
-  calls Gravatar), and `request` (a school asked for by someone signed
-  out). `/auth/me` answers
+  calls Gravatar). `/auth/me` answers
   200 with `me: null` when signed out, so a visitor's console stays clean.
 * `functions/api/[[route]].js` maps an action to one database function,
   `ACTIONS` for everyone and `ADMIN` for `SUPERADMIN_EMAILS` only, and calls
@@ -230,18 +237,26 @@ See ADR 8 to ADR 14.
 All of it is enforced in the `sbs_` functions, and `tests/site.test.mjs`
 has a case for each rule. Add a case with any new rule.
 
-* Only a member's address, an invited one, or one that came with a live
-  sitter's link is sent a sign-in email (`sbs_start()`), and the answer is
+* A member's address, an invited one, one that came with a live sitter's
+  link, or one that used the Join page this week is sent a sign-in email (`sbs_start()`), and the answer is
   the same for every address. A suspended account is sent none.
 * The first sign in of an invited address makes the account and ties every
   invitation sent to it. `sbs_invited_by()` lists those inviters whose own
   account is still active.
-* `/s/<token>` is a sitter's link. An account made from one is `by_link`
-  until the sitter's parent confirms it (`sbs_confirm()`) or a member
-  invites it by email, and `sbs_guest()` holds it
-  to the sitters whose links it opened. Any new action that reaches past
+* `accounts.by_link` means not approved yet, for an account made from the
+  Join page (`join_requests`) or a sitter's link, `/s/<token>`. It ends
+  when a member invites the address, a lead approves it (`sbs_approve()`),
+  a sitter's approved parent confirms it (`sbs_confirm()`), or the admin
+  approves it. `sbs_guest()` holds it to the sitters whose links it opened. Any new action that reaches past
   one sitter must check `sbs_guest()`. No request from one is accepted
-  before that. `sbs_joined()` is who waits to be confirmed. See ADR 14.
+  before that. `sbs_joined()` is who waits to be confirmed. See ADR 14 and
+  ADR 16.
+* An unapproved parent may publish a sitter and share the link, and
+  `sbs_sees()` shows that page to nobody else. Confirming a family from
+  there sets `link_visits.confirmed_at`, which counts for that sitter
+  alone, so strangers cannot let each other in.
+* `school_leads` are named by the admin. `sbs_waiting()` is the people from
+  their schools who wait, by name, school and ZIP code, never by email.
 * `referral_asks` is who was asked for a referral. `sbs_asks()` gives a
   member their own open ones. Those and the parents waiting to be
   confirmed count in the number on Messages, all from `sbs_unread()`.
@@ -251,7 +266,8 @@ has a case for each rule. Add a case with any new rule.
 * `sbs_sees()` decides whether a sitter is visible: always to their own
   parent, to others only while not a draft, not paused, not hidden by the admin, not yet
   past 12th grade, the parent's account is active, and the viewer is
-  among those the parent chose in `visible_to`: every member, parents at
+  among those the parent chose in `visible_to`: every member (a new page
+  starts at school), parents at
   the family's schools plus parents they know, or only parents they know.
   Knowing is read from the sitter's parent's side (invited either way, in
   the parent's own `connections`, the sitter's own link, or a request that
@@ -411,9 +427,8 @@ and README.md. Evan runs it. Do not run it for him. See ADR 15.
 
 ## Not built yet
 
-The yearly fee for families who hire (Stripe), identity checks by Stripe
-Identity (today the admin sets the mark by hand), terms and a privacy
-page, a bot check on the sign-in and school request forms, changing an
+The yearly fee for families who hire (Stripe), terms and a privacy page, a
+bot check on the Join and Log in forms, changing an
 email, deleting one's own account, paging past 500 sitters, limiting a
 sitter to certain streets, sits that run past midnight, and notifications
 beyond the number on Messages.

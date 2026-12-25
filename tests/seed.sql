@@ -81,6 +81,11 @@ begin
   update sitters set steps = array['name', 'kind', 'kids', 'price', 'area', 'hours', 'training', 'about', 'seen'];
   update sitters set training_on = '{"cpr": "2026-05-16", "course": "2025-06-28"}', training_other = '[{"name": "Water safety", "on": "2026-06-20"}]' where id = leo;
   insert into referral_asks (sitter_id, email, account_id) values (nora, 'priya@example.com', priya);
+  update sitters set visible_to = 'everyone';
+  -- Dana approves people from Maple Street. Rita joined from the homepage and waits.
+  insert into school_leads (school_id, account_id) values (maple, dana);
+  insert into accounts (email, name, role, zip, address, by_link, welcomed_at, created_at) values ('rita@example.com', 'Rita Gomez', 'family', '11215', '11215', true, now(), now() - interval '1 day');
+  insert into account_schools (account_id, school_id) select id, maple from accounts where email = 'rita@example.com';
   -- Dates that differ from the ordinary week.
   insert into sitter_days (sitter_id, day, off) values (leo, current_date + 10, true), (leo, current_date + 11, true), (nora, current_date + 6, true);
   insert into sitter_days (sitter_id, day, off, start_time, end_time) values (maya, current_date + 8, false, '12:00', '15:00');

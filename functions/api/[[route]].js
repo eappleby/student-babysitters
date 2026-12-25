@@ -8,8 +8,8 @@
 // The function decides what that account may see or change. The browser
 // never names an account to act as, and never reaches a table.
 //
-// A function may ask for an email by returning _mail. That is sent from
-// here and never reaches the browser.
+// A function may ask for an email, or a list of them, by returning _mail.
+// They are sent from here and never reach the browser.
 
 import { configured, json, readBody, rpc, sameOrigin, whoIs, forget } from "../_auth.js";
 import { deliver } from "../_mail.js";
@@ -38,6 +38,9 @@ const ACTIONS = new Map(Object.entries({
   sitter_link: "sbs_sitter_link",
   open_link: "sbs_open_link",
   confirm: "sbs_confirm",
+  approve: "sbs_approve",
+  standing: "sbs_standing",
+  offer_lead: "sbs_offer_lead",
   requests: "sbs_requests",
   request: "sbs_request",
   hired: "sbs_hired",
@@ -59,6 +62,8 @@ const ADMIN = new Map(Object.entries({
   admin_overview: "sbs_admin_overview",
   admin_add_school: "sbs_admin_add_school",
   admin_decide_school: "sbs_admin_decide_school",
+  admin_approve: "sbs_admin_approve",
+  admin_set_lead: "sbs_admin_set_lead",
   admin_set_account: "sbs_admin_set_account",
   admin_set_sitter: "sbs_admin_set_sitter",
   admin_close_report: "sbs_admin_close_report",
@@ -104,7 +109,7 @@ const SAY = {
   days: "Choose at least one day of the week.",
   hours: "Choose a start and a later end.",
   link: "This link is no longer in use. Ask the family for a new one.",
-  by_link: "You joined from a link. The student's parent has to confirm you before you can do that.",
+  by_link: "You can do that once someone who knows you has approved you.",
   unconfirmed: "Confirm this parent first.",
 };
 
@@ -147,14 +152,14 @@ export async function onRequest(context) {
     return json({ error: "That could not be done. Try again later." }, 503, who.setCookies);
   }
   const out = r.data;
-  const mail = out._mail;
+  const mail = [].concat(out._mail || []);
   delete out._mail;
   if (!out.ok) {
     if (out.reason === "signed_out") forget();
     return json({ error: SAY[out.reason] || "That could not be done.", reason: out.reason }, STATUS[out.reason] || 400, who.setCookies);
   }
-  if (mail) {
-    const sending = deliver(env, request, mail);
+  if (mail.length) {
+    const sending = Promise.all(mail.map((m) => deliver(env, request, m)));
     if (context.waitUntil) context.waitUntil(sending); else await sending;
   }
   return json(out, 200, who.setCookies);

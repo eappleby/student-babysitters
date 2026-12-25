@@ -57,12 +57,42 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await open("/");
   await page.click(".asked summary >> nth=2");
   await check("home");
+  await page.click(".nav a");
+  await page.waitForSelector("#start");
+  await check("login");
   await page.fill("input[name=email]", "priya@example.com");
-  await page.click("button[type=submit]");
+  await page.click("#start button[type=submit]");
   await page.waitForSelector("input[name=code]");
-  await check("home-code");
-  await open("/request-school");
-  await check("request-school");
+  await check("login-code");
+  // Someone new joins from the homepage with a school that is not listed, and waits.
+  await open("/");
+  await page.click(".hero-card .btn");
+  await page.waitForSelector("#other-school");
+  await check("join");
+  const codeFor = async (email) => (await (await context.request.get(site + "/dev")).text()).split("<li>").filter((x) => x.includes(email)).map((x) => (x.match(/Code (\d+)/) || [])[1]).filter(Boolean).pop();
+  const newcomer = size + "-new@example.com";
+  await page.check('#start input[value="sitter"]');
+  await page.fill("#start input[name=zip]", "11215");
+  await page.fill("#start input[name=email]", newcomer);
+  await page.selectOption("#start select[name=school_id]", { label: "Harbor Hill School, Brooklyn" });
+  await page.click("#start button[type=submit]");
+  await page.waitForSelector("#code input");
+  await page.fill("#code input", await codeFor(newcomer));
+  await page.click("#code button[type=submit]");
+  await page.waitForSelector("#account");
+  await page.fill("#account input[name=name]", "Nina New");
+  await page.click("#account button[type=submit]");
+  await page.waitForSelector("#step");
+  await open("/sitters");
+  await page.waitForSelector("[data-offer]");
+  await check("waitlist");
+  await page.click("[data-offer]");
+  await page.click("dialog button[type=submit]");
+  await page.waitForSelector("[data-offer]", { state: "detached" });
+  await context.clearCookies();
+  await open("/join");
+  await page.click("#other-school");
+  await check("join-school");
 
   // A new member goes from their profile to the people they know. Sam is new only once, so the second size skips this.
   await as("sam.patel@example.com");
@@ -300,6 +330,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await check("invites-came");
   await open("/requests");
   await page.waitForSelector("[data-confirm]");
+  await page.waitForSelector("[data-approve]");
   await check("requests-confirm");
   await page.click("#tab-chats");
   await page.click("#pane-chats .thread a:has-text('Sundays')");

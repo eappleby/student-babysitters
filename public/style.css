@@ -621,3 +621,12 @@ td .btn { padding: 0 14px; }
   .cards .choice-pic svg { width: 68px; height: 68px; }
   .cards h3 { margin-top: 0; align-self: end; }
 }
+.hero-card .say { margin-top: 16px; font-size: 1.1875rem; line-height: 1.5; }
+.hero-card > .btn { margin-top: 28px; }
+.hero-card .choice-pic { height: 76px; }
+.hero-card .choice-pic svg { width: 52px; height: 52px; }
+.choices.two { grid-template-columns: 1fr 1fr; }
+.choices + .row { margin-top: 20px; }
+#pick-school, #new-school { margin-top: 16px; }
+.people .lead-row { flex-basis: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.asks p { margin-top: 2px; }

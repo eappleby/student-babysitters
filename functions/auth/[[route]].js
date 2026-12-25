@@ -1,4 +1,4 @@
-// Student Babysitters. Signing in and out, and the signed out request for a school.
+// Student Babysitters. Joining, and signing in and out.
 //
 //   POST /auth/start     { email, link }  emails a sign-in link and code when
 //                        the address is a member's, was invited by one, or
@@ -6,11 +6,14 @@
 //                        the same either way, so it never says which emails
 //                        are here.
 //   GET  /auth/link      the first name and avatar behind a shared link.
+//   POST /auth/join      { email, role, zip, school_id or school, city, state }
+//                        the Join page. Anyone may, and what follows is the
+//                        same email and the same answer.
+//   GET  /auth/schools   the schools the Join page lists.
 //   POST /auth/verify    { email, code } typed, or { token_hash } from the
 //                        link. Sets the session cookies.
 //   POST /auth/logout    ends the session.
 //   GET  /auth/me        who is signed in, or me: null.
-//   POST /auth/request   a school someone signed out would like added.
 //
 // There are no passwords. Supabase Auth makes the code and the link's
 // token, checks them, and keeps the session. This only decides who may be
@@ -113,19 +116,17 @@ async function avatar(env, request) {
   }
 }
 
-async function requestSchool(env, request, body) {
+const JOIN_SAY = { email: "Enter your email address.", role: "Choose what brings you here.", zip: "Enter a 5 digit ZIP code.",
+  school: "Enter the school's name, city and state.", busy: "Too many people joined today. Try again tomorrow." };
+
+async function join(env, request, body) {
   // A field people never see. Only a script fills it in.
   if (String(body.website || "").trim()) return json({ ok: true });
-  const r = await rpc(env, "sbs_school_request", { p_me: null, p: {
-    name: String(body.name || ""), email: String(body.email || ""), school: String(body.school || ""),
-    city: String(body.city || ""), state: String(body.state || ""), note: String(body.note || "") } });
+  if (!mailOn(env)) return start(env, request, body);
+  const r = await rpc(env, "sbs_join", { p: body });
   if (r.error || !r.data) return json({ error: "That could not be saved. Try again later." }, 503);
-  if (!r.data.ok) {
-    return json({ error: r.data.reason === "busy" ? "Too many requests today. Try again tomorrow."
-      : "Enter your name, your email, and the school's name, city and state." }, 400);
-  }
-  if (r.data._mail) await deliver(env, request, r.data._mail);
-  return json({ ok: true });
+  if (!r.data.ok) return json({ error: JOIN_SAY[r.data.reason] || JOIN_SAY.email }, 400);
+  return start(env, request, { email: body.email });
 }
 
 export async function onRequest({ request, env, params }) {
@@ -133,6 +134,10 @@ export async function onRequest({ request, env, params }) {
   const route = [].concat(params.route || []).join("/");
   if (route === "me" && request.method === "GET") return me(env, request);
   if (route === "avatar" && request.method === "GET") return avatar(env, request);
+  if (route === "schools" && request.method === "GET") {
+    const r = await rpc(env, "sbs_school_list", {});
+    return json({ schools: r.data || [] });
+  }
   if (route === "link" && request.method === "GET") {
     const token = new URL(request.url).searchParams.get("token") || "";
     const r = TOKEN.test(token) ? await rpc(env, "sbs_link_card", { p_token: token }) : {};
@@ -146,6 +151,6 @@ export async function onRequest({ request, env, params }) {
   if (route === "start") return start(env, request, body);
   if (route === "verify") return verify(env, body);
   if (route === "logout") return logout(env, request);
-  if (route === "request") return requestSchool(env, request, body);
+  if (route === "join") return join(env, request, body);
   return json({ error: "Not found." }, 404);
 }

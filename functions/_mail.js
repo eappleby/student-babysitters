@@ -39,7 +39,7 @@ export function letter(env, site, m) {
     case "invite":
       return { to, subject: subjectFrom + " invited you to Student Babysitters",
         html: page(site, [from + " invited you to Student Babysitters, where parents find student babysitters through parents they know.",
-          "Sign in with this email address. " + from + " is shown on your page as the person who invited you."], "Sign in", "/") };
+          "Sign in with this email address. " + from + " is shown on your page as the person who invited you."], "Sign in", "/login") };
     case "signin":
       return { to, subject: "Sign in to Student Babysitters",
         html: page(site, ["Sign in as " + esc(m.to) + ". Your code is:", '<span style="font-size:28px;font-weight:700;letter-spacing:4px">' + esc(m.code) + "</span>",
@@ -48,6 +48,19 @@ export function letter(env, site, m) {
     case "joined":
       return { to, subject: subjectFrom + " joined from " + oneLine(m.sitter, 40) + "'s link",
         html: page(site, [from + " joined from " + sitter + "'s link. Confirm them if you know who they are. Until you do, they cannot see other sitters and you cannot accept a request from them."], "Confirm or decline", "/requests") };
+    case "waiting":
+      return { to, subject: subjectFrom + " is waiting to join",
+        html: page(site, [from + " asked to join Student Babysitters. Approve them only if you know them. Until someone does, they see no students."], "See who is waiting", m.admins ? "/admin" : "/requests") };
+    case "approved":
+      return { to, subject: subjectFrom + " approved you on Student Babysitters",
+        html: page(site, [from + " approved you, so you can now see students and ask their parents. " + from + "'s name is on your page."], "Open Student Babysitters", "/sitters") };
+    case "offer":
+      return { to, subject: subjectFrom + " offered to lead " + oneLine(m.school, 120),
+        html: page(site, [from + " offered to approve parents from " + esc(oneLine(m.school, 120)) + "."], "Open Admin", "/admin") };
+    case "lead":
+      return { to, subject: "You are a lead for " + oneLine(m.school, 120),
+        html: page(site, [from + " made you a lead for " + esc(oneLine(m.school, 120)) + ". You will hear when a parent from the school asks to join.",
+          "Approve only people you know. Your name goes on their page. Leave anyone else waiting."], "See who is waiting", "/requests") };
     case "referral":
       return { to, subject: subjectFrom + " asked you for a referral for " + oneLine(m.sitter, 40),
         html: page(site, [from + " asked you to write a few words about " + sitter + ", who babysits."].concat(m.joins

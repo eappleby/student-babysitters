@@ -1,5 +1,7 @@
 # 3. Only adults have accounts, and schools filter without gating
 
+ADR 16 changes how people join and drops the identity mark.
+
 Date: 2026-12-24. Decided by Evan.
 
 ## Decision

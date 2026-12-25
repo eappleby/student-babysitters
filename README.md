@@ -33,10 +33,14 @@ sends. Nothing else needs to be installed. The data resets when it stops.
 
 ## What it does
 
-* **Joining** takes an invitation from a member, or a link a sitter's
-  family shared. Everyone who invited a
-  person is named on that person's page. Signing in is a link or a code
-  sent by email. There are no passwords.
+* **Joining** is open to any parent: what brings them, a ZIP code, a
+  school and an email. They wait, seeing no students, until a member who
+  knows them invites them, a lead at their school approves them, or a
+  student's parent confirms them. That person's name goes on their page.
+* **Leads.** The admin names a parent or two for each school. They approve
+  people they know from it. Anyone can offer to lead a school of theirs.
+* **Logging in** is a link or a code sent by email. There are no passwords,
+  and the page says the same thing to every address.
 * **Sitters.** A parent adds a page for each student of theirs who
   babysits: first name, grade, an avatar on a plain color, an hourly rate
   for one kid and what each additional kid adds, the ages they watch (babies, toddlers,
@@ -86,7 +90,7 @@ sends. Nothing else needs to be installed. The data resets when it stops.
   menu.
 * **Schools** are labels to filter by. Anyone can ask for one to be added.
 * **Admin.** Approve schools, read reports, hide a sitter, suspend an
-  account, mark an ID as checked.
+  account, approve people waiting, name leads.
 
 ## Setup
 
@@ -143,8 +147,9 @@ so it is never copied by hand. The two access tokens stay on this computer.
 
 ### Signing in the first time
 
-Sign in with the address in `SUPERADMIN_EMAILS`, add a school under Admin,
-and invite the first families under Invitations. Before CloudMailin is
+Sign in with the address in `SUPERADMIN_EMAILS`. Under Admin, add your
+school and press Lead it myself. Then invite the first families under
+Invitations, or approve them as they join. Before CloudMailin is
 ready, `npm run live link you@example.com` prints a link that signs you in.
 
 ### Connecting the domain
@@ -234,7 +239,8 @@ By the OWASP Top 10:
   treated as missing. Everything shown on a page or in an email
   is escaped. The Content Security Policy allows no inline script.
 * **Insecure design.** Students have no accounts and are never messaged.
-  No student photos or last names. Email addresses are never shown, and a
+  No student photos or last names. Joining shows no students until someone
+  who knows the parent approves them. Email addresses are never shown, and a
   phone number only after a request is accepted. A home address is seen
   by its owner alone, and how far a sitter goes by their parent alone.
   A link opens one sitter, never the rest. Daily limits on invitations, requests, messages, reports, contact
@@ -246,8 +252,7 @@ By the OWASP Top 10:
   dependencies. The packages in `package.json` are for testing and
   deploying only.
 * **Authentication failures.** Supabase Auth, with one time links and
-  codes. Only invited addresses, or ones with a sitter's live link, are
-  sent one, at most ten in 15 minutes, the answer never says which
+  codes, at most ten in 15 minutes to one address, the answer never says which
   addresses exist, and the link needs a press so mail scanners cannot use
   it up or sign anyone in.
 * **Integrity failures.** No third party script except Google's sign-in
@@ -262,15 +267,14 @@ By the OWASP Top 10:
 * **Errors.** A failure answers with a plain sentence and no detail from
   the database.
 
-Still open: no bot check on the sign-in and school request forms yet, and
+Still open: no bot check on the Join and Log in forms yet, and
 no terms or privacy page.
 
 ## Not built yet
 
 * The yearly fee for families who hire
-* Identity checks through Stripe Identity. Today the admin sets the mark.
 * Terms and a privacy page, to be written with a lawyer
-* A bot check on the two public forms
+* A bot check on the Join and Log in forms
 * Changing an email address, and deleting one's own account
 * Limiting a sitter to certain streets. Distance and ZIP codes are built.
 * Notifications beyond the number on Messages
