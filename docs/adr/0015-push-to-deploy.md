@@ -15,7 +15,8 @@ command line and may be logged in to other accounts on the same computer.
   a new one takes its place.
 * The secret key is read from the project when it is needed. Both the newer
   `sb_secret_` keys and the older `service_role` key work.
-* CloudMailin sends every sign-in email. The earlier fallback to Supabase's
+* CloudMailin sends every sign-in email, or a Gmail account until it is
+  set up. The earlier fallback to Supabase's
   own email is gone: since June 2026 a new free project cannot change that
   email, and the standard one carries no code and a link this site cannot use.
 

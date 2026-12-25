@@ -21,7 +21,9 @@ import { parseEnv } from "node:util";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PROJECT = "student-babysitters";
-const SITE_NEEDS = ["SUPERADMIN_EMAILS", "CLOUDMAILIN_USERNAME", "CLOUDMAILIN_API_KEY", "FROM_EMAIL"];
+const CLOUDMAILIN = ["CLOUDMAILIN_USERNAME", "CLOUDMAILIN_API_KEY", "FROM_EMAIL"];
+const GMAIL = ["GMAIL_USER", "GMAIL_APP_PASSWORD"];
+const SITE_NEEDS = ["SUPERADMIN_EMAILS"];
 const SITE_MAY = ["GEOAPIFY_KEY", "GOOGLE_CLIENT_ID", "CANONICAL_URL"];
 
 const stop = (text) => { console.error("\n" + text); process.exit(1); };
@@ -30,6 +32,7 @@ if (!existsSync(file)) stop("There is no .env yet. Run: cp .env.example .env");
 const env = Object.fromEntries(Object.entries(parseEnv(readFileSync(file, "utf8"))).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
 const need = (...names) => { const gone = names.filter((n) => !env[n]); if (gone.length) stop("Fill in " + gone.join(", ") + " in .env."); };
 const ref = env.SUPABASE_PROJECT_REF;
+const sender = CLOUDMAILIN.every((n) => env[n]) ? "CloudMailin, from " + env.FROM_EMAIL : GMAIL.every((n) => env[n]) ? "Gmail, from " + env.GMAIL_USER : "";
 const site = (env.CANONICAL_URL || "https://" + PROJECT + ".pages.dev").replace(/\/+$/, "");
 
 /** Runs a tool from node_modules with the tokens in .env, and stops when it fails. */
@@ -77,6 +80,7 @@ const steps = {
     console.log("Cloudflare  " + (repo ? "deploys " + repo + " on every push" : "the project is not connected to GitHub, so a push does nothing. See README.md, Setup"));
     const gone = SITE_NEEDS.filter((n) => !env[n]);
     console.log("Site        " + (gone.length ? "not filled in: " + gone.join(", ") : "everything it needs is filled in"));
+    console.log("Email       " + (sender || "nothing sends it, so nobody can sign in from the page. Fill in the Gmail or the CloudMailin lines"));
     const off = SITE_MAY.filter((n) => !env[n]);
     if (off.length) console.log("Optional    not filled in: " + off.join(", "));
     const live = await fetch(site + "/auth/me").catch(() => null);
@@ -95,7 +99,7 @@ const steps = {
   async keys() {
     need("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "SUPABASE_PROJECT_REF", "SUPERADMIN_EMAILS");
     const out = { SUPABASE_URL: "https://" + ref + ".supabase.co", SUPABASE_SERVICE_ROLE_KEY: await serviceKey() };
-    for (const n of [...SITE_NEEDS, ...SITE_MAY]) if (env[n]) out[n] = env[n];
+    for (const n of [...SITE_NEEDS, ...CLOUDMAILIN, ...GMAIL, ...SITE_MAY]) if (env[n]) out[n] = env[n];
     run("wrangler", ["pages", "secret", "bulk", "--project-name", PROJECT], JSON.stringify(out));
     console.log("They take effect at the next deploy.");
   },
@@ -127,5 +131,5 @@ else {
   await steps.check();
   for (const s of ["db", "auth", "keys", "deploy"]) await steps[s]();
   console.log(site + "\nnpm run live check says when it is up.");
-  if (!env.CLOUDMAILIN_API_KEY) console.log("No email leaves until the CloudMailin lines are filled in. Until then: npm run live link you@example.com");
+  if (!sender) console.log("No email leaves until the Gmail or the CloudMailin lines are filled in. Until then: npm run live link you@example.com");
 }

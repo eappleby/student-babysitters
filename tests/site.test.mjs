@@ -6,6 +6,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { makeWorld, ADMIN_EMAIL } from "./world.mjs";
+import { mime } from "../functions/_gmail.js";
 
 async function signedIn(w, email) {
   const b = w.browser();
@@ -1037,4 +1038,62 @@ test("a parent turned away loses the page and cannot come back by the link", asy
   assert.equal((await b.api("sitter", { id: leo })).status, 404);
   assert.equal((await b.api("open_link", { token })).data.reason, "link");
   assert.equal((await b.get("/auth/me")).data.me.by_link, true);
+});
+
+/** A mail server that answers as Gmail does, and keeps what it was told. */
+function gmail({ password = "abcdefghijklmnop" } = {}) {
+  const heard = [];
+  const connect = (to, how) => {
+    assert.deepEqual([to.hostname, to.port, how.secureTransport], ["smtp.gmail.com", 465, "on"]);
+    let out;
+    let body = null;
+    const answer = (t) => out.enqueue(new TextEncoder().encode(t + "\r\n"));
+    const readable = new ReadableStream({ start(c) { out = c; answer("220 smtp.gmail.com ready"); } });
+    const writable = new WritableStream({ write(chunk) {
+      const t = new TextDecoder().decode(chunk);
+      heard.push(t);
+      if (body !== null) { body = null; return answer(t.endsWith("\r\n.\r\n") ? "250 2.0.0 OK" : "500 no end"); }
+      if (t.startsWith("EHLO")) { answer("250-smtp.gmail.com at your service"); return answer("250 AUTH LOGIN PLAIN"); }
+      if (t.startsWith("AUTH")) return answer(Buffer.from(t.split(" ")[2], "base64").toString() === "\0site@gmail.com\0" + password ? "235 2.7.0 Accepted" : "535-5.7.8 Username and Password not accepted.\r\n535 5.7.8 See support");
+      if (t.startsWith("DATA")) { body = ""; return answer("354 Go ahead"); }
+      if (!t.startsWith("QUIT")) answer("250 2.1.0 OK");
+    } });
+    return { readable, writable, close: async () => {} };
+  };
+  return { heard, connect };
+}
+
+test("Gmail sends the email until CloudMailin is set up", async () => {
+  const w = await makeWorld();
+  const g = gmail();
+  const { CLOUDMAILIN_API_KEY } = w.env;
+  delete w.env.CLOUDMAILIN_API_KEY;
+  Object.assign(w.env, { GMAIL_USER: "site@gmail.com", GMAIL_APP_PASSWORD: "abcd efgh ijkl mnop", CONNECT: g.connect });
+  const b = w.browser();
+  assert.equal((await b.post("/auth/start", { email: "dana@example.com" })).status, 200);
+  assert.equal(w.outbox.length, 0);
+  assert.ok(g.heard.includes("RCPT TO:<dana@example.com>\r\n"));
+  const sent = g.heard.find((t) => t.startsWith("From:"));
+  assert.match(sent, /^From: Student Babysitters <site@gmail\.com>\r\nTo: <dana@example\.com>\r\n/);
+  const words = Buffer.from(sent.split("base64\r\n\r\n")[1].split("--")[0], "base64").toString();
+  assert.ok(words.includes(w.otps.get("dana@example.com").code));
+  assert.equal((await b.post("/auth/verify", { email: "dana@example.com", code: w.otps.get("dana@example.com").code })).status, 200);
+  // A wrong password looks the same on the page, and never reaches the log.
+  const said = [];
+  const log = console.error;
+  console.error = (t) => said.push(t);
+  w.env.GMAIL_APP_PASSWORD = "wrong";
+  assert.deepEqual((await b.post("/auth/start", { email: "dana@example.com" })).data, { ok: true });
+  console.error = log;
+  assert.match(said[0], /Gmail answered 535/);
+  assert.doesNotMatch(said.join(), /wrong|dana@/);
+  w.env.CLOUDMAILIN_API_KEY = CLOUDMAILIN_API_KEY;
+  await b.post("/auth/start", { email: "dana@example.com" });
+  assert.equal(w.outbox.length, 1, "CloudMailin takes over once it is filled in");
+});
+
+test("nothing in an email can end the message or add a header", () => {
+  const m = mime({ from: "site@gmail.com", to: "a@example.com", subject: "Zoë\r\nBcc: x@example.com " + "ñ".repeat(90), html: "<p>\r\n.\r\nQUIT</p>", plain: "\r\n.\r\n" });
+  assert.doesNotMatch(m, /^\.|^Bcc|^QUIT/m);
+  assert.ok(m.split("\r\n").every((l) => l.length <= 78 || l.startsWith("Content-Type: multipart")), "no line is too long");
 });

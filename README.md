@@ -136,7 +136,8 @@ shows what it is about to change and asks first.
 | `SUPABASE_ACCESS_TOKEN` | https://supabase.com/dashboard/account/tokens, in the account that owns the project. It wins over `supabase login`, so nothing needs to be logged out. |
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | https://dash.cloudflare.com/profile/api-tokens, a custom token with Account, Cloudflare Pages, Edit. The account id is on the Workers & Pages page. |
 | `SUPERADMIN_EMAILS` | Your email. Needs no invitation and opens Admin. |
-| `CLOUDMAILIN_USERNAME`, `CLOUDMAILIN_API_KEY`, `FROM_EMAIL` | CloudMailin, Outbound. `FROM_EMAIL` has to be on a domain verified there. Every email goes this way, so until they are filled in nobody can sign in from the page. |
+| `GMAIL_USER`, `GMAIL_APP_PASSWORD` | A Gmail account to send from until CloudMailin is ready, and an app password from https://myaccount.google.com/apppasswords. The account needs 2-Step Verification on. Everyone sees that address. Gmail allows about 500 emails a day. |
+| `CLOUDMAILIN_USERNAME`, `CLOUDMAILIN_API_KEY`, `FROM_EMAIL` | CloudMailin, Outbound. `FROM_EMAIL` has to be on a domain verified there. Once all three are filled in they are used and Gmail is not. With neither, nobody can sign in from the page. |
 | `GEOAPIFY_KEY` | Optional. Address suggestions while typing. Without it they come from a free server that promises nothing. Get a free key at geoapify.com before launch. |
 | `GOOGLE_CLIENT_ID` | Optional. Shows "Connect Google contacts" on Invitations. |
 | `CANONICAL_URL` | Optional. `https://studentbabysitters.com`, once that domain opens the site. The pages.dev address then redirects. Change `site_url` in `supabase/config.toml` with it. |
@@ -149,8 +150,8 @@ so it is never copied by hand. The two access tokens stay on this computer.
 
 Sign in with the address in `SUPERADMIN_EMAILS`. Under Admin, add your
 school and press Lead it myself. Then invite the first families under
-Invitations, or approve them as they join. Before CloudMailin is
-ready, `npm run live link you@example.com` prints a link that signs you in.
+Invitations, or approve them as they join. Before any email is
+set up, `npm run live link you@example.com` prints a link that signs you in.
 
 ### Connecting the domain
 
@@ -261,7 +262,7 @@ By the OWASP Top 10:
 * **Logging.** Admin actions and contact checks are written to
   `audit_log`.
 * **Server side request forgery.** The functions call only Supabase,
-  CloudMailin, Gravatar, the Census geocoder, Geoapify and Photon, at
+  CloudMailin or Gmail, Gravatar, the Census geocoder, Geoapify and Photon, at
   fixed addresses. An address a
   member types goes into a query string and is never fetched.
 * **Errors.** A failure answers with a plain sentence and no detail from

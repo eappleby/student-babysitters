@@ -167,7 +167,8 @@ Later that day:
   named kinds, after Code Ana's course. A new kind goes in `TRAINING` and
   the training step in `app.js`, the check on `sitters.training` and the
   list in `sbs_save_sitter()`.
-* CloudMailin for all email, the sign-in email included.
+* CloudMailin for all email, the sign-in email included, and Gmail until
+  that is set up.
 * Managing the live site from the command line, with one file to edit, and
   a push to GitHub that deploys it.
 * No period after the homepage's line or "Leo's mom, Dana, answers messages".
@@ -219,7 +220,9 @@ See ADR 8 to ADR 16.
   the last address they searched, and counts new lookups. See ADR 11.
 * `suggestAddresses()` in `app.js` puts the list under a field, for the
   search and the profile. A search with no address is from home.
-* `functions/_mail.js` sends through CloudMailin. The sign-in email is
+* `functions/_mail.js` sends through CloudMailin, or through a Gmail
+  account (`_gmail.js`, SMTP over `cloudflare:sockets`) until its three
+  settings are filled in. A failure is in the Pages log, not on the page. The sign-in email is
   made with Supabase's `admin/generate_link` and sent from here too.
   Supabase sends none itself: a new free project cannot change its email. A database function asks
   for an email by returning `_mail`. The API sends it and strips it, so it
@@ -405,7 +408,7 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   account's standing calls `w.forget()` first.
 * Not covered by any test: the Google contacts button, which needs a real
   Google client id, the phone's contact picker, and real Supabase,
-  CloudMailin, Gravatar and Census geocoder.
+  CloudMailin, Gmail, Gravatar and Census geocoder.
 
 ## Migrations
 

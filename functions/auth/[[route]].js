@@ -39,10 +39,9 @@ async function start(env, request, body) {
     await authFetch(env, "admin/users", { method: "POST", body: { email, email_confirm: true } }).catch(() => {});
     const made = await authFetch(env, "admin/generate_link", { method: "POST", body: { type: "magiclink", email } })
       .then((r) => (r.ok ? r.json() : null)).catch(() => null);
-    const sent = made && made.hashed_token && made.email_otp
-      && await deliver(env, request, { kind: "signin", to: email, code: made.email_otp, hash: made.hashed_token });
-    // The page is not told, since that would say the address is a member's. The Pages log is.
-    if (!sent) console.error("A sign-in email did not leave: " + (made ? "CloudMailin" : "Supabase Auth") + " refused it.");
+    // When either step fails the page is not told, since that would say the address is a member's. The Pages log is.
+    if (made && made.hashed_token && made.email_otp) await deliver(env, request, { kind: "signin", to: email, code: made.email_otp, hash: made.hashed_token });
+    else console.error("Supabase Auth would not make a sign-in link.");
   }
   return json({ ok: true });
 }

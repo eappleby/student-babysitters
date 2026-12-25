@@ -8,12 +8,15 @@
 // Environment variables, set on the Pages project:
 //   CLOUDMAILIN_USERNAME, CLOUDMAILIN_API_KEY
 //   FROM_EMAIL   the sending address
-// Until all three are set nothing is sent, and nobody can ask for a sign-in
-// email. `npm run live link` makes a sign-in link without one.
+//   GMAIL_USER, GMAIL_APP_PASSWORD   a Gmail account to send from until those
+//                three are set. See _gmail.js.
+// With neither set nothing is sent, and nobody can ask for a sign-in email. `npm run live link` makes a sign-in link without one.
 
 import { superadmins } from "./_auth.js";
+import { sendGmail } from "./_gmail.js";
 
-export const mailOn = (env) => !!(env.CLOUDMAILIN_USERNAME && env.CLOUDMAILIN_API_KEY && env.FROM_EMAIL);
+const cloudmailinOn = (env) => !!(env.CLOUDMAILIN_USERNAME && env.CLOUDMAILIN_API_KEY && env.FROM_EMAIL);
+export const mailOn = (env) => cloudmailinOn(env) || !!(env.GMAIL_USER && env.GMAIL_APP_PASSWORD);
 
 export function esc(s) {
   return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -90,23 +93,32 @@ export function letter(env, site, m) {
   }
 }
 
+async function sendCloudmailin(env, { to, subject, html, plain }) {
+  const resp = await fetch("https://api.cloudmailin.com/api/v0.1/" + encodeURIComponent(env.CLOUDMAILIN_USERNAME) + "/messages", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + env.CLOUDMAILIN_API_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({ from: "Student Babysitters <" + env.FROM_EMAIL + ">", to, subject, html, plain }),
+  });
+  if (!resp.ok) throw new Error("CloudMailin answered " + resp.status);
+}
+
 /** Sends what a database function asked for. Never throws. Returns how many left. */
 export async function deliver(env, request, m) {
   if (!m || !mailOn(env)) return 0;
   const l = letter(env, new URL(request.url).origin, m);
   if (!l) return 0;
+  const send = cloudmailinOn(env) ? sendCloudmailin : sendGmail;
+  const plain = l.html.replace(/<a href="([^"]+)"[^>]*>([^<]*)<\/a>/g, "$2: $1").replace(/<\/p>/g, "\n\n").replace(/<[^>]+>/g, "")
+    .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
   let sent = 0;
   for (const to of l.to.slice(0, 10)) {
     try {
-      const resp = await fetch("https://api.cloudmailin.com/api/v0.1/" + encodeURIComponent(env.CLOUDMAILIN_USERNAME) + "/messages", {
-        method: "POST",
-        headers: { Authorization: "Bearer " + env.CLOUDMAILIN_API_KEY, "Content-Type": "application/json" },
-        body: JSON.stringify({ from: "Student Babysitters <" + env.FROM_EMAIL + ">", to, subject: l.subject.slice(0, 200),
-          html: l.html, plain: l.html.replace(/<a href="([^"]+)"[^>]*>([^<]*)<\/a>/g, "$2: $1").replace(/<\/p>/g, "\n\n").replace(/<[^>]+>/g, "")
-            .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim() }),
-      });
-      if (resp.ok) sent++;
-    } catch { /* an email that does not leave changes nothing else */ }
+      await send(env, { to, subject: l.subject.slice(0, 200), html: l.html, plain });
+      sent++;
+    } catch (e) {
+      // An email that does not leave changes nothing else. The reason goes to the Pages log, without the address.
+      console.error("An email did not leave (" + m.kind + "): " + String((e && e.message) || e).replace(/[^\s<]+@[^\s>]+/g, "an address"));
+    }
   }
   return sent;
 }
