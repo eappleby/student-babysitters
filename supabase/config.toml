@@ -1,0 +1,32 @@
+# Local settings for `supabase start`. A push to the live project skips
+# [auth], so set the same things there by hand. See README.md, Setup.
+project_id = "student-babysitters"
+
+[db]
+port = 54322
+major_version = 17
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[studio]
+enabled = true
+port = 54323
+
+[auth]
+enabled = true
+site_url = "http://localhost:8788"
+additional_redirect_urls = ["http://localhost:8788"]
+enable_signup = false
+
+[auth.email]
+otp_length = 8
+otp_expiry = 600
+
+[auth.email.template.magic_link]
+subject = "Sign in to Student Babysitters"
+content_path = "./supabase/templates/sign-in-email.html"

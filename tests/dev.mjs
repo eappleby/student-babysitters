@@ -1,0 +1,73 @@
+// Student Babysitters on your own computer, with nothing else to set up:
+//
+//   npm install
+//   npm run dev            then open http://localhost:8788/dev
+//
+// It serves public/ the way Cloudflare Pages does and runs the real
+// functions against the real migrations, in an in-memory database filled
+// from tests/seed.sql. Supabase and CloudMailin are stood in for by
+// world.mjs. Everything resets when it stops.
+//
+// /dev lists the sample people, signs in as any of them with one click,
+// and shows every email the site has sent, sign-in codes included.
+
+import http from "node:http";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { makeWorld, ROOT, ADMIN_EMAIL } from "./world.mjs";
+
+const port = Number(process.argv[2]) || 8788;
+const origin = "http://localhost:" + port;
+const PUBLIC = path.join(ROOT, "public");
+const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+  ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json", ".txt": "text/plain; charset=utf-8" };
+
+const w = await makeWorld({ origin });
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+async function devPage() {
+  const people = (await w.db.query("select name, email, (select count(*) from sitters s where s.account_id = a.id) n from accounts a order by created_at")).rows;
+  return new Response("<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width, initial-scale=1'><title>Sample people</title>" +
+    "<h1>Sample people</h1><ul>" + people.map((p) => "<li><a href='/dev/as?email=" + encodeURIComponent(p.email) + "'>Sign in as " + esc(p.name) + "</a> " +
+      esc(p.email) + (p.email === ADMIN_EMAIL ? ", platform admin" : "") + (Number(p.n) ? ", " + p.n + " sitter" + (Number(p.n) > 1 ? "s" : "") : "") + "</li>").join("") +
+    "<li><a href='/dev/as?email=sam.patel%40example.com'>Sign in as Sam Patel</a>, invited and not yet joined</li></ul>" +
+    "<h2>Emails sent</h2><ol>" + w.outbox.map((m) => "<li><b>" + esc(m.subject) + "</b> to " + esc(m.to) + (m.code ? "<br>Code " + esc(m.code) + ", or <a href='" + esc(m.link) + "'>the link</a>" : "<br>" + esc(m.plain)) + "</li>").join("") +
+    "</ol></html>", { headers: { "Content-Type": TYPES[".html"] } });
+}
+
+async function files(request) {
+  const url = new URL(request.url);
+  if (url.pathname === "/dev") return devPage();
+  if (url.pathname === "/dev/as") {
+    const headers = new Headers({ Location: "/" });
+    for (const c of w.cookiesFor(String(url.searchParams.get("email") || "").toLowerCase())) headers.append("Set-Cookie", c);
+    w.forget();
+    return new Response(null, { status: 302, headers });
+  }
+  // Any path that is not a file is the app, as on Pages.
+  let file = path.normalize(path.join(PUBLIC, decodeURIComponent(url.pathname)));
+  if (!file.startsWith(PUBLIC + path.sep) || !TYPES[path.extname(file)]) file = path.join(PUBLIC, "index.html");
+  const body = await readFile(file).catch(() => readFile(path.join(PUBLIC, "index.html")));
+  return new Response(body, { headers: { "Content-Type": TYPES[path.extname(file)] || TYPES[".html"], "Cache-Control": "no-store" } });
+}
+
+http.createServer(async (req, res) => {
+  try {
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    const request = new Request(origin + req.url, { method: req.method, headers: req.headers,
+      body: req.method === "GET" || req.method === "HEAD" ? undefined : Buffer.concat(chunks) });
+    const resp = await w.handle(request, files);
+    const headers = {};
+    resp.headers.forEach((v, k) => { if (k !== "set-cookie") headers[k] = v; });
+    // Plain http here, so the cookies drop Secure. On Pages they keep it.
+    const cookies = resp.headers.getSetCookie().map((c) => c.replace("; Secure", ""));
+    if (cookies.length) headers["set-cookie"] = cookies;
+    delete headers["strict-transport-security"];
+    res.writeHead(resp.status, headers);
+    res.end(Buffer.from(await resp.arrayBuffer()));
+  } catch (e) {
+    res.writeHead(500, { "Content-Type": "text/plain" });
+    res.end(String((e && e.stack) || e));
+  }
+}).listen(port, () => console.log("Student Babysitters is at " + origin + "/dev"));

@@ -1,0 +1,110 @@
+// Student Babysitters. Signing in and out, and the signed out request for a school.
+//
+//   POST /auth/start     { email }  emails a sign-in link and code when the
+//                        address is a member's or was invited by one. The
+//                        answer is the same either way, so it never says
+//                        which emails are here.
+//   POST /auth/verify    { email, code } typed, or { token_hash } from the
+//                        link. Sets the session cookies.
+//   POST /auth/logout    ends the session.
+//   GET  /auth/me        who is signed in, or me: null.
+//   POST /auth/request   a school someone signed out would like added.
+//
+// There are no passwords. Supabase Auth makes the code and the link's
+// token, checks them, and keeps the session. This only decides who may be
+// sent one, and keeps the tokens in HttpOnly cookies. Signed out, the page
+// the link opens has a button, because mail scanners open links.
+
+import { authFetch, clearCookies, configured, forget, isSuperadmin, json, readBody, readCookies, rpc,
+  sameOrigin, sessionCookies, whoIs } from "../_auth.js";
+import { deliver } from "../_mail.js";
+
+const EMAIL = /^[^@\s\\]+@[^@\s\\]+\.[^@\s\\]+$/;
+
+async function start(env, body) {
+  const email = String(body.email || "").trim().toLowerCase();
+  if (!EMAIL.test(email) || email.length > 320) return json({ error: "Enter your email address." }, 400);
+  let may = isSuperadmin(env, email);
+  if (!may) may = (await rpc(env, "sbs_may_sign_in", { p_email: email })).data === true;
+  if (may) {
+    // Public sign-ups stay off in Supabase, so the user is made here. An existing one is left as is.
+    await authFetch(env, "admin/users", { method: "POST", body: { email, email_confirm: true } }).catch(() => {});
+    await authFetch(env, "otp", { method: "POST", body: { email, create_user: false } }).catch(() => {});
+  }
+  return json({ ok: true });
+}
+
+async function verify(env, body) {
+  const hash = String(body.token_hash || "").trim();
+  const email = String(body.email || "").trim().toLowerCase();
+  const code = String(body.code || "").replace(/\s+/g, "");
+  let payload;
+  if (hash) {
+    if (!/^[A-Za-z0-9_-]{16,200}$/.test(hash)) return json({ error: "That link is not valid." }, 400);
+    payload = { type: "email", token_hash: hash };
+  } else {
+    if (!EMAIL.test(email) || !/^\d{6,10}$/.test(code)) return json({ error: "Enter the code from the email." }, 400);
+    payload = { type: "email", email, token: code };
+  }
+  const resp = await authFetch(env, "verify", { method: "POST", body: payload });
+  const s = resp.ok ? await resp.json().catch(() => null) : null;
+  if (!s || !s.access_token || !s.refresh_token || !s.user || !s.user.email) {
+    return json({ error: hash ? "That link has expired or was already used. Ask for a new one."
+      : "That code is not right, or it has expired. Check it or ask for a new one." }, 401);
+  }
+  const who = String(s.user.email).toLowerCase();
+  const r = await rpc(env, "sbs_session", { p_email: who, p_admin: isSuperadmin(env, who) });
+  if (r.error || !r.data || !r.data.ok) {
+    await authFetch(env, "logout?scope=local", { method: "POST", token: s.access_token }).catch(() => {});
+    if (r.error || !r.data) return json({ error: "Signing in is not working right now. Try again later." }, 503);
+    return json({ error: r.data.reason === "suspended" ? "This account is suspended." : "That email has not been invited." }, 403);
+  }
+  return json({ ok: true }, 200, sessionCookies(s));
+}
+
+async function logout(env, request) {
+  const at = readCookies(request).sbs_at;
+  if (at) await authFetch(env, "logout?scope=local", { method: "POST", token: at }).catch(() => {});
+  forget();
+  return json({ ok: true }, 200, clearCookies());
+}
+
+async function me(env, request) {
+  const who = await whoIs(request, env, true);
+  if (!who.email) {
+    if (who.reason === "down") return json({ error: "The site cannot reach its database right now." }, 503, who.setCookies);
+    // Not an error: a signed out visitor is the ordinary case, and a 401 would fill their console.
+    return json({ me: null, reason: who.reason }, 200, who.setCookies);
+  }
+  return json({ me: who.me, admin: who.admin, google: env.GOOGLE_CLIENT_ID ? String(env.GOOGLE_CLIENT_ID) : null }, 200, who.setCookies);
+}
+
+async function requestSchool(env, request, body) {
+  // A field people never see. Only a script fills it in.
+  if (String(body.website || "").trim()) return json({ ok: true });
+  const r = await rpc(env, "sbs_school_request", { p_me: null, p: {
+    name: String(body.name || ""), email: String(body.email || ""), school: String(body.school || ""),
+    city: String(body.city || ""), state: String(body.state || ""), note: String(body.note || "") } });
+  if (r.error || !r.data) return json({ error: "That could not be saved. Try again later." }, 503);
+  if (!r.data.ok) {
+    return json({ error: r.data.reason === "busy" ? "Too many requests today. Try again tomorrow."
+      : "Enter your name, your email, and the school's name, city and state." }, 400);
+  }
+  if (r.data._mail) await deliver(env, request, r.data._mail);
+  return json({ ok: true });
+}
+
+export async function onRequest({ request, env, params }) {
+  if (!configured(env)) return json({ error: "The login is not set up. See README.md, Setup." }, 503);
+  const route = [].concat(params.route || []).join("/");
+  if (route === "me" && request.method === "GET") return me(env, request);
+  if (request.method !== "POST") return json({ error: "Not found." }, 404);
+  if (!sameOrigin(request)) return json({ error: "That request did not come from this site." }, 403);
+  const body = await readBody(request);
+  if (!body) return json({ error: "That request could not be read." }, 400);
+  if (route === "start") return start(env, body);
+  if (route === "verify") return verify(env, body);
+  if (route === "logout") return logout(env, request);
+  if (route === "request") return requestSchool(env, request, body);
+  return json({ error: "Not found." }, 404);
+}

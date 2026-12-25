@@ -1,0 +1,85 @@
+// Student Babysitters. The emails the site sends itself, through
+// CloudMailin: an invitation, and a notice that a request or a message is
+// waiting. The sign-in email is Supabase Auth's own.
+//
+// An email never carries what a parent wrote. It says who, about which
+// sitter, and links to the site, where the reader has to be signed in.
+//
+// Environment variables, set on the Pages project:
+//   CLOUDMAILIN_USERNAME, CLOUDMAILIN_API_KEY
+//   FROM_EMAIL   the sending address
+// Until all three are set nothing is sent and nothing else changes.
+
+import { superadmins } from "./_auth.js";
+
+export const mailOn = (env) => !!(env.CLOUDMAILIN_USERNAME && env.CLOUDMAILIN_API_KEY && env.FROM_EMAIL);
+
+export function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+const oneLine = (s, n) => String(s == null ? "" : s).replace(/[\r\n]+/g, " ").trim().slice(0, n);
+
+function page(site, lines, label, path) {
+  return '<div style="font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;color:#22303c;max-width:480px;margin:0 auto;padding:24px 12px">' +
+    '<p style="margin:0 0 16px;font-size:18px;font-weight:700">Student Babysitters</p>' +
+    lines.map((l) => '<p style="margin:0 0 12px">' + l + "</p>").join("") +
+    '<p style="margin:8px 0 0"><a href="' + esc(site + path) + '" style="display:inline-block;background:#0b7a6e;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:8px">' + esc(label) + "</a></p></div>";
+}
+
+/** The subject, body and recipients for what a database function asked to have sent. */
+export function letter(env, site, m) {
+  const from = esc(oneLine(m.from, 80)) || "A parent";
+  const sitter = esc(oneLine(m.sitter, 40));
+  const to = m.admins ? superadmins(env) : [String(m.to || "")].filter(Boolean);
+  const subjectFrom = oneLine(m.from, 80) || "A parent";
+  const thread = "/requests/" + encodeURIComponent(String(m.id || ""));
+  switch (m.kind) {
+    case "invite":
+      return { to, subject: subjectFrom + " invited you to Student Babysitters",
+        html: page(site, [from + " invited you to Student Babysitters, where parents find student babysitters through parents they know.",
+          "Sign in with this email address. " + from + " is shown on your page as the person who invited you."], "Sign in", "/") };
+    case "request":
+      return { to, subject: subjectFrom + " asked about " + oneLine(m.sitter, 40),
+        html: page(site, [from + " sent you a request about " + sitter + "."], "Open the request", thread) };
+    case "accepted":
+    case "declined":
+      return { to, subject: subjectFrom + " " + m.kind + " your request for " + oneLine(m.sitter, 40),
+        html: page(site, [from + " " + m.kind + " your request for " + sitter + "."], "Open the request", thread) };
+    case "canceled":
+      return { to, subject: subjectFrom + " canceled the request for " + oneLine(m.sitter, 40),
+        html: page(site, [from + " canceled the request for " + sitter + "."], "Open the request", thread) };
+    case "message":
+      return { to, subject: subjectFrom + " sent a message" + (sitter ? " about " + oneLine(m.sitter, 40) : ""),
+        html: page(site, [from + " sent you a message" + (sitter ? " about " + sitter : "") + "."], "Read it", thread) };
+    case "report":
+      return { to, subject: "A report from " + subjectFrom,
+        html: page(site, [from + " reported a concern."], "Open Admin", "/admin") };
+    case "school":
+      return { to, subject: "School request: " + oneLine(m.school, 120),
+        html: page(site, [from + " asked for " + esc(oneLine(m.school, 120)) + " to be added."], "Open Admin", "/admin") };
+    default:
+      return null;
+  }
+}
+
+/** Sends what a database function asked for. Never throws. Returns how many left. */
+export async function deliver(env, request, m) {
+  if (!m || !mailOn(env)) return 0;
+  const l = letter(env, new URL(request.url).origin, m);
+  if (!l) return 0;
+  let sent = 0;
+  for (const to of l.to.slice(0, 10)) {
+    try {
+      const resp = await fetch("https://api.cloudmailin.com/api/v0.1/" + encodeURIComponent(env.CLOUDMAILIN_USERNAME) + "/messages", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + env.CLOUDMAILIN_API_KEY, "Content-Type": "application/json" },
+        body: JSON.stringify({ from: "Student Babysitters <" + env.FROM_EMAIL + ">", to, subject: l.subject.slice(0, 200),
+          html: l.html, plain: l.html.replace(/<a href="([^"]+)"[^>]*>([^<]*)<\/a>/g, "$2: $1").replace(/<\/p>/g, "\n\n").replace(/<[^>]+>/g, "")
+            .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim() }),
+      });
+      if (resp.ok) sent++;
+    } catch { /* an email that does not leave changes nothing else */ }
+  }
+  return sent;
+}

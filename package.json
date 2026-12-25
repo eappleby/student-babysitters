@@ -1,0 +1,14 @@
+{
+  "name": "student-babysitters",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node tests/dev.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "a11y": "node tests/a11y.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.4",
+    "axe-core": "4.14.1"
+  }
+}

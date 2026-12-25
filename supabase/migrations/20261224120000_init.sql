@@ -1,0 +1,1064 @@
+-- Student Babysitters. The first schema.
+--
+-- Every table has row level security on and no policy, and anon and
+-- authenticated hold no rights, so nothing here is readable through
+-- Supabase's public API. The only way in is the sbs_ functions, which only
+-- the service key may run. The Pages Functions hold that key, work out who
+-- is signed in, and pass that account as p_me. Each function decides for
+-- itself what p_me may see or change, and reads everything else it is given
+-- from p as untrusted text.
+--
+-- Every account belongs to an adult. A student who babysits is a row in
+-- sitters, kept by their parent's account, and never signs in.
+
+-- Every id is a 4 letter prefix that says what it names, an underscore, and
+-- 16 random letters and digits, such as sitr_4fK9mQ2xLb7TnY0c. The random
+-- part comes from the bytes of UUIDs, skipping the two that are not random.
+create function sbs_id(p_prefix text) returns text language sql volatile as $$
+  select p_prefix || '_' || string_agg(
+    substr('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz', 1 + get_byte(r.b, i) % 62, 1), '')
+  from (select uuid_send(gen_random_uuid()) || uuid_send(gen_random_uuid()) as b) r,
+    unnest(array[0, 1, 2, 3, 4, 5, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17]) i
+$$;
+
+create table accounts (
+  id text primary key default sbs_id('acct'),
+  email text not null unique
+    check (email = lower(email) and length(email) <= 320 and email ~ '^[^@[:space:]\\]+@[^@[:space:]\\]+\.[^@[:space:]\\]+$'),
+  email_hash text not null default '',
+  name text not null default '' check (length(name) <= 80),
+  phone text not null default '' check (length(phone) <= 30),
+  zip text not null default '' check (zip ~ '^([0-9]{5})?$'),
+  status text not null default 'active' check (status in ('active', 'suspended')),
+  verified_at timestamptz,
+  notify boolean not null default true,
+  welcomed_at timestamptz,
+  created_at timestamptz not null default now(),
+  seen_at timestamptz
+);
+create index accounts_email_hash on accounts (email_hash);
+
+-- The SHA-256 of the email, which is what a browser sends when it checks
+-- someone's contacts, so addresses that are not members never arrive here.
+create function sbs_hash_email() returns trigger language plpgsql as $$
+begin
+  new.email_hash := encode(sha256(convert_to(new.email, 'UTF8')), 'hex');
+  return new;
+end $$;
+create trigger accounts_hash_email before insert or update of email on accounts
+  for each row execute function sbs_hash_email();
+
+-- Who asked whom to join. Everyone who invited a person before they joined
+-- is named on that person's page, for good.
+create table invitations (
+  id text primary key default sbs_id('invt'),
+  inviter_id text not null references accounts (id) on delete cascade,
+  email text not null check (email = lower(email) and length(email) <= 320),
+  name text not null default '' check (length(name) <= 80),
+  account_id text references accounts (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  accepted_at timestamptz,
+  unique (inviter_id, email)
+);
+create index invitations_email on invitations (email);
+create index invitations_account on invitations (account_id);
+
+-- People a member already knows: found in their contacts, or invited when
+-- already here. Private to account_id.
+create table connections (
+  account_id text not null references accounts (id) on delete cascade,
+  other_id text not null references accounts (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (account_id, other_id),
+  check (account_id <> other_id)
+);
+
+-- A school is a label to filter by. It gates nothing.
+create table schools (
+  id text primary key default sbs_id('schl'),
+  name text not null check (length(name) between 1 and 120),
+  city text not null check (length(city) between 1 and 80),
+  state text not null check (state ~ '^[A-Z]{2}$'),
+  district text not null default '' check (length(district) <= 120),
+  created_at timestamptz not null default now()
+);
+create unique index schools_name_place on schools (lower(name), lower(city), state);
+
+create table account_schools (
+  account_id text not null references accounts (id) on delete cascade,
+  school_id text not null references schools (id) on delete cascade,
+  primary key (account_id, school_id)
+);
+
+create table school_requests (
+  id text primary key default sbs_id('sreq'),
+  account_id text references accounts (id) on delete cascade,
+  email text not null,
+  name text not null default '',
+  school text not null,
+  city text not null,
+  state text not null,
+  district text not null default '',
+  note text not null default '',
+  status text not null default 'pending' check (status in ('pending', 'approved', 'declined')),
+  school_id text references schools (id) on delete set null,
+  created_at timestamptz not null default now(),
+  decided_at timestamptz
+);
+
+create table sitters (
+  id text primary key default sbs_id('sitr'),
+  account_id text not null references accounts (id) on delete cascade,
+  first_name text not null check (length(first_name) between 1 and 40),
+  -- The year they finish 12th grade, so the grade moves up by itself.
+  class_year int not null check (class_year between 2020 and 2100),
+  -- sitter: on their own. helper: an adult of the house stays home.
+  -- with_adult: the sitter's own parent comes along.
+  level text not null default 'helper' check (level in ('helper', 'sitter', 'with_adult')),
+  -- Dollars an hour for one child, and what each further child adds.
+  rate int not null check (rate between 0 and 200),
+  rate_extra int not null default 0 check (rate_extra between 0 and 50),
+  -- The ZIP codes they will sit in.
+  zips text[] not null default '{}',
+  -- Which drawing stands for them. There are no photos of students.
+  picture text not null default 'games'
+    check (picture in ('art', 'books', 'games', 'sports', 'music', 'outdoors', 'baking', 'building')),
+  pronouns text not null default '' check (pronouns in ('', 'she', 'he', 'they')),
+  about text not null default '' check (length(about) <= 600),
+  ages text[] not null default '{}' check (ages <@ array['infant', 'toddler', 'preschool', 'school']),
+  max_kids int not null default 2 check (max_kids between 1 and 6),
+  training text[] not null default '{}' check (training <@ array['course', 'cpr', 'first_aid']),
+  times text[] not null default '{}'
+    check (times <@ array['after_school', 'weekday_evening', 'weekend_day', 'weekend_evening', 'school_break']),
+  needs_ride boolean not null default false,
+  helps text[] not null default '{}' check (helps <@ array['homework', 'bedtime', 'dinner']),
+  skills text not null default '' check (length(skills) <= 200),
+  paused boolean not null default false,
+  -- Set by the platform admin, usually while a report is looked into.
+  hidden boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index sitters_account on sitters (account_id);
+
+-- One adult vouching for one sitter, under their own name.
+create table recommendations (
+  id text primary key default sbs_id('recm'),
+  sitter_id text not null references sitters (id) on delete cascade,
+  author_id text not null references accounts (id) on delete cascade,
+  relation text not null check (relation in ('hired', 'friend', 'neighbor', 'coach', 'other')),
+  note text not null default '' check (length(note) <= 300),
+  created_at timestamptz not null default now(),
+  unique (sitter_id, author_id)
+);
+
+-- One parent asking another about a sitter. It carries the conversation.
+-- A row with status chat is a conversation alone: one parent writing to
+-- another with no date asked for, and nothing to accept or decline.
+create table requests (
+  id text primary key default sbs_id('rqst'),
+  sitter_id text references sitters (id) on delete set null,
+  sitter_name text not null,
+  from_id text not null references accounts (id) on delete cascade,
+  to_id text not null references accounts (id) on delete cascade,
+  day date,
+  start_time time,
+  end_time time,
+  kids int not null default 1 check (kids between 1 and 8),
+  kid_ages text not null default '' check (length(kid_ages) <= 80),
+  parent_home boolean not null default false,
+  -- Dollars an hour for this many kids, as the sitter's page said when the request was sent.
+  rate int,
+  status text not null default 'sent' check (status in ('sent', 'accepted', 'declined', 'canceled', 'chat')),
+  created_at timestamptz not null default now(),
+  decided_at timestamptz,
+  last_at timestamptz not null default now(),
+  last_by text,
+  from_read_at timestamptz,
+  to_read_at timestamptz,
+  -- From the parent who hired, once the day has come. The note goes to the sitter's parent alone.
+  hire_again boolean,
+  feedback_note text not null default '' check (length(feedback_note) <= 500),
+  feedback_at timestamptz,
+  check (from_id <> to_id)
+);
+create index requests_from on requests (from_id);
+create index requests_to on requests (to_id);
+create index requests_sitter on requests (sitter_id);
+
+create table messages (
+  id text primary key default sbs_id('mesg'),
+  request_id text not null references requests (id) on delete cascade,
+  author_id text not null references accounts (id) on delete cascade,
+  body text not null check (length(body) between 1 and 2000),
+  created_at timestamptz not null default now()
+);
+create index messages_request on messages (request_id, created_at);
+
+create table reports (
+  id text primary key default sbs_id('rprt'),
+  reporter_id text not null references accounts (id) on delete cascade,
+  account_id text references accounts (id) on delete set null,
+  sitter_id text references sitters (id) on delete set null,
+  request_id text references requests (id) on delete set null,
+  reason text not null check (length(reason) between 1 and 1000),
+  status text not null default 'open' check (status in ('open', 'closed')),
+  admin_note text not null default '',
+  created_at timestamptz not null default now(),
+  closed_at timestamptz
+);
+
+-- What the platform admin did, and the few member actions worth counting.
+create table audit_log (
+  id bigint generated always as identity primary key,
+  actor_id text,
+  action text not null,
+  detail jsonb not null default '{}',
+  created_at timestamptz not null default now()
+);
+create index audit_actor on audit_log (actor_id, action, created_at);
+
+alter table accounts enable row level security;
+alter table invitations enable row level security;
+alter table connections enable row level security;
+alter table schools enable row level security;
+alter table account_schools enable row level security;
+alter table school_requests enable row level security;
+alter table sitters enable row level security;
+alter table recommendations enable row level security;
+alter table requests enable row level security;
+alter table messages enable row level security;
+alter table reports enable row level security;
+alter table audit_log enable row level security;
+
+revoke all on accounts, invitations, connections, schools, account_schools, school_requests, sitters,
+  recommendations, requests, messages, reports, audit_log from anon, authenticated;
+
+-- ---------------------------------------------------------------------
+-- Reading what a request sent. None of these raise on bad input.
+-- ---------------------------------------------------------------------
+
+create function sbs_no(p_reason text) returns jsonb language sql immutable as $$
+  select jsonb_build_object('ok', false, 'reason', p_reason)
+$$;
+
+-- One line of text: trimmed, runs of white space made one space.
+create function sbs_line(p jsonb, k text, n int) returns text language sql immutable as $$
+  select left(btrim(regexp_replace(coalesce(p ->> k, ''), '[[:space:]]+', ' ', 'g')), n)
+$$;
+
+create function sbs_txt(p jsonb, k text, n int) returns text language sql immutable as $$
+  select left(btrim(coalesce(p ->> k, '')), n)
+$$;
+
+create function sbs_int(p jsonb, k text) returns int language sql immutable as $$
+  select case when p ->> k ~ '^-?[0-9]{1,6}$' then (p ->> k)::int end
+$$;
+
+create function sbs_bool(p jsonb, k text) returns boolean language sql immutable as $$
+  select coalesce(p ->> k, '') = 'true'
+$$;
+
+-- An id as it arrived, when it has the shape of one. Anything else is null.
+create function sbs_key(t text) returns text language sql immutable as $$
+  select case when t ~ '^[a-z]{4}_[0-9A-Za-z]{16}$' then t end
+$$;
+
+create function sbs_date(t text) returns date language plpgsql immutable as $$
+begin
+  if t ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then return t::date; end if;
+  return null;
+exception when others then
+  return null;
+end $$;
+
+create function sbs_time(t text) returns time language plpgsql immutable as $$
+begin
+  if t ~ '^[0-9]{2}:[0-9]{2}$' then return t::time; end if;
+  return null;
+exception when others then
+  return null;
+end $$;
+
+-- The values of an array in p that are on the list, and nothing else.
+create function sbs_pick(p jsonb, k text, allowed text[]) returns text[] language sql immutable as $$
+  select coalesce(array_agg(distinct x), '{}')
+  from jsonb_array_elements_text(case when jsonb_typeof(p -> k) = 'array' then p -> k else '[]'::jsonb end) x
+  where x = any (allowed)
+$$;
+
+-- The 5 digit ZIP codes in an array in p, at most twelve.
+create function sbs_zips(p jsonb, k text) returns text[] language sql immutable as $$
+  select coalesce(array_agg(z), '{}') from (
+    select distinct x as z
+    from jsonb_array_elements_text(case when jsonb_typeof(p -> k) = 'array' then p -> k else '[]'::jsonb end) x
+    where x ~ '^[0-9]{5}$' order by 1 limit 12) t
+$$;
+
+create function sbs_email_ok(e text) returns boolean language sql immutable as $$
+  select e is not null and length(e) <= 320 and e ~ '^[^@[:space:]\\]+@[^@[:space:]\\]+\.[^@[:space:]\\]+$'
+$$;
+
+-- ---------------------------------------------------------------------
+-- Pieces the functions below share.
+-- ---------------------------------------------------------------------
+
+-- The year the school year that is running ends. It turns over on July 1.
+create function sbs_school_year() returns int language sql stable as $$
+  select extract(year from now() + interval '6 months')::int
+$$;
+
+create function sbs_active(p_me text) returns boolean language sql stable security definer set search_path = public, pg_temp as $$
+  select exists (select 1 from accounts where id = p_me and status = 'active')
+$$;
+
+create function sbs_person(p_id text) returns jsonb language sql stable security definer set search_path = public, pg_temp as $$
+  select jsonb_build_object('id', id, 'name', name, 'verified', verified_at is not null) from accounts where id = p_id
+$$;
+
+create function sbs_invited_by(p_id text) returns jsonb language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'name', a.name) order by i.created_at), '[]'::jsonb)
+  from invitations i join accounts a on a.id = i.inviter_id
+  where i.account_id = p_id and a.status = 'active'
+$$;
+
+create function sbs_family_schools(p_id text) returns jsonb language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'name', s.name, 'city', s.city, 'state', s.state,
+    'district', s.district) order by s.name), '[]'::jsonb)
+  from account_schools x join schools s on s.id = x.school_id
+  where x.account_id = p_id
+$$;
+
+-- Whether p_me already knows p_other: from their contacts, or by an invitation either way.
+create function sbs_knows(p_me text, p_other text) returns boolean language sql stable security definer set search_path = public, pg_temp as $$
+  select exists (select 1 from connections where account_id = p_me and other_id = p_other)
+    or exists (select 1 from invitations where inviter_id = p_me and account_id = p_other)
+    or exists (select 1 from invitations where inviter_id = p_other and account_id = p_me)
+$$;
+
+create function sbs_unread(p_me text) returns int language sql stable security definer set search_path = public, pg_temp as $$
+  select count(*)::int from requests r
+  where p_me in (r.from_id, r.to_id) and r.last_by is distinct from p_me
+    and coalesce(case when r.from_id = p_me then r.from_read_at else r.to_read_at end, '-infinity') < r.last_at
+$$;
+
+create function sbs_me(p_id text) returns jsonb language sql stable security definer set search_path = public, pg_temp as $$
+  select jsonb_build_object('id', a.id, 'email', a.email, 'name', a.name, 'phone', a.phone, 'zip', a.zip, 'notify', a.notify,
+    'verified', a.verified_at is not null, 'welcomed', a.welcomed_at is not null,
+    'schools', sbs_family_schools(a.id),
+    'sitters', (select count(*) from sitters s where s.account_id = a.id),
+    'unread', sbs_unread(a.id))
+  from accounts a where a.id = p_id
+$$;
+
+-- Whether p_me may see this sitter: their own always, anyone else's while
+-- it is up and the parent's account is in good standing.
+create function sbs_sees(p_me text, s sitters) returns boolean language sql stable security definer set search_path = public, pg_temp as $$
+  select s.account_id = p_me
+    or (not s.hidden and not s.paused and s.class_year >= sbs_school_year() and sbs_active(s.account_id))
+$$;
+
+create function sbs_card(p_me text, s sitters) returns jsonb language sql stable security definer set search_path = public, pg_temp as $$
+  select jsonb_build_object('id', s.id, 'first_name', s.first_name, 'pronouns', s.pronouns, 'picture', s.picture,
+    'grade', 12 - (s.class_year - sbs_school_year()), 'level', s.level, 'rate', s.rate, 'rate_extra', s.rate_extra,
+    'ages', to_jsonb(s.ages), 'max_kids', s.max_kids, 'training', to_jsonb(s.training), 'times', to_jsonb(s.times),
+    'zips', to_jsonb(s.zips), 'helps', to_jsonb(s.helps), 'skills', s.skills, 'needs_ride', s.needs_ride, 'paused', s.paused, 'hidden', s.hidden, 'mine', s.account_id = p_me,
+    'parent', sbs_person(s.account_id), 'schools', sbs_family_schools(s.account_id),
+    'recs', (select count(*) from recommendations r join accounts a on a.id = r.author_id
+             where r.sitter_id = s.id and a.status = 'active'),
+    -- A sit counts once its day has come: asked for here, accepted here, and not canceled.
+    'sits', (select count(*) from requests q where q.sitter_id = s.id and q.status = 'accepted' and q.day <= current_date),
+    'families', (select count(distinct q.from_id) from requests q
+                 where q.sitter_id = s.id and q.status = 'accepted' and q.day <= current_date),
+    'repeat', (select count(distinct q.from_id) from requests q where q.sitter_id = s.id and q.hire_again),
+    'known', s.account_id <> p_me and sbs_knows(p_me, s.account_id))
+$$;
+
+-- ---------------------------------------------------------------------
+-- Signing in.
+-- ---------------------------------------------------------------------
+
+-- Whether this address is sent a sign-in email: a member, or someone a member invited.
+create function sbs_may_sign_in(p_email text) returns boolean language sql stable security definer set search_path = public, pg_temp as $$
+  select case when exists (select 1 from accounts where email = lower(btrim(p_email)))
+    then exists (select 1 from accounts where email = lower(btrim(p_email)) and status = 'active')
+    else exists (select 1 from invitations i join accounts a on a.id = i.inviter_id
+                 where i.email = lower(btrim(p_email)) and a.status = 'active') end
+$$;
+
+-- The account for a proved address, made on the first sign in when the
+-- address was invited. p_admin is true for the platform admin, who needs no invitation.
+create function sbs_session(p_email text, p_admin boolean) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  e text := lower(btrim(coalesce(p_email, '')));
+  v accounts;
+begin
+  select * into v from accounts where email = e;
+  if not found then
+    if not coalesce(p_admin, false) and not exists (
+      select 1 from invitations i join accounts a on a.id = i.inviter_id where i.email = e and a.status = 'active') then
+      return sbs_no('not_invited');
+    end if;
+    insert into accounts (email, name)
+    values (e, coalesce((select name from invitations where email = e and name <> '' order by created_at limit 1), ''))
+    on conflict (email) do nothing;
+    select * into v from accounts where email = e;
+    update invitations set account_id = v.id, accepted_at = now() where email = e and account_id is null;
+  end if;
+  if v.status <> 'active' then return sbs_no('suspended'); end if;
+  update accounts set seen_at = now() where id = v.id and (seen_at is null or seen_at < now() - interval '10 minutes');
+  return jsonb_build_object('ok', true, 'me', sbs_me(v.id));
+end $$;
+
+-- ---------------------------------------------------------------------
+-- A member's own account, and schools.
+-- ---------------------------------------------------------------------
+
+create function sbs_update_account(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_name text := sbs_line(p, 'name', 80);
+  v_zip text := sbs_line(p, 'zip', 10);
+  v_ids text[];
+begin
+  if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
+  if v_name = '' then return sbs_no('name'); end if;
+  if v_zip !~ '^([0-9]{5})?$' then return sbs_no('zip'); end if;
+  update accounts set name = v_name, phone = sbs_line(p, 'phone', 30), zip = v_zip,
+    notify = case when p ->> 'notify' in ('true', 'false') then (p ->> 'notify')::boolean else notify end,
+    welcomed_at = coalesce(welcomed_at, now())
+  where id = p_me;
+  if jsonb_typeof(p -> 'school_ids') = 'array' then
+    select coalesce(array_agg(sbs_key(x)), '{}') into v_ids from jsonb_array_elements_text(p -> 'school_ids') x;
+    delete from account_schools where account_id = p_me;
+    insert into account_schools (account_id, school_id)
+    select p_me, s.id from schools s where s.id = any (v_ids) limit 10;
+  end if;
+  return jsonb_build_object('ok', true, 'me', sbs_me(p_me));
+end $$;
+
+create function sbs_schools(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
+  return jsonb_build_object('ok', true,
+    'schools', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'city', city, 'state', state,
+      'district', district) order by name), '[]'::jsonb) from schools),
+    'pending', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'school', school, 'city', city, 'state', state)
+      order by created_at), '[]'::jsonb) from school_requests where account_id = p_me and status = 'pending'));
+end $$;
+
+-- Asking for a school to be added. p_me is null from the signed out page,
+-- and the request then carries a name and an email for the admin to invite.
+create function sbs_school_request(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_school text := sbs_line(p, 'school', 120);
+  v_city text := sbs_line(p, 'city', 80);
+  v_state text := upper(sbs_line(p, 'state', 2));
+  v_email text := lower(sbs_line(p, 'email', 320));
+  v_name text := sbs_line(p, 'name', 80);
+begin
+  if p_me is not null then
+    select email, name into v_email, v_name from accounts where id = p_me and status = 'active';
+    if not found then return sbs_no('signed_out'); end if;
+  elsif not sbs_email_ok(v_email) or v_name = '' then
+    return sbs_no('fields');
+  end if;
+  if v_school = '' or v_city = '' or v_state !~ '^[A-Z]{2}$' then return sbs_no('fields'); end if;
+  if (select count(*) from school_requests where created_at > now() - interval '1 day') >= 50 then
+    return sbs_no('busy');
+  end if;
+  if exists (select 1 from school_requests where email = v_email and lower(school) = lower(v_school) and status = 'pending') then
+    return jsonb_build_object('ok', true, 'new', false);
+  end if;
+  insert into school_requests (account_id, email, name, school, city, state, district, note)
+  values (p_me, v_email, v_name, v_school, v_city, v_state, sbs_line(p, 'district', 120), sbs_txt(p, 'note', 500));
+  return jsonb_build_object('ok', true, 'new', true,
+    '_mail', jsonb_build_object('kind', 'school', 'admins', true, 'from', v_name, 'school', v_school));
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Sitters.
+-- ---------------------------------------------------------------------
+
+-- The search. Every part of it is optional: a ZIP code, a day, a start and
+-- an end time, and how many kids. With none of them it lists every sitter.
+--
+-- A sitter is left out when they watch fewer kids at once, sit nowhere near
+-- the ZIP code, are not usually free at that time of the week, or already
+-- have an accepted request that overlaps. Near means the same first three
+-- digits. Each one comes back with the hourly price for that many kids, and
+-- the total when both times were given.
+create function sbs_sitters(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_zip text := case when p ->> 'zip' ~ '^[0-9]{5}$' then p ->> 'zip' end;
+  v_day date := sbs_date(p ->> 'day');
+  v_start time := sbs_time(p ->> 'start');
+  v_end time := sbs_time(p ->> 'end');
+  v_kids int := least(greatest(coalesce(sbs_int(p, 'kids'), 1), 1), 8);
+  v_hours numeric;
+  v_slots text[];
+begin
+  if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
+  if v_start is not null and v_end is not null and v_end > v_start then
+    v_hours := round(extract(epoch from (v_end - v_start)) / 900) / 4;
+  end if;
+  if v_day is not null then
+    if extract(isodow from v_day) >= 6 then
+      v_slots := case when v_start is null then array['weekend_day', 'weekend_evening']
+                      when v_start >= '17:00' then array['weekend_evening'] else array['weekend_day'] end;
+    else
+      v_slots := case when v_start is null then array['after_school', 'weekday_evening']
+                      when v_start >= '17:00' then array['weekday_evening'] else array['after_school'] end;
+    end if;
+    -- A sitter free in school breaks may be free on any day. Their parent decides.
+    v_slots := v_slots || array['school_break'];
+  end if;
+  return jsonb_build_object('ok', true, 'hours', v_hours, 'kids', v_kids, 'sitters', (
+    select coalesce(jsonb_agg(sbs_card(p_me, x) || jsonb_build_object(
+        'price', x.rate + x.rate_extra * (v_kids - 1),
+        'total', round((x.rate + x.rate_extra * (v_kids - 1)) * v_hours),
+        'here', v_zip is not null and v_zip = any (x.zips)) order by x.first_name), '[]'::jsonb)
+    from (
+      select s.* from sitters s
+      where s.account_id <> p_me and sbs_sees(p_me, s) and s.max_kids >= v_kids
+        and (v_zip is null or v_zip = any (s.zips) or exists (select 1 from unnest(s.zips) z where left(z, 3) = left(v_zip, 3)))
+        and (v_day is null or cardinality(s.times) = 0 or s.times && v_slots)
+        and (v_day is null or not exists (
+          select 1 from requests q where q.sitter_id = s.id and q.status = 'accepted' and q.day = v_day
+            and (v_start is null or v_end is null or q.start_time is null or q.end_time is null
+                 or (q.start_time < v_end and q.end_time > v_start))))
+      limit 500) x));
+end $$;
+
+create function sbs_sitter(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  s sitters;
+begin
+  if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
+  select * into s from sitters where id = sbs_key(p ->> 'id');
+  if not found or not sbs_sees(p_me, s) then return sbs_no('not_found'); end if;
+  return jsonb_build_object('ok', true, 'sitter', sbs_card(p_me, s) || jsonb_build_object(
+    'about', s.about,
+    'since', (select created_at from accounts where id = s.account_id),
+    'invited_by', sbs_invited_by(s.account_id),
+    'recommendations', (
+      select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'author', sbs_person(r.author_id), 'relation', r.relation,
+        'note', r.note, 'at', r.created_at, 'mine', r.author_id = p_me) order by r.created_at desc), '[]'::jsonb)
+      from recommendations r join accounts a on a.id = r.author_id
+      where r.sitter_id = s.id and a.status = 'active'),
+    -- A request of theirs that is still ahead: waiting for an answer, or accepted and not yet past.
+    'my_request', (select q.id from requests q where q.sitter_id = s.id and q.from_id = p_me
+      and (q.status = 'sent' or (q.status = 'accepted' and (q.day is null or q.day >= current_date)))
+      order by q.created_at desc limit 1)));
+end $$;
+
+-- The member's own sitters, with everything they can edit.
+create function sbs_family(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
+  return jsonb_build_object('ok', true, 'sitters', (
+    select coalesce(jsonb_agg(sbs_card(p_me, s) || jsonb_build_object('about', s.about) order by s.created_at), '[]'::jsonb)
+    from sitters s where s.account_id = p_me));
+end $$;
+
+create function sbs_save_sitter(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_id text := sbs_key(p ->> 'id');
+  v_first text := sbs_line(p, 'first_name', 40);
+  v_grade int := sbs_int(p, 'grade');
+  v_rate int := sbs_int(p, 'rate');
+  v_extra int := coalesce(sbs_int(p, 'rate_extra'), 0);
+  v_kids int := coalesce(sbs_int(p, 'max_kids'), 2);
+  v_level text := case when p ->> 'level' in ('sitter', 'with_adult') then p ->> 'level' else 'helper' end;
+  v_picture text := case when p ->> 'picture' in ('art', 'books', 'games', 'sports', 'music', 'outdoors', 'baking', 'building')
+    then p ->> 'picture' else 'games' end;
+  v_pronouns text := case when p ->> 'pronouns' in ('she', 'he', 'they') then p ->> 'pronouns' else '' end;
+  v_zips text[] := sbs_zips(p, 'zips');
+  v_ages text[] := sbs_pick(p, 'ages', array['infant', 'toddler', 'preschool', 'school']);
+  v_training text[] := sbs_pick(p, 'training', array['course', 'cpr', 'first_aid']);
+  v_times text[] := sbs_pick(p, 'times', array['after_school', 'weekday_evening', 'weekend_day', 'weekend_evening', 'school_break']);
+  v_helps text[] := sbs_pick(p, 'helps', array['homework', 'bedtime', 'dinner']);
+begin
+  if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
+  if v_first = '' then return sbs_no('first_name'); end if;
+  if v_grade is null or v_grade not between 6 and 12 then return sbs_no('grade'); end if;
+  if v_rate is null or v_rate not between 0 and 200 then return sbs_no('rate'); end if;
+  if v_extra not between 0 and 50 then return sbs_no('rate_extra'); end if;
+  if v_kids not between 1 and 6 then v_kids := 2; end if;
+  -- With no ZIP code given, they sit in their own.
+  if cardinality(v_zips) = 0 then
+    select array[zip] into v_zips from accounts where id = p_me and zip <> '';
+    v_zips := coalesce(v_zips, '{}');
+  end if;
+  if p ->> 'id' is null then
+    if (select count(*) from sitters where account_id = p_me) >= 6 then return sbs_no('too_many'); end if;
+    insert into sitters (account_id, first_name, class_year, level, rate, rate_extra, zips, picture, pronouns, about, ages,
+      max_kids, training, times, helps, skills, needs_ride, paused)
+    values (p_me, v_first, sbs_school_year() + 12 - v_grade, v_level, v_rate, v_extra, v_zips, v_picture, v_pronouns,
+      sbs_txt(p, 'about', 600), v_ages, v_kids, v_training, v_times, v_helps, sbs_line(p, 'skills', 200),
+      sbs_bool(p, 'needs_ride'), sbs_bool(p, 'paused'))
+    returning id into v_id;
+  else
+    update sitters set first_name = v_first, class_year = sbs_school_year() + 12 - v_grade, level = v_level, rate = v_rate,
+      rate_extra = v_extra, zips = v_zips, picture = v_picture, pronouns = v_pronouns, about = sbs_txt(p, 'about', 600),
+      ages = v_ages, max_kids = v_kids, training = v_training, times = v_times, helps = v_helps,
+      skills = sbs_line(p, 'skills', 200), needs_ride = sbs_bool(p, 'needs_ride'), paused = sbs_bool(p, 'paused'), updated_at = now()
+    where id = v_id and account_id = p_me;
+    if not found then return sbs_no('not_found'); end if;
+  end if;
+  return jsonb_build_object('ok', true, 'id', v_id);
+end $$;
+
+create function sbs_remove_sitter(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
+  delete from sitters where id = sbs_key(p ->> 'id') and account_id = p_me;
+  if not found then return sbs_no('not_found'); end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+create function sbs_recommend(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  s sitters;
+  v_rel text := p ->> 'relation';
+begin
+  if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
+  select * into s from sitters where id = sbs_key(p ->> 'sitter_id');
+  if not found or not sbs_sees(p_me, s) then return sbs_no('not_found'); end if;
+  if s.account_id = p_me then return sbs_no('own'); end if;
+  if v_rel is null or v_rel not in ('hired', 'friend', 'neighbor', 'coach', 'other') then return sbs_no('relation'); end if;
+  insert into recommendations (sitter_id, author_id, relation, note)
+  values (s.id, p_me, v_rel, sbs_txt(p, 'note', 300))
+  on conflict (sitter_id, author_id) do update set relation = excluded.relation, note = excluded.note;
+  return jsonb_build_object('ok', true);
+end $$;
+
+create function sbs_unrecommend(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
+  delete from recommendations where sitter_id = sbs_key(p ->> 'sitter_id') and author_id = p_me;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Requests and their messages. Only the two parents ever see one.
+-- ---------------------------------------------------------------------
+
+create function sbs_requests(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
+  return jsonb_build_object('ok', true, 'requests', (
+    select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'sitter', r.sitter_name, 'asked', r.from_id = p_me,
+      'other', sbs_person(case when r.from_id = p_me then r.to_id else r.from_id end),
+      'day', r.day, 'start', to_char(r.start_time, 'HH24:MI'), 'end', to_char(r.end_time, 'HH24:MI'),
+      'status', r.status, 'last_at', r.last_at,
+      'preview', (select left(m.body, 90) from messages m where m.request_id = r.id order by m.created_at desc limit 1),
+      'unread', r.last_by is distinct from p_me
+        and coalesce(case when r.from_id = p_me then r.from_read_at else r.to_read_at end, '-infinity') < r.last_at)
+      order by r.last_at desc), '[]'::jsonb)
+    from (select * from requests where p_me in (from_id, to_id) order by last_at desc limit 300) r));
+end $$;
+
+create function sbs_request(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  r requests;
+  v_other text;
+begin
+  if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
+  select * into r from requests where id = sbs_key(p ->> 'id') and p_me in (from_id, to_id);
+  if not found then return sbs_no('not_found'); end if;
+  v_other := case when r.from_id = p_me then r.to_id else r.from_id end;
+  if r.from_id = p_me then
+    update requests set from_read_at = now() where id = r.id;
+  else
+    update requests set to_read_at = now() where id = r.id;
+  end if;
+  return jsonb_build_object('ok', true, 'unread', sbs_unread(p_me), 'request', jsonb_build_object(
+    'id', r.id, 'sitter', r.sitter_name, 'sitter_id', r.sitter_id, 'asked', r.from_id = p_me,
+    'other', sbs_person(v_other),
+    -- A phone number is shared once the request is accepted, and not before.
+    'phone', case when r.status = 'accepted' then (select phone from accounts where id = v_other) else '' end,
+    'day', r.day, 'start', to_char(r.start_time, 'HH24:MI'), 'end', to_char(r.end_time, 'HH24:MI'),
+    'kids', r.kids, 'kid_ages', r.kid_ages, 'parent_home', r.parent_home, 'rate', r.rate, 'status', r.status, 'at', r.created_at,
+    'hire_again', r.hire_again,
+    'feedback_note', case when r.to_id = p_me or r.from_id = p_me then r.feedback_note else '' end,
+    'messages', (select coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'mine', m.author_id = p_me, 'body', m.body,
+      'at', m.created_at) order by m.created_at), '[]'::jsonb) from messages m where m.request_id = r.id)));
+end $$;
+
+create function sbs_send_request(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  s sitters;
+  v_id text;
+  v_day date := sbs_date(p ->> 'day');
+  v_kids int := coalesce(sbs_int(p, 'kids'), 1);
+  v_note text := sbs_txt(p, 'note', 1000);
+  v_to accounts;
+begin
+  if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
+  select * into s from sitters where id = sbs_key(p ->> 'sitter_id');
+  if not found or not sbs_sees(p_me, s) then return sbs_no('not_found'); end if;
+  if s.account_id = p_me then return sbs_no('own'); end if;
+  if (select name from accounts where id = p_me) = '' then return sbs_no('name'); end if;
+  if v_day is not null and (v_day < current_date - 1 or v_day > current_date + 366) then return sbs_no('day'); end if;
+  if v_kids not between 1 and 8 then return sbs_no('kids'); end if;
+  if v_kids > s.max_kids then return sbs_no('too_many_kids'); end if;
+  if (select count(*) from requests where from_id = p_me and created_at > now() - interval '1 day') >= 10 then
+    return sbs_no('slow_down');
+  end if;
+  insert into requests (sitter_id, sitter_name, from_id, to_id, day, start_time, end_time, kids, kid_ages, parent_home, rate, last_by)
+  values (s.id, s.first_name, p_me, s.account_id, v_day, sbs_time(p ->> 'start'), sbs_time(p ->> 'end'), v_kids,
+    sbs_line(p, 'kid_ages', 80), sbs_bool(p, 'parent_home'), s.rate + s.rate_extra * (v_kids - 1), p_me)
+  returning id into v_id;
+  if v_note <> '' then
+    insert into messages (request_id, author_id, body) values (v_id, p_me, v_note);
+  end if;
+  select * into v_to from accounts where id = s.account_id;
+  return jsonb_build_object('ok', true, 'id', v_id, '_mail', case when v_to.notify then jsonb_build_object(
+    'kind', 'request', 'to', v_to.email, 'from', (select name from accounts where id = p_me),
+    'sitter', s.first_name, 'id', v_id) end);
+end $$;
+
+create function sbs_decide_request(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  r requests;
+  v_status text := case when sbs_bool(p, 'accept') then 'accepted' else 'declined' end;
+  v_from accounts;
+begin
+  if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
+  update requests set status = v_status, decided_at = now(), last_at = now(), last_by = p_me, to_read_at = now()
+  where id = sbs_key(p ->> 'id') and to_id = p_me and status = 'sent'
+  returning * into r;
+  if not found then return sbs_no('not_found'); end if;
+  select * into v_from from accounts where id = r.from_id;
+  return jsonb_build_object('ok', true, '_mail', case when v_from.notify then jsonb_build_object(
+    'kind', v_status, 'to', v_from.email, 'from', (select name from accounts where id = p_me),
+    'sitter', r.sitter_name, 'id', r.id) end);
+end $$;
+
+create function sbs_cancel_request(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  r requests;
+  v_other accounts;
+begin
+  if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
+  update requests set status = 'canceled', last_at = now(), last_by = p_me
+  where id = sbs_key(p ->> 'id') and p_me in (from_id, to_id) and status in ('sent', 'accepted')
+  returning * into r;
+  if not found then return sbs_no('not_found'); end if;
+  select * into v_other from accounts where id = case when r.from_id = p_me then r.to_id else r.from_id end;
+  return jsonb_build_object('ok', true, '_mail', case when v_other.notify then jsonb_build_object(
+    'kind', 'canceled', 'to', v_other.email, 'from', (select name from accounts where id = p_me),
+    'sitter', r.sitter_name, 'id', r.id) end);
+end $$;
+
+create function sbs_send_message(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  r requests;
+  v_body text := sbs_txt(p, 'body', 2000);
+  v_other accounts;
+  v_seen timestamptz;
+begin
+  if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
+  if v_body = '' then return sbs_no('body'); end if;
+  select * into r from requests where id = sbs_key(p ->> 'id') and p_me in (from_id, to_id);
+  if not found then return sbs_no('not_found'); end if;
+  if r.status not in ('sent', 'accepted', 'chat') then return sbs_no('closed'); end if;
+  if (select count(*) from messages where author_id = p_me and created_at > now() - interval '1 day') >= 200 then
+    return sbs_no('slow_down');
+  end if;
+  insert into messages (request_id, author_id, body) values (r.id, p_me, v_body);
+  select * into v_other from accounts where id = case when r.from_id = p_me then r.to_id else r.from_id end;
+  v_seen := case when r.from_id = p_me then r.to_read_at else r.from_read_at end;
+  update requests set last_at = now(), last_by = p_me,
+    from_read_at = case when from_id = p_me then now() else from_read_at end,
+    to_read_at = case when to_id = p_me then now() else to_read_at end
+  where id = r.id;
+  -- One email for a run of messages: none while an earlier one is still unread.
+  return jsonb_build_object('ok', true, '_mail', case
+    when v_other.notify and (r.last_by is distinct from p_me or coalesce(v_seen, '-infinity') >= r.last_at)
+    then jsonb_build_object('kind', 'message', 'to', v_other.email, 'from', (select name from accounts where id = p_me),
+      'sitter', r.sitter_name, 'id', r.id) end);
+end $$;
+
+-- Writing to another parent without asking for a date: about one of their
+-- sitters, or to them alone. A second message goes into the same conversation.
+create function sbs_message_parent(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  s sitters;
+  v_to text := sbs_key(p ->> 'account_id');
+  v_id text;
+begin
+  if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
+  if (select name from accounts where id = p_me) = '' then return sbs_no('name'); end if;
+  if sbs_txt(p, 'body', 2000) = '' then return sbs_no('body'); end if;
+  if p ->> 'sitter_id' is not null then
+    select * into s from sitters where id = sbs_key(p ->> 'sitter_id');
+    if not found or not sbs_sees(p_me, s) then return sbs_no('not_found'); end if;
+    v_to := s.account_id;
+  end if;
+  if v_to = p_me then return sbs_no('self'); end if;
+  if not sbs_active(v_to) then return sbs_no('not_found'); end if;
+  select id into v_id from requests
+  where status = 'chat' and sitter_id is not distinct from s.id
+    and ((from_id = p_me and to_id = v_to) or (from_id = v_to and to_id = p_me))
+  order by created_at desc limit 1;
+  if v_id is null then
+    if (select count(*) from requests where from_id = p_me and created_at > now() - interval '1 day') >= 10 then
+      return sbs_no('slow_down');
+    end if;
+    insert into requests (sitter_id, sitter_name, from_id, to_id, status)
+    values (s.id, coalesce(s.first_name, ''), p_me, v_to, 'chat') returning id into v_id;
+  end if;
+  return sbs_send_message(p_me, jsonb_build_object('id', v_id, 'body', p ->> 'body')) || jsonb_build_object('id', v_id);
+end $$;
+
+create function sbs_feedback(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
+  if p ->> 'hire_again' is null or p ->> 'hire_again' not in ('true', 'false') then return sbs_no('fields'); end if;
+  update requests set hire_again = (p ->> 'hire_again')::boolean, feedback_note = sbs_txt(p, 'note', 500), feedback_at = now()
+  where id = sbs_key(p ->> 'id') and from_id = p_me and status = 'accepted' and (day is null or day <= current_date);
+  if not found then return sbs_no('not_found'); end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- ---------------------------------------------------------------------
+-- People: invitations, contacts, and another parent's page.
+-- ---------------------------------------------------------------------
+
+create function sbs_people(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
+  return jsonb_build_object('ok', true,
+    'invited_by', sbs_invited_by(p_me),
+    'invited', (select coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'email', i.email,
+        'name', coalesce(nullif(a.name, ''), i.name), 'account_id', i.account_id, 'at', i.created_at)
+        order by i.created_at desc), '[]'::jsonb)
+      from invitations i left join accounts a on a.id = i.account_id where i.inviter_id = p_me),
+    'known', (select coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'name', a.name,
+        'sitters', (select count(*) from sitters s where s.account_id = a.id and sbs_sees(p_me, s))) order by a.name), '[]'::jsonb)
+      from connections c join accounts a on a.id = c.other_id where c.account_id = p_me and a.status = 'active'));
+end $$;
+
+create function sbs_invite(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_email text := lower(sbs_line(p, 'email', 320));
+  v_name text := sbs_line(p, 'name', 80);
+  v_me accounts;
+  v_there text;
+begin
+  select * into v_me from accounts where id = p_me and status = 'active';
+  if not found then return sbs_no('signed_out'); end if;
+  if v_me.name = '' then return sbs_no('name'); end if;
+  if not sbs_email_ok(v_email) then return sbs_no('email'); end if;
+  if v_email = v_me.email then return sbs_no('self'); end if;
+  if (select count(*) from audit_log where actor_id = p_me and action = 'invite' and created_at > now() - interval '1 day') >= 20 then
+    return sbs_no('slow_down');
+  end if;
+  insert into audit_log (actor_id, action) values (p_me, 'invite');
+  -- Someone already here is not invited again. They join the member's own list of people they know.
+  select id into v_there from accounts where email = v_email and status = 'active';
+  if found then
+    insert into connections (account_id, other_id) values (p_me, v_there) on conflict do nothing;
+    return jsonb_build_object('ok', true, 'member', sbs_person(v_there));
+  end if;
+  if exists (select 1 from invitations where inviter_id = p_me and email = v_email) then
+    return jsonb_build_object('ok', true, 'again', true);
+  end if;
+  insert into invitations (inviter_id, email, name) values (p_me, v_email, v_name);
+  return jsonb_build_object('ok', true, '_mail', jsonb_build_object('kind', 'invite', 'to', v_email,
+    'from', v_me.name, 'name', v_name));
+end $$;
+
+-- Which of these hashed addresses are members. The matches are remembered
+-- as people this member knows. Nothing else that was sent is kept.
+create function sbs_match_contacts(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_hashes text[];
+  v_out jsonb;
+begin
+  if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
+  if jsonb_typeof(p -> 'hashes') <> 'array' or jsonb_array_length(p -> 'hashes') > 5000 then return sbs_no('fields'); end if;
+  if (select count(*) from audit_log where actor_id = p_me and action = 'match_contacts' and created_at > now() - interval '1 day') >= 5 then
+    return sbs_no('slow_down');
+  end if;
+  insert into audit_log (actor_id, action, detail)
+  values (p_me, 'match_contacts', jsonb_build_object('count', jsonb_array_length(p -> 'hashes')));
+  select coalesce(array_agg(x), '{}') into v_hashes from jsonb_array_elements_text(p -> 'hashes') x where x ~ '^[0-9a-f]{64}$';
+  insert into connections (account_id, other_id)
+  select p_me, a.id from accounts a where a.status = 'active' and a.id <> p_me and a.email_hash = any (v_hashes)
+  on conflict do nothing;
+  select coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'name', a.name, 'hash', a.email_hash,
+    'sitters', (select count(*) from sitters s where s.account_id = a.id and sbs_sees(p_me, s))) order by a.name), '[]'::jsonb)
+  into v_out from accounts a where a.status = 'active' and a.id <> p_me and a.email_hash = any (v_hashes);
+  return jsonb_build_object('ok', true, 'matches', v_out);
+end $$;
+
+create function sbs_member(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  a accounts;
+begin
+  if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
+  select * into a from accounts where id = sbs_key(p ->> 'id') and status = 'active';
+  if not found then return sbs_no('not_found'); end if;
+  return jsonb_build_object('ok', true, 'member', sbs_person(a.id) || jsonb_build_object(
+    'since', a.created_at, 'me', a.id = p_me, 'known', a.id <> p_me and sbs_knows(p_me, a.id),
+    'invited_by', sbs_invited_by(a.id), 'schools', sbs_family_schools(a.id),
+    'sitters', (select coalesce(jsonb_agg(sbs_card(p_me, s) order by s.created_at), '[]'::jsonb)
+      from sitters s where s.account_id = a.id and sbs_sees(p_me, s))));
+end $$;
+
+create function sbs_report(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_reason text := sbs_txt(p, 'reason', 1000);
+  v_request text;
+begin
+  if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
+  if v_reason = '' then return sbs_no('reason'); end if;
+  if (select count(*) from reports where reporter_id = p_me and created_at > now() - interval '1 day') >= 10 then
+    return sbs_no('slow_down');
+  end if;
+  -- A request can be named only by one of its two parents.
+  select id into v_request from requests where id = sbs_key(p ->> 'request_id') and p_me in (from_id, to_id);
+  insert into reports (reporter_id, account_id, sitter_id, request_id, reason)
+  values (p_me, (select id from accounts where id = sbs_key(p ->> 'account_id')),
+    (select id from sitters where id = sbs_key(p ->> 'sitter_id')), v_request, v_reason);
+  return jsonb_build_object('ok', true, '_mail', jsonb_build_object('kind', 'report', 'admins', true,
+    'from', (select name from accounts where id = p_me)));
+end $$;
+
+-- ---------------------------------------------------------------------
+-- The platform admin. The Pages Functions run these only for an address
+-- in SUPERADMIN_EMAILS. Each one that changes something leaves a line in audit_log.
+-- ---------------------------------------------------------------------
+
+create function sbs_admin_overview(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
+  return jsonb_build_object('ok', true,
+    'school_requests', (select coalesce(jsonb_agg(jsonb_build_object('id', q.id, 'school', q.school, 'city', q.city,
+        'state', q.state, 'district', q.district, 'name', q.name, 'email', q.email, 'note', q.note,
+        'member', q.account_id is not null, 'at', q.created_at) order by q.created_at), '[]'::jsonb)
+      from school_requests q where q.status = 'pending'),
+    'reports', (select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'reason', r.reason, 'at', r.created_at,
+        'reporter', sbs_person(r.reporter_id), 'account', sbs_person(r.account_id), 'request_id', r.request_id,
+        'sitter', (select jsonb_build_object('id', s.id, 'first_name', s.first_name, 'hidden', s.hidden,
+          'parent', sbs_person(s.account_id)) from sitters s where s.id = r.sitter_id)) order by r.created_at), '[]'::jsonb)
+      from reports r where r.status = 'open'),
+    'people', (select coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'name', a.name, 'email', a.email,
+        'status', a.status, 'verified', a.verified_at is not null, 'at', a.created_at, 'seen_at', a.seen_at,
+        'sitters', (select count(*) from sitters s where s.account_id = a.id),
+        'invited_by', sbs_invited_by(a.id)) order by a.created_at desc), '[]'::jsonb)
+      from (select * from accounts order by created_at desc limit 1000) a),
+    'schools', (select coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'name', s.name, 'city', s.city, 'state', s.state,
+        'district', s.district, 'families', (select count(*) from account_schools x where x.school_id = s.id))
+        order by s.name), '[]'::jsonb) from schools s));
+end $$;
+
+create function sbs_admin_add_school(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_name text := sbs_line(p, 'name', 120);
+  v_city text := sbs_line(p, 'city', 80);
+  v_state text := upper(sbs_line(p, 'state', 2));
+  v_id text;
+begin
+  if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
+  if v_name = '' or v_city = '' or v_state !~ '^[A-Z]{2}$' then return sbs_no('fields'); end if;
+  select id into v_id from schools where lower(name) = lower(v_name) and lower(city) = lower(v_city) and state = v_state;
+  if not found then
+    insert into schools (name, city, state, district) values (v_name, v_city, v_state, sbs_line(p, 'district', 120))
+    returning id into v_id;
+    insert into audit_log (actor_id, action, detail) values (p_me, 'admin_add_school', jsonb_build_object('school', v_id));
+  end if;
+  return jsonb_build_object('ok', true, 'id', v_id);
+end $$;
+
+-- Approving adds the school, and either ties it to the member who asked or
+-- invites the person who asked from the signed out page.
+create function sbs_admin_decide_school(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  q school_requests;
+  v_school text;
+  v_account text;
+  v_mail jsonb;
+begin
+  if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
+  select * into q from school_requests where id = sbs_key(p ->> 'id') and status = 'pending';
+  if not found then return sbs_no('not_found'); end if;
+  if not sbs_bool(p, 'approve') then
+    update school_requests set status = 'declined', decided_at = now() where id = q.id;
+    insert into audit_log (actor_id, action, detail) values (p_me, 'admin_decline_school', jsonb_build_object('request', q.id));
+    return jsonb_build_object('ok', true);
+  end if;
+  select id into v_school from schools where lower(name) = lower(q.school) and lower(city) = lower(q.city) and state = q.state;
+  if not found then
+    insert into schools (name, city, state, district) values (q.school, q.city, q.state, q.district) returning id into v_school;
+  end if;
+  update school_requests set status = 'approved', decided_at = now(), school_id = v_school where id = q.id;
+  select id into v_account from accounts where email = q.email;
+  if found then
+    insert into account_schools (account_id, school_id) values (v_account, v_school) on conflict do nothing;
+  elsif sbs_email_ok(q.email) then
+    insert into invitations (inviter_id, email, name) values (p_me, q.email, q.name) on conflict do nothing;
+    v_mail := jsonb_build_object('kind', 'invite', 'to', q.email, 'from', (select name from accounts where id = p_me),
+      'name', q.name, 'school', q.school);
+  end if;
+  insert into audit_log (actor_id, action, detail)
+  values (p_me, 'admin_approve_school', jsonb_build_object('request', q.id, 'school', v_school));
+  return jsonb_build_object('ok', true, 'school_id', v_school, '_mail', v_mail);
+end $$;
+
+create function sbs_admin_set_account(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_id text := sbs_key(p ->> 'id');
+begin
+  if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
+  if p ->> 'status' = 'suspended' and v_id = p_me then return sbs_no('self'); end if;
+  update accounts set
+    status = case when p ->> 'status' in ('active', 'suspended') then p ->> 'status' else status end,
+    verified_at = case when p ->> 'verified' = 'true' then coalesce(verified_at, now())
+                       when p ->> 'verified' = 'false' then null else verified_at end
+  where id = v_id;
+  if not found then return sbs_no('not_found'); end if;
+  insert into audit_log (actor_id, action, detail)
+  values (p_me, 'admin_set_account', jsonb_build_object('account', v_id, 'status', p ->> 'status', 'verified', p ->> 'verified'));
+  return jsonb_build_object('ok', true);
+end $$;
+
+create function sbs_admin_set_sitter(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_id text := sbs_key(p ->> 'id');
+begin
+  if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
+  update sitters set hidden = sbs_bool(p, 'hidden') where id = v_id;
+  if not found then return sbs_no('not_found'); end if;
+  insert into audit_log (actor_id, action, detail)
+  values (p_me, 'admin_set_sitter', jsonb_build_object('sitter', v_id, 'hidden', sbs_bool(p, 'hidden')));
+  return jsonb_build_object('ok', true);
+end $$;
+
+create function sbs_admin_close_report(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_id text := sbs_key(p ->> 'id');
+begin
+  if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
+  update reports set status = 'closed', closed_at = now(), admin_note = sbs_txt(p, 'note', 1000)
+  where id = v_id and status = 'open';
+  if not found then return sbs_no('not_found'); end if;
+  insert into audit_log (actor_id, action, detail) values (p_me, 'admin_close_report', jsonb_build_object('report', v_id));
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- Only the service key runs any of this.
+do $$
+declare
+  f record;
+begin
+  for f in
+    select p.oid::regprocedure as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname like 'sbs\_%'
+  loop
+    execute format('revoke all on function %s from public, anon, authenticated', f.sig);
+    execute format('grant execute on function %s to service_role', f.sig);
+  end loop;
+end $$;

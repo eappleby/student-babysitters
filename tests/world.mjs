@@ -1,0 +1,192 @@
+// Student Babysitters. A whole site in one process, for the tests and for
+// `npm run dev`: the real migrations in an in-memory Postgres (PGlite), the
+// real Pages Functions, and stand-ins for the two outside services the
+// functions call, Supabase (its Auth and its database API) and CloudMailin.
+//
+// Nothing here ships. It exists so the site can be run and tested with
+// `npm install` alone: no Supabase project, no Docker, no wrangler.
+
+import { readFileSync, readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+import { PGlite } from "@electric-sql/pglite";
+
+export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const SUPABASE = "http://supabase.test";
+const SERVICE_KEY = "test-service-key";
+export const ADMIN_EMAIL = "evan@example.com";
+
+const b64url = (s) => Buffer.from(s).toString("base64url");
+const random = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => (b % 36).toString(36)).join("");
+
+export async function makeWorld({ seed = true, origin = "http://localhost:8788" } = {}) {
+  const db = new PGlite();
+  // Supabase's three roles, which the migrations grant to and revoke from.
+  await db.exec("create role anon; create role authenticated; create role service_role;");
+  const dir = path.join(ROOT, "supabase", "migrations");
+  for (const f of readdirSync(dir).filter((x) => x.endsWith(".sql")).sort()) await db.exec(readFileSync(path.join(dir, f), "utf8"));
+  if (seed) await db.exec(readFileSync(path.join(ROOT, "tests", "seed.sql"), "utf8"));
+
+  const users = new Set();      // emails Supabase Auth knows
+  const otps = new Map();       // email -> { code, hash }
+  const access = new Map();     // access token -> email
+  const refreshTokens = new Map();
+  const outbox = [];            // every email that left: sign-in codes and CloudMailin's
+  const calls = [];             // every database function called, with its arguments
+  const signatures = new Map();
+
+  const env = { SUPABASE_URL: SUPABASE, SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY, SUPERADMIN_EMAILS: ADMIN_EMAIL,
+    CLOUDMAILIN_USERNAME: "test", CLOUDMAILIN_API_KEY: "test", FROM_EMAIL: "hello@example.com" };
+
+  const reply = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  const user = (email) => ({ email, email_confirmed_at: "2026-01-01T00:00:00Z" });
+
+  function session(email, life = 3600) {
+    const at = b64url('{"alg":"none"}') + "." + b64url(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + life, email, jti: random(12) })) + ".x";
+    const rt = random(24);
+    access.set(at, email);
+    refreshTokens.set(rt, email);
+    return { access_token: at, refresh_token: rt, user: user(email) };
+  }
+
+  async function database(fn, args) {
+    if (!signatures.has(fn)) {
+      const r = await db.query("select pg_get_function_arguments(p.oid) a from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = $1", [fn]);
+      if (!r.rows.length) return reply({ message: "no such function" }, 404);
+      signatures.set(fn, r.rows[0].a.split(", ").filter(Boolean).map((x) => x.split(" ")));
+    }
+    const sig = signatures.get(fn);
+    calls.push({ fn, args });
+    try {
+      const r = await db.query("select public." + fn + "(" + sig.map(([n, t], i) => n + " => $" + (i + 1) + "::" + t).join(", ") + ") as r",
+        sig.map(([n]) => (args[n] === undefined ? null : args[n])));
+      return reply(r.rows[0].r);
+    } catch (e) {
+      return reply({ message: String(e.message || e) }, 400);
+    }
+  }
+
+  // Stands in for fetch() inside the functions.
+  async function outside(input, init = {}) {
+    const url = new URL(typeof input === "string" ? input : input.url);
+    const headers = new Headers(init.headers || {});
+    const body = init.body ? JSON.parse(init.body) : {};
+    if (url.hostname === "api.cloudmailin.com") {
+      outbox.push({ to: body.to, subject: body.subject, html: body.html, plain: body.plain });
+      return reply({ id: random(8) });
+    }
+    if (url.origin !== SUPABASE) throw new Error("The functions reached for " + url.origin);
+    if (headers.get("apikey") !== SERVICE_KEY) return reply({ message: "Invalid API key" }, 401);
+    const bearer = String(headers.get("Authorization") || "").replace(/^Bearer /, "");
+    const p = url.pathname;
+    const rpc = p.match(/^\/rest\/v1\/rpc\/([a-z_]+)$/);
+    if (rpc) return bearer === SERVICE_KEY ? database(rpc[1], body) : reply({ message: "permission denied" }, 403);
+    if (p === "/auth/v1/admin/users") { users.add(body.email); return reply(user(body.email)); }
+    if (p === "/auth/v1/otp") {
+      if (!users.has(body.email)) return reply({ message: "Signups not allowed for otp" }, 422);
+      const otp = { code: String(Math.floor(10000000 + Math.random() * 89999999)), hash: random(32) };
+      otps.set(body.email, otp);
+      outbox.push({ to: body.email, subject: "Sign in to Student Babysitters", code: otp.code,
+        link: origin + "/login?token_hash=" + otp.hash });
+      return reply({});
+    }
+    if (p === "/auth/v1/verify") {
+      for (const [email, otp] of otps) {
+        if ((body.token_hash && body.token_hash === otp.hash) || (body.email === email && body.token === otp.code)) {
+          otps.delete(email);
+          return reply(session(email));
+        }
+      }
+      return reply({ message: "Token has expired or is invalid" }, 403);
+    }
+    if (p === "/auth/v1/user") {
+      const email = access.get(bearer);
+      const exp = email ? JSON.parse(Buffer.from(bearer.split(".")[1], "base64url").toString()).exp : 0;
+      return email && exp > Date.now() / 1000 ? reply(user(email)) : reply({ message: "invalid JWT" }, 401);
+    }
+    if (p === "/auth/v1/token") {
+      const email = refreshTokens.get(body.refresh_token);
+      if (!email) return reply({ message: "Invalid Refresh Token" }, 400);
+      refreshTokens.delete(body.refresh_token);
+      return reply(session(email));
+    }
+    if (p === "/auth/v1/logout") { access.delete(bearer); return reply({}); }
+    return reply({ message: "not found" }, 404);
+  }
+
+  const mods = {
+    auth: await import("../functions/auth/[[route]].js"),
+    api: await import("../functions/api/[[route]].js"),
+    middleware: await import("../functions/_middleware.js"),
+    shared: await import("../functions/_auth.js"),
+  };
+
+  // The functions remember who is who for half a minute, which must not carry over from another world.
+  mods.shared.forget();
+
+  /**
+   * Runs one request through the middleware and the function for its path,
+   * as Pages would. fallback answers anything that is not a function.
+   */
+  async function handle(request, fallback = async () => new Response("Not found", { status: 404 })) {
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = outside;
+    try {
+      const url = new URL(request.url);
+      const seg = url.pathname.split("/").filter(Boolean);
+      const waiting = [];
+      const next = async () => {
+        const mod = seg[0] === "auth" ? mods.auth : seg[0] === "api" ? mods.api : null;
+        if (!mod || seg.length < 2) return fallback(request);
+        return mod.onRequest({ request, env, params: { route: seg.slice(1) }, waitUntil: (p) => waiting.push(p) });
+      };
+      const resp = await mods.middleware.onRequest({ request, env, next });
+      await Promise.all(waiting);
+      return resp;
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  }
+
+  /** A browser of one person: keeps their cookies between calls. */
+  function browser() {
+    const jar = new Map();
+    async function send(method, pathname, body, headers = {}) {
+      const h = new Headers({ Origin: origin, ...headers });
+      if (jar.size) h.set("Cookie", [...jar].map(([k, v]) => k + "=" + v).join("; "));
+      if (body !== undefined && !h.has("Content-Type")) h.set("Content-Type", "application/json");
+      const resp = await handle(new Request(origin + pathname, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) }));
+      for (const c of resp.headers.getSetCookie()) {
+        const [pair] = c.split(";");
+        const at = pair.indexOf("=");
+        const value = pair.slice(at + 1);
+        if (value && !/Max-Age=0/.test(c)) jar.set(pair.slice(0, at), value); else jar.delete(pair.slice(0, at));
+      }
+      const data = await resp.json().catch(() => null);
+      return { status: resp.status, data, headers: resp.headers };
+    }
+    return {
+      jar,
+      get: (p) => send("GET", p),
+      post: (p, body = {}, headers) => send("POST", p, body, headers),
+      api: (action, body = {}) => send("POST", "/api/" + action, body),
+      /** Signs in by email and code, the way a person does. */
+      async signIn(email) {
+        await send("POST", "/auth/start", { email });
+        const otp = otps.get(email);
+        if (!otp) return { status: 0, data: null };
+        return send("POST", "/auth/verify", { email, code: otp.code });
+      },
+    };
+  }
+
+  /** Session cookies for an address without the email round trip, for the dev page. */
+  function cookiesFor(email) {
+    users.add(email);
+    return mods.shared.sessionCookies(session(email));
+  }
+
+  const one = async (sql, params = []) => (await db.query(sql, params)).rows[0];
+
+  return { db, env, handle, browser, cookiesFor, outbox, otps, calls, one, origin, forget: mods.shared.forget };
+}

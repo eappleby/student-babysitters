@@ -1,0 +1,238 @@
+# CLAUDE.md, working notes for this repo
+
+## What this is
+
+Student Babysitters (studentbabysitters.com): parents list their middle and
+high school students as babysitters, and other parents ask those parents
+about them. Every account is an adult's. A student never signs in.
+
+Static site with no build step and no framework in `public/`, a few
+Cloudflare Pages Functions in `functions/`, and Supabase for the database
+and the login (Supabase Auth). CloudMailin delivers the site's own emails.
+Same shape as condoboard. Setup is in README.md. The decisions behind it
+are in `docs/adr/`.
+
+Nothing has been deployed yet, and nothing has been tried against a live
+Supabase project, Google, or CloudMailin. It has only run through
+`tests/world.mjs`. Say so again whenever that is still true.
+
+## House style, set by Evan
+
+These are not suggestions. Apply them to UI copy, sample data, docs,
+emails, and replies in chat:
+
+* **No emojis anywhere.** Words or plain SVG instead.
+* **No dashes inside sentences.** No em dashes, no en dashes, no hyphen used
+  as punctuation. Hyphenated words are fine. Use two sentences or a comma.
+* **Do not be wordy.** A sentence earns its place only when the information
+  is not obvious from the screen. No section descriptions, no hints for a
+  visible control, no reassurance, no feature blurbs, no slogans. The
+  signed out homepage is one line, one field and one button on a photograph.
+* **Nothing that reads as written by AI.** No all caps labels, no dots
+  between facts, no arrows on buttons, no gradients, no purple.
+* **Every page fills the content pane.** Evan asked on 2026-12-24 for no
+  page that sits in a narrow column with the rest empty, naming /family.
+  Use `.split` for two columns that together span the pane. There is no
+  `.narrow` class, so do not add one.
+* **American English.**
+* **In HTML, do not hard wrap prose** in the middle of a sentence.
+* **Propose before building** anything that touches the architecture, and
+  record it as an ADR in `docs/adr/`.
+* **Commits** are one plain subject line. Hand Evan one shell block with
+  `cd`, `git add`, `git commit` and `git push`. Do not commit for him.
+* **After code changes, update this file and README.md**, and prune notes
+  that no longer apply.
+
+The sentences that are in the interface on purpose, because each says
+something a parent could not otherwise know: "Other parents see your full
+name", "Your name stays on the page of everyone you invite", the phone
+number being shared on acceptance, who sees a hire again answer, "as told
+by" beside training, and that pasted addresses stay in the browser.
+
+## What Evan decided on 2026-12-24
+
+* Cloudflare Pages and Supabase.
+* Three kinds of account in his words: the platform admin (him), babysitter
+  accounts managed by the student's parent, and parent accounts that
+  contact those parents. Built as one kind of account, an adult's, which
+  may keep sitter pages, plus `SUPERADMIN_EMAILS`.
+* Anyone can invite others. The inviters' names are always shown.
+* People can ask for a network for their school.
+* No school accounts, no default rates or modifiers, nothing for a PTA or
+  class parents, no school directory check, no renewing of membership.
+* Identity checks are optional.
+* The school is not a hard boundary. Anyone can contact anyone, with
+  filters by school and district.
+* Seeing who you already know from Google contacts.
+* WCAG AA, the OWASP Top 10, Apple's and Google's mobile guidance.
+* UrbanSitter and Students Who Sit as the general design to follow.
+
+How a sitter is vouched for (ADR 4) was proposed while building and is
+waiting on Evan.
+
+Later the same day, after seeing the first version:
+
+* A friendlier color scheme than yellow and black.
+* A big free photograph from Unsplash on the homepage.
+* The search is the main entry and the main use: date, time, number of
+  kids and area in, tiles like Airbnb's out, each with the total price.
+* A price per hour that depends on the number of kids.
+* Tiles say how many sits a sitter has had through the site and other key
+  numbers. They do not show the family's name or school.
+* Three kinds: on their own, with an adult at home, or their parent comes.
+* Something more visual than a first initial. Pronouns, optional.
+* Skills, and whether they help with homework, bedtime and dinner.
+* A way to message a parent without asking for a date.
+* Nano ids with 4 letter prefixes in place of UUIDs.
+
+See ADR 5 and ADR 6.
+
+## Architecture
+
+* `public/index.html`, `style.css`, `app.js` are the whole front end.
+  Vanilla JS, one typeface served from `public/fonts/`, and one photograph,
+  `home.jpg` with `home-small.jpg` for phones. Only `public/` is
+  published, so the migrations and tests are not on the internet. The Pages
+  project's build output directory must be `public`.
+* The page talks only to its own site: `/auth/...` and `POST /api/<action>`.
+  It holds no Supabase key and never sends an account id to act as.
+* `functions/_middleware.js` runs for every request. It redirects the
+  pages.dev address to `CANONICAL_URL` and sets the security headers,
+  including the Content Security Policy. The policy allows no inline script
+  or style, so never add a `style=` attribute or an inline `<script>`.
+  Set a style from JS through a class.
+* `functions/_auth.js` is the login plumbing, taken from condoboard:
+  `identify()` reads the `sbs_at` and `sbs_rt` HttpOnly cookies and asks
+  Supabase Auth, `whoIs()` turns the proved email into an account through
+  `sbs_session()`, kept for 30 seconds.
+* `functions/auth/[[route]].js`: `start`, `verify`, `logout`, `me`, and
+  `request` (a school asked for by someone signed out). `/auth/me` answers
+  200 with `me: null` when signed out, so a visitor's console stays clean.
+* `functions/api/[[route]].js` maps an action to one database function,
+  `ACTIONS` for everyone and `ADMIN` for `SUPERADMIN_EMAILS` only, and calls
+  it as `fn(p_me, p)`. `SAY` turns a function's `reason` into the sentence
+  on the page.
+* `functions/_mail.js` sends through CloudMailin. A database function asks
+  for an email by returning `_mail`. The API sends it and strips it, so it
+  never reaches the browser. An email never contains what a parent wrote.
+* `supabase/migrations/` holds the tables and every `sbs_` function. See
+  ADR 2 for why the functions are the only way in.
+* Every id is `sbs_id('sitr')`: a 4 letter prefix, an underscore and 16
+  random letters and digits. The prefixes are acct, invt, schl, sreq, sitr,
+  recm, rqst, mesg and rprt. `sbs_key()` reads an id from a request and
+  gives null for anything of another shape. The routes in `app.js` match
+  the same shape with `ID`.
+
+## Who sees what
+
+All of it is enforced in the `sbs_` functions, and `tests/site.test.mjs`
+has a case for each rule. Add a case with any new rule.
+
+* Only a member's or an invited address is sent a sign-in email, and the
+  answer is the same for every address. A suspended account is sent none.
+* The first sign in of an invited address makes the account and ties every
+  invitation sent to it. `sbs_invited_by()` lists those inviters whose own
+  account is still active.
+* Inviting an address that is already a member makes no invitation. It adds
+  that member to the inviter's private `connections`, so nobody can put
+  their name on a stranger's page.
+* `sbs_sees()` decides whether a sitter is visible: always to their own
+  parent, to others only while not paused, not hidden by the admin, not yet
+  past 12th grade, and the parent's account is active.
+* Nobody's email appears in anything a member receives. A phone number
+  appears only to the other parent of a request, and only once accepted.
+* A request and its messages are readable by its two parents alone. Only
+  the sitter's parent accepts or declines. Either may cancel.
+* A row in `requests` with status `chat` is a conversation with no date
+  asked for, started by `sbs_message_parent()` about a sitter or to a
+  parent alone. Writing again goes into the same one. It cannot be accepted
+  or declined, shares no phone number, and is never counted as a sit. The
+  menu calls requests and chats together Messages, at `/requests`.
+* The search, `sbs_sitters()`, leaves a sitter out when they watch fewer
+  kids at once, sit nowhere near the ZIP code, are not usually free at that
+  time of the week, or have an accepted request that overlaps. Near means
+  the same first three digits, and `here` marks an exact match. A request
+  that is only sent holds nothing.
+* A sit is counted once its day has come: an accepted request that was not
+  canceled. `sits` and `families` on a sitter count those.
+* The price is `rate + rate_extra * (kids - 1)` an hour. A request keeps
+  the rate it was sent at in `requests.rate`.
+* A hire again answer can be given only by the parent who asked, only on
+  an accepted request, and only once the day has come. Only yes answers
+  are counted on the sitter's page.
+* `known` on a sitter or member is true when they are in the viewer's
+  `connections` or either invited the other.
+* Checking contacts sends SHA-256 hashes of addresses, never the addresses.
+  Matches become `connections`. Limit: five checks a day, 5,000 hashes.
+* Daily limits: 20 invitations, 10 new requests, 200 messages, 10 reports
+  per account, and 50 school requests in all.
+* Admin actions leave a row in `audit_log`.
+
+## The grade
+
+`sitters.class_year` is the year the student finishes 12th grade. The grade
+is worked out from it with `sbs_school_year()`, which turns over on July 1,
+so nobody has to edit a grade each fall. A sitter drops off the list after
+12th grade. Grades 6 to 12 only.
+
+## Design
+
+* The look follows Airbnb's search, as Evan asked: a search bar across the
+  top, then tiles, each with a picture, a name, a few facts and the price.
+* One teal, `--teal`, for the button to press, links and the open page.
+  Soft ink on white for the rest. The warm colors are in the drawings.
+  Amber and red only for a request's state, always with words.
+* A sitter is shown by a drawing of what they like doing with kids, chosen
+  by their parent from `ART` in `app.js`. No photos of students and no
+  initials. To add a drawing, add it to `ART`, `PICTURE`, the two lists in
+  the migration, and a background in `style.css`.
+* A tile shows the kind, what they help with, sits and families, who would
+  hire again and recommendations, and the price for the search. It does
+  not show the parent's name or the family's schools. Those are on the
+  sitter's page.
+* The photograph on the signed out pages is from Unsplash, by Compagnons.
+  It shows a child's hands and no face, on purpose. See README.md, Photo.
+* The typeface's zero has a slash through it. That is the typeface, not a
+  bug. Evan has not asked for it to change.
+* On a phone the menu is a bar along the bottom, the filters fold away,
+  and the price and the Ask button sit right under the sitter's name.
+* Every control is at least 48px tall and `tests/a11y.mjs` fails otherwise.
+
+## Testing
+
+* `npm test` runs `tests/site.test.mjs`: the real migrations in PGlite and
+  the real functions, with `tests/world.mjs` standing in for Supabase Auth,
+  Supabase's database API and CloudMailin. Run it after any change to a
+  function or a migration.
+* `npm run dev` serves the same world at http://localhost:8788. `/dev`
+  signs in as any sample person and lists every email sent. Sample people
+  are in `tests/seed.sql` and are all made up.
+* `npm run a11y`, with the dev server running and Playwright installed,
+  walks every page on a phone and a desktop and fails on any axe WCAG A or
+  AA finding, any console message, any control under 48px, and any
+  sideways scroll. Run it after any change to `public/`. Last clean run
+  2026-12-24.
+* The functions cache who is who in module memory. A test that changes an
+  account's standing calls `w.forget()` first.
+* Not covered by any test: the Google contacts button, which needs a real
+  Google client id, and real Supabase and CloudMailin.
+
+## Migrations
+
+Never edit an applied migration. Add a new timestamped one. Nothing has
+been applied to a live project yet, so until the first `supabase db push`
+the one migration may still be edited. Change this paragraph when that
+push happens. A later migration that adds functions repeats the closing
+block that revokes them from `anon` and `authenticated`.
+
+## Not built yet
+
+The yearly fee for families who hire (Stripe), identity checks by Stripe
+Identity (today the admin sets the mark by hand), terms and a privacy
+page, a bot check on the sign-in and school request forms, changing an
+email, deleting one's own account, and paging past 500 sitters.
+
+## Keep documentation current
+
+After code changes, update README.md and this file, and prune notes that no
+longer apply.
