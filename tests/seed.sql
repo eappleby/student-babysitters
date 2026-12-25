@@ -56,7 +56,7 @@ begin
       'Maya helps at the Maple Street after-school art club and has two younger cousins she looks after at family dinners. She likes board games and drawing.',
       array['preschool', 'school'], 2, array['course'], true, array['homework'], 'Drawing and crafts') returning id into maya;
   insert into sitters (account_id, first_name, pronouns, avatar, color, class_year, level, rate, rate_extra, travel_miles, zips, hours, max_hours, about, ages, max_kids, training, needs_ride, helps, skills) values
-    (dana, 'Leo', 'he', 'bear', 'sky', sy + 2, 'sitter', 18, 3, 2, array['11218'],
+    (dana, 'Leo', 'he', 'bear', 'sky', sy + 2, 'sitter', 18, 3, 2, '{}',
       '{"0": ["10:00", "20:00"], "1": ["17:00", "22:00"], "2": ["17:00", "22:00"], "3": ["17:00", "22:00"], "4": ["17:00", "22:00"], "5": ["17:00", "23:00"], "6": ["10:00", "23:00"]}', 6,
       'Leo has sat for three families on our block for two years. He is a lifeguard at the Y in the summer.',
       array['toddler', 'preschool', 'school', 'older'], 3, array['course', 'cpr', 'first_aid'], false, array['homework', 'bedtime', 'dinner'], 'Lifeguard, swim team') returning id into leo;

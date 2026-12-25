@@ -47,12 +47,10 @@ emails, and replies in chat:
   that no longer apply.
 
 The sentences that are in the interface on purpose, because each says
-something a parent could not otherwise know: "Other parents see your full
-name", "Your name stays on the page of everyone you invite", the phone
-number being shared on acceptance, who sees a hire again answer,
-that pasted addresses stay in the browser, that a
-home address is seen only by its owner, that other parents never see how
-far a sitter goes, and that a sitter's parent answers each request.
+something a parent could not otherwise know: "Your name stays on the page
+of everyone you invite", who sees a hire again answer, that contacts stay
+in the browser, and who answers messages about a sitter. Evan has cut the
+others, on the profile and in the sitter form, so do not bring them back.
 
 ## What Evan decided on 2026-12-24
 
@@ -147,6 +145,13 @@ Later that day:
 * Kids by age on a sitter's page, as in the search. A request that lays
   out the date, time and price first, then the message, whether an adult
   is home, and animals.
+
+* Name, kind, kids and price cannot be skipped when adding a sitter. The
+  area is a slider for distance or a list of ZIP codes, one or the other.
+* Animals on a request is a yes or no with no default, then the kinds.
+* Fewer hints: none on the profile, none about who sees the distance.
+* Remove is a button under the steps when changing a sitter, and is not
+  in the form while adding one.
 
 See ADR 8 to ADR 13.
 
@@ -307,7 +312,8 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   control, `stepper()` the one plus and minus, for kids and animals.
 * Adding and changing a sitter is `sitterFormPage()`, one page for each
   entry in `STEPS`. A new step goes there, in the check on
-  `sitters.steps` and in `sbs_save_sitter()`. `choice()` is the large
+  `sitters.steps` and in `sbs_save_sitter()`. `NEEDED` is the steps that
+  cannot be skipped, which `sbs_save_sitter()` checks again on publishing. `choice()` is the large
   button with a picture from `PIC`, `picks()` the row of small ones.
 * `hiredPage()` is Sitters hired. `calendar()` takes `from`, `faces` and
   `onMonth` for it.

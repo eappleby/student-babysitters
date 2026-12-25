@@ -41,12 +41,12 @@ sends. Nothing else needs to be installed. The data resets when it stops.
   their parent. The parent can pause the page.
 * **Who sees a sitter.** The parent chooses: every member, parents at
   their schools and parents they know, or only parents they know.
-* **Adding a sitter** goes a step at a time with picture buttons. Steps can
-  be skipped, and the page stays a draft until it is published.
+* **Adding a sitter** goes a step at a time with picture buttons. After
+  the name, kind, kids and price, steps can be skipped, and the page stays a draft until it is published.
 * **Sitters hired.** Everyone a member has hired, with a calendar of every
   sit or of one sitter's.
-* **Where a sitter goes.** How far from home, in miles, and any ZIP codes
-  on top of that. Other parents never see either. A search only tells
+* **Where a sitter goes.** How far from home, in miles, or a list of ZIP
+  codes. Other parents never see either. A search only tells
   them whether the sitter comes to their address.
 * **When a sitter is free.** The hours of a usual week, the longest one
   sit, and any date that differs. The sitter's page shows it as a calendar.

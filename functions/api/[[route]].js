@@ -78,6 +78,7 @@ const SAY = {
   when: "Choose a date, a start and a later end.",
   ages: "They do not watch kids of every age you chose.",
   past: "That day has passed.",
+  unfinished: "Fill in the name, kind, kids and price first.",
   not_free: "They are not free then. Their calendar shows when they are.",
   too_many_kids: "That is more kids than this sitter watches at once.",
   too_many: "An account can have six sitters.",

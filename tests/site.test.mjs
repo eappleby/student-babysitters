@@ -679,8 +679,10 @@ test("a sitter's page is filled in a step at a time and shows only once publishe
   const seen = async () => (await hannah.api("sitters")).data.sitters.some((x) => x.id === id);
   assert.equal(await seen(), false);
   assert.equal((await hannah.api("sitter", { id })).status, 404);
-  assert.equal((await priya.api("save_sitter", { id, draft: false })).data.reason, "rate");
+  assert.equal((await priya.api("save_sitter", { id, draft: false })).data.reason, "unfinished");
   await priya.api("save_sitter", { id, rate: "14", rate_extra: "2", step: "price" });
+  assert.equal((await priya.api("save_sitter", { id, draft: false })).data.reason, "unfinished", "the kind is still missing");
+  await priya.api("save_sitter", { id, level: "sitter", step: "kind" });
   assert.equal((await priya.api("save_sitter", { id, draft: false, step: "seen" })).status, 200);
   assert.equal(await seen(), true);
   assert.equal((await hannah.api("save_sitter", { id, first_name: "Not mine" })).status, 404);
@@ -727,6 +729,9 @@ test("a request says who the kids are and what animals there are, and the past s
   await w.db.query("update requests set status = 'sent' where id = $1", [id]);
   assert.equal((await dana.api("decide_request", { id, accept: true })).data.reason, "past");
   assert.equal((await dana.api("decide_request", { id, accept: false })).status, 200);
+  // No animals and not saying are different answers.
+  const pets = async (more) => (await hannah.api("request", { id: (await ask({ kids: 1, ...more })).data.id })).data.request.pets;
+  assert.deepEqual([await pets({ pets: {} }), await pets({})], [{}, null]);
   // The list carries the sitter's avatar for both sides.
   const row = (await dana.api("requests")).data.requests.find((x) => x.id === id);
   assert.deepEqual([row.sitter_id, row.avatar, row.color], [maya, "fox", "peach"]);

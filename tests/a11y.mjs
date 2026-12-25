@@ -135,6 +135,8 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await check("sitter-kids-open");
   await page.click("#ask");
   await page.waitForSelector("dialog[open] textarea");
+  if (!(await page.isHidden("#pets"))) problems.push(size + ": the animals show before Yes");
+  await page.check('dialog input[name=animals][value="yes"]');
   await page.click('#pets [data-step="cat"][data-by="1"]');
   await check("sitter-request");
   await page.keyboard.press("Escape");
@@ -190,12 +192,15 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await next("kids");
   await page.check('#step input[name=ages][value="school"]');
   await check("sitter-kids");
-  await page.click("#skip");
-  await page.waitForURL("**/edit/price");
+  if (await page.$("#skip")) problems.push(size + ": a needed step can be skipped");
+  await next("price");
   await page.fill("#step input[name=rate]", "12");
   await check("sitter-price");
   await next("area");
   await check("sitter-area");
+  await page.check('#step input[name=goes][value="zips"]');
+  await page.fill("#step input[name=zips]", "11215, 11217");
+  await check("sitter-area-zips");
   await next("hours");
   await check("sitter-hours");
   await next("training");

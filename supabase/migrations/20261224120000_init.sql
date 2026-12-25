@@ -227,7 +227,8 @@ create table requests (
   kids int not null default 1 check (kids between 1 and 8),
   -- How many of the kids are of each age, and which animals are at home: {"school": 2}, {"cat": 1}.
   who jsonb not null default '{}',
-  pets jsonb not null default '{}',
+  -- No animals is {}. Null is not asked.
+  pets jsonb,
   parent_home boolean not null default false,
   -- Dollars an hour for this many kids, as the sitter's page said when the request was sent.
   rate int,
@@ -794,6 +795,8 @@ begin
   end if;
   if v_first = '' then return sbs_no('first_name'); end if;
   if v_grade is null or v_grade not between 6 and 12 then return sbs_no('grade'); end if;
+  -- A page is not published before the parts that matter most were filled in.
+  if old.draft and not v_draft and not v_steps @> array['name', 'kind', 'kids', 'price'] then return sbs_no('unfinished'); end if;
   if (v_rate is null and not v_draft) or v_rate not between 0 and 200 then return sbs_no('rate'); end if;
   if v_extra not between 0 and 50 then return sbs_no('rate_extra'); end if;
   if v_miles not between 0.25 and 25 or (v_miles is null and cardinality(v_zips) = 0) then return sbs_no('travel'); end if;
@@ -1046,7 +1049,7 @@ begin
   end if;
   insert into requests (sitter_id, sitter_name, from_id, to_id, day, start_time, end_time, kids, who, pets, parent_home, rate, last_by)
   values (s.id, s.first_name, p_me, s.account_id, v_day, v_start, v_end, v_kids,
-    v_who, sbs_counts(p -> 'pets', array['small_dog', 'medium_dog', 'large_dog', 'cat', 'other']),
+    v_who, case when jsonb_typeof(p -> 'pets') = 'object' then sbs_counts(p -> 'pets', array['small_dog', 'medium_dog', 'large_dog', 'cat', 'other']) end,
     s.level = 'helper' or sbs_bool(p, 'parent_home'), s.rate + s.rate_extra * (v_kids - 1), p_me)
   returning id into v_id;
   if v_note <> '' then

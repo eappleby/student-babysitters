@@ -9,11 +9,15 @@ Date: 2026-12-25. Asked for by Evan.
   training and help, about, who sees it. Choices that carry meaning are
   large buttons with a picture, a name and a sentence.
 * **Skipping.** The first step saves a draft. Every step after it saves
-  alone and may be skipped. `sitters.steps` keeps the ones saved, so My
+  alone. Kind, kids and price are needed before going on, and the rest
+  may be skipped. `sitters.steps` keeps the ones saved, so My
   family can offer Continue at the first one missing. A draft is seen by
   its own parent only, and needs a price to be published.
 * **Changing a sitter** uses the same pages, opened at any step.
   `sbs_save_sitter()` leaves alone whatever a request does not mention.
+* **The area** is a distance from home, on a slider that stops at eight
+  distances, or a list of ZIP codes. Choosing one clears the other. The
+  search still allows both at once, for the day that is wanted.
 * **The parent's relationship** to the student is `sitters.parent_is`:
   mom, dad, parent, guardian, grandmother, grandfather, aunt or uncle. It
   is said wherever the parent is named beside the sitter.

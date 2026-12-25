@@ -20,7 +20,8 @@ Date: 2026-12-25. Asked for by Evan.
   offered. `requests.who` keeps the counts, in place of the typed ages.
 * **A request** shows the date, time, kids, price and total first, then
   the message, whether an adult will be home, and the animals there:
-  small, medium and large dogs, cats, others. `requests.pets` keeps them.
+  a yes or no that must be answered, then small, medium and large dogs,
+  cats, others. `requests.pets` keeps them: `{}` is none, null not asked.
 * **Kinds.** Sitting alone is not said on a tile or a sitter's page. The
   others are Mother's Helper and Student + Parent. Where a kind is chosen,
   in the form and the filters, sitting alone is called Babysitter.

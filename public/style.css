@@ -260,7 +260,6 @@ form .actions { margin-top: 20px; }
 
 /* The sitter form, a step at a time */
 .wizard { display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr); }
-.wizard .bad { color: var(--bad); margin-top: 24px; }
 .steps { position: relative; }
 .steps li + li { margin-top: 2px; }
 .steps button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 0 12px; border: 0; border-radius: 12px; background: none; color: var(--ink); text-align: left; cursor: pointer; }
@@ -270,6 +269,19 @@ form .actions { margin-top: 20px; }
 .step-dot { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 28px; height: 28px; border: 1px solid var(--edge); border-radius: 50%; font-size: 0.875rem; font-weight: 700; background: #fff; }
 .step-dot.done { background: var(--teal); border-color: var(--teal); color: #fff; }
 .step-dot .icon { width: 16px; height: 16px; stroke-width: 3; }
+.money { position: relative; display: block; }
+.money > span { position: absolute; left: 14px; top: 0; bottom: 0; display: flex; align-items: center; color: var(--ink-2); }
+.money input { padding-left: 30px; }
+.slider output { font-weight: 700; }
+.slider input { width: 100%; height: 48px; margin: 0; padding: 0; border: 0; accent-color: var(--teal); cursor: pointer; }
+.slider input { appearance: none; background: none; }
+.slider input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--edge); }
+.slider input::-moz-range-track { height: 6px; border-radius: 3px; background: var(--edge); }
+.slider input::-webkit-slider-thumb { appearance: none; width: 28px; height: 28px; margin-top: -11px; border: 0; border-radius: 50%; background: var(--teal); }
+.slider input::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--teal); }
+.suggest + .field, .block-s + .check { margin-top: 16px; }
+.row:has(.money) { align-items: end; }
+#pets { margin-top: 12px; }
 .wizard-foot { margin-top: 32px; padding-top: 20px; border-top: 1px solid var(--line); }
 .wizard-foot .primary { margin-left: auto; min-width: 140px; }
 .choices { border: 0; padding: 0; margin: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); }
@@ -414,6 +426,8 @@ form .actions { margin-top: 20px; }
 .facts { display: grid; grid-template-columns: minmax(96px, max-content) 1fr; gap: 10px 20px; }
 .facts dt { color: var(--ink-2); }
 .facts dd { font-weight: 600; }
+.facts .by-pills { line-height: 24px; padding-top: 8px; }
+.max { text-align: right; font-weight: 600; }
 .prose { white-space: pre-line; max-width: 68ch; }
 .rec { padding: 14px 0; border-bottom: 1px solid var(--line); }
 .rec:first-child { border-top: 1px solid var(--line); }
@@ -466,7 +480,7 @@ td .btn { padding: 0 14px; }
 .dlg { border: 0; border-radius: 24px; padding: 0; width: min(600px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); color: var(--ink); box-shadow: 0 16px 48px rgb(34 48 60 / 0.28); }
 .dlg::backdrop { background: rgb(34 48 60 / 0.5); }
 .dlg form, .dlg-in { padding: 28px; }
-.dlg-in .cal { margin: 0 auto; }
+.dlg-in .cal { max-width: none; }
 .dlg h2 { margin-bottom: 16px; }
 .dlg .actions { justify-content: flex-end; margin-top: 24px; }
 .dlg .actions .left { margin-right: auto; }
@@ -479,7 +493,10 @@ td .btn { padding: 0 14px; }
   .split.wide-left { grid-template-columns: minmax(0, 5fr) minmax(0, 3fr); }
   .split.wide-right { grid-template-columns: minmax(0, 3fr) minmax(0, 5fr); }
   .sticky { position: sticky; top: 24px; }
-  .wizard { grid-template-columns: 240px minmax(0, 1fr); gap: 56px; }
+  .wizard { grid-template-columns: 240px minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 0 56px; }
+  .wizard > form { grid-column: 2; grid-row: 1 / 3; }
+  .wizard-drop { margin: 24px 0 0; }
+  .wizard-drop .btn { width: 100%; }
   .profile { grid-template-columns: minmax(0, 5fr) minmax(0, 3fr); gap: 28px 64px; grid-template-rows: auto 1fr; grid-template-areas: "head side" "body side"; }
   .hero { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 56px; min-height: 560px; }
   .tiles.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -542,6 +559,7 @@ td .btn { padding: 0 14px; }
   .choices:not(.small) .choice-pic svg { width: 68px; height: 68px; }
   .choices.small { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cal-wide .day { height: 60px; }
+  .wizard-drop { order: 3; }
 }
 @media (max-width: 349px) {
   .tile .tile-head { grid-template-columns: 44px minmax(0, 1fr); gap: 10px; }
