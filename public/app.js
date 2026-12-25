@@ -20,9 +20,12 @@ const S = { me: null, admin: false, google: null, down: "", signin: null,
   f: { level: "", grade: "", max: "", training: [], helps: [], school: "", known: false, sat: false } };
 let turn = 0;
 
-const LEVEL = { sitter: "On their own", helper: "With an adult at home", with_adult: "Their parent comes too" };
-const LEVEL_SHORT = { sitter: "on their own", helper: "with an adult at home", with_adult: "their parent comes too" };
-const LEVEL_FORM = { helper: "Helper. An adult of the house stays home.", sitter: "Sitter. On their own.", with_adult: "With a parent. You come along." };
+const LEVEL = { sitter: "On their own", helper: "Mother's helper", with_adult: "With their parent" };
+const LEVEL_SAYS = { sitter: "", helper: "An adult is at home. ", with_adult: "Their parent stays. " };
+// What the account's owner is to the student.
+const PARENT_IS = { mom: "mom", dad: "dad", parent: "parent", guardian: "guardian", grandmother: "grandmother", grandfather: "grandfather", aunt: "aunt", uncle: "uncle" };
+const parentOf = (name, is) => name + "'s " + (PARENT_IS[is] || "parent");
+const AGE_COLOR = { infant: "butter", toddler: "pink", preschool: "lilac", school: "mint", older: "sky" };
 const PRONOUNS = { she: "she/her", he: "he/him", they: "they/them" };
 const AGES = { infant: "Babies", toddler: "Toddlers", preschool: "Preschoolers", school: "Kids 5 to 7", older: "Kids 8 and up" };
 const WHO = { infant: ["Babies", "Under 1"], toddler: ["Toddlers", "Ages 1 and 2"], preschool: ["Preschoolers", "Ages 3 and 4"],
@@ -30,7 +33,7 @@ const WHO = { infant: ["Babies", "Under 1"], toddler: ["Toddlers", "Ages 1 and 2
 // Who a parent lets see their sitter's page. Each choice takes in the ones after it.
 const VISIBLE = { everyone: "Every member", school: "Parents at our schools, and parents we know", known: "Only parents we know" };
 const VISIBLE_MARK = { school: "Seen by your schools and parents you know", known: "Seen only by parents you know" };
-const LEVEL_TILE = { sitter: "On their own", helper: "Adult at home", with_adult: "With their parent" };
+const LEVEL_TILE = { sitter: "On Their Own", helper: "Mother's Helper", with_adult: "With Their Parent" };
 const TRAINING = { course: "Babysitting course", cpr: "CPR", first_aid: "First aid" };
 const RELATION = { hired: "I hired them", friend: "Family friend", neighbor: "Neighbor", coach: "Coach or teacher", other: "I know the family" };
 const STATUS = { sent: "Waiting for an answer", accepted: "Accepted", declined: "Declined", canceled: "Canceled" };
@@ -87,7 +90,7 @@ function esc(s) {
 }
 const plural = (n, one, many) => n + " " + (Number(n) === 1 ? one : many);
 const first = (name) => String(name || "").trim().split(/\s+/)[0] || "them";
-const sentence = (t) => t.charAt(0) + t.slice(1).toLowerCase();
+const capital = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 const list = (keys, labels) => (keys || []).map((k) => labels[k]).filter(Boolean).join(", ");
 
 // ---- dates. Days are YYYY-MM-DD strings, read in local time. ----
@@ -132,7 +135,7 @@ function hoursBetween(start, end) {
 }
 const fmtHours = (h) => (h === 1 ? "1 hour" : h + " hours");
 /** What a sitter costs an hour for this many kids. */
-const priceFor = (s, kids) => s.rate + s.rate_extra * (Math.max(1, Number(kids) || 1) - 1);
+const priceFor = (s, kids) => (s.rate || 0) + s.rate_extra * (Math.max(1, Number(kids) || 1) - 1);
 
 // ---- talking to the site ----
 
@@ -260,10 +263,11 @@ const radios = (legend, name, labels, chosen) => '<fieldset class="checks"><lege
 
 const person = (p) => (p ? '<a href="/members/' + esc(p.id) + '">' + esc(p.name || "A parent") + "</a>" : "");
 const persons = (ps) => (ps || []).map(person).join(", ");
-const gradeLine = (s) => esc(s.grade) + "th grade" + (PRONOUNS[s.pronouns] ? ", " + PRONOUNS[s.pronouns] : "");
+const gradeLine = (s) => esc([s.grade + "th Grade", PRONOUNS[s.pronouns], LEVEL_TILE[s.level]].filter(Boolean).join(" \u00b7 "));
 
 function marks(s) {
   const out = [];
+  if (s.draft) out.push('<li class="mark wait">Not published yet</li>');
   if (s.paused) out.push('<li class="mark off">Paused</li>');
   if (s.hidden) out.push('<li class="mark off">Hidden by the admin</li>');
   if (VISIBLE_MARK[s.visible_to]) out.push('<li class="mark">' + VISIBLE_MARK[s.visible_to] + "</li>");
@@ -292,10 +296,10 @@ function tile(s, { hours = null, kids = 1, foot = "" } = {}) {
   return '<li class="tile">' + heart(s) + '<div class="tile-head">' + avatar(s, "small") +
     '<div><div class="tile-top"><h2><a href="/sitters/' + esc(s.id) + '">' + esc(s.first_name) + "</a></h2>" +
     "<strong>" + (s.sits > 0 ? plural(s.sits, "sit", "sits") : "New") + "</strong></div>" +
-    '<p class="tile-sub">' + esc(s.grade + "th grade \u00b7 " + LEVEL_TILE[s.level]) + "</p></div></div>" +
+    '<p class="tile-sub">' + esc(s.grade + "th Grade \u00b7 " + LEVEL_TILE[s.level]) + "</p></div></div>" +
     marks(s) + words + '<div class="tile-end">' +
     (s.free ? '<p class="tile-free">' + icon("clock") + "Free " + esc(fmtTime(s.free[0])) + " to " + esc(fmtTime(s.free[1])) + "</p>" : "") +
-    '<p class="tile-price">' + cost + "</p>" + (foot ? '<div class="tile-foot">' + foot + "</div>" : "") + "</div></li>";
+    '<p class="tile-price">' + (s.rate == null ? "<span>No price yet</span>" : cost) + "</p>" + (foot ? '<div class="tile-foot">' + foot + "</div>" : "") + "</div></li>";
 }
 
 // One handler for every heart on every page.
@@ -403,12 +407,15 @@ const LONG_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Frid
  * Draws a calendar into box, a month at a time, from this month to a year
  * out. state(day) says what a day is: open to pick, struck through because
  * the sitter is not free, or dotted because its hours differ from the usual
- * week, with the words a screen reader gets. Days gone by cannot be picked.
+ * week, with the words a screen reader gets. Days gone by cannot be picked,
+ * unless from names an earlier date to begin at, for looking back. shows is
+ * the date to open on, and faces puts sitters' avatars under a day.
  */
-function calendar(box, { picked = "", months = 12, state, onPick }) {
+function calendar(box, { picked = "", months = 12, state, onPick, from = "", shows = "", onMonth }) {
   const now = today();
   const first = dateOf(now);
-  let shown = picked && picked >= now ? dateOf(picked) : first;
+  const open = from && from < now ? dateOf(from) : first;
+  let shown = shows ? dateOf(shows) : picked && picked >= now ? dateOf(picked) : first;
   shown = new Date(shown.getFullYear(), shown.getMonth(), 1);
   const last = new Date(first.getFullYear(), first.getMonth() + months, 1);
   function draw(focusDay) {
@@ -419,19 +426,20 @@ function calendar(box, { picked = "", months = 12, state, onPick }) {
     for (let i = 0; i < new Date(y, m, 1).getDay(); i++) cells.push("<span></span>");
     for (let d = 1; d <= new Date(y, m + 1, 0).getDate(); d++) {
       const day = y + "-" + pad(m + 1) + "-" + pad(d);
-      const st = day < now ? { open: false, struck: false, says: "" } : state(day);
+      const st = day < now && !from ? { open: false, struck: false, says: "" } : state(day);
       const says = LONG_DAYS[new Date(y, m, d).getDay()] + ", " + title.split(" ")[0] + " " + d + (st.says ? ", " + st.says : "");
-      cells.push('<button type="button" class="day' + (st.struck ? " struck" : "") + (st.dot ? " dot" : "") + (day < now ? " gone" : "") + '" data-day="' + day + '" aria-label="' + esc(says) + '"' +
-        (day === picked ? ' aria-pressed="true"' : "") + (st.open ? "" : " disabled") + ">" + d + "</button>");
+      cells.push('<button type="button" class="day' + (st.struck ? " struck" : "") + (st.dot ? " dot" : "") + (st.faces ? " busy" : day < now ? " gone" : "") + '" data-day="' + day + '" aria-label="' + esc(says) + '"' +
+        (day === picked ? ' aria-pressed="true"' : "") + (st.open ? "" : " disabled") + ">" + d + (st.faces ? '<span class="day-faces">' + st.faces.slice(0, 3).map((x) => avatar(x, "tiny")).join("") + "</span>" : "") + "</button>");
     }
     box.innerHTML = '<div class="cal"><div class="cal-head"><button type="button" class="round" data-move="-1" aria-label="Earlier month"' +
-      (shown <= new Date(first.getFullYear(), first.getMonth(), 1) ? " disabled" : "") + ">" + icon("left") + "</button>" +
+      (shown <= new Date(open.getFullYear(), open.getMonth(), 1) ? " disabled" : "") + ">" + icon("left") + "</button>" +
       '<h3 aria-live="polite">' + title + '</h3><button type="button" class="round" data-move="1" aria-label="Later month"' +
       (new Date(y, m + 1, 1) >= last ? " disabled" : "") + ">" + icon("right") + "</button></div>" +
       '<div class="cal-grid" aria-hidden="true">' + ["S", "M", "T", "W", "T", "F", "S"].map((d) => "<span>" + d + "</span>").join("") + "</div>" +
       '<div class="cal-grid">' + cells.join("") + "</div></div>";
     for (const b of $$("[data-move]", box)) b.addEventListener("click", () => {
       shown = new Date(y, m + Number(b.dataset.move), 1);
+      picked = onMonth ? "" : picked;
       draw();
       const again = $('[data-move="' + b.dataset.move + '"]', box);
       (again.disabled ? $("[data-move]:not([disabled])", box) : again).focus();
@@ -441,6 +449,7 @@ function calendar(box, { picked = "", months = 12, state, onPick }) {
       draw(picked);
       onPick(picked);
     });
+    if (onMonth && !focusDay) onMonth(y + "-" + pad(m + 1), title);
     if (focusDay) { const b = $('[data-day="' + focusDay + '"]', box); if (b) b.focus(); }
   }
   draw();
@@ -810,7 +819,7 @@ function requestDialog(s, pick) {
     body: '<p class="quote">' + esc(fmtSpan(pick)) + ". " + plural(pick.kids, "kid", "kids") + ". $" + Math.round(priceFor(s, pick.kids) * hours) + ".</p>" +
       field("Kids' ages", '<input type="text" name="kid_ages" maxlength="80">') +
       (s.level === "sitter" ? '<label class="check"><input type="checkbox" name="parent_home"><span>An adult will be home</span></label>' : "") +
-      field("Message to " + who, '<textarea name="note" maxlength="1000"></textarea>'),
+      field("Message to " + parentOf(s.first_name, s.parent_is), '<textarea name="note" maxlength="1000"></textarea>'),
     submit: "Send request",
     work: async (v) => {
       const r = await api("send_request", { ...v, sitter_id: s.id, day: pick.day, start: pick.start, end: pick.end, kids: pick.kids });
@@ -821,8 +830,8 @@ function requestDialog(s, pick) {
 }
 
 /** Writes to another parent with no date asked for. what names a sitter of theirs, or their account. */
-function messageDialog(what, parent) {
-  const who = first(parent.name);
+function messageDialog(what, parent, called) {
+  const who = called || first(parent.name);
   dialog({
     title: "Message " + who,
     body: field("Message", '<textarea name="body" maxlength="2000" required></textarea>'),
@@ -884,37 +893,38 @@ async function sitterPage(id) {
   const area = s.mine || s.in_area == null ? "" : s.in_area ? '<p class="yes">' + icon("check") + "Comes to " + place + "</p>"
     : '<p class="note">' + esc(s.first_name) + " does not come to " + place + ".</p>";
   const book = s.mine
-    ? '<p class="price"><strong>$' + esc(s.rate) + '</strong> <span>an hour</span></p><a class="btn primary" href="/family/' + esc(s.id) + '">Availability</a><a class="btn" href="/family">Edit in My family</a>'
+    ? '<p class="price"><strong>$' + esc(s.rate) + '</strong> <span>an hour</span></p><a class="btn primary" href="/family/' + esc(s.id) + '">Availability</a><a class="btn" href="/family/' + esc(s.id) + '/edit/name">Edit</a>'
     : '<p class="price"><strong id="b-price"></strong> <span id="b-unit"></span></p>' +
       '<div class="book-grid"><button type="button" class="book-cell wide" id="b-day"><span>Date</span><strong></strong></button>' +
       '<label class="book-cell"><span>Start</span><select id="b-start"></select></label>' +
       '<label class="book-cell"><span>End</span><select id="b-end"></select></label>' +
       '<label class="book-cell wide"><span>Kids</span><select id="b-kids">' + options(Array.from({ length: s.max_kids }, (_, i) => [i + 1, plural(i + 1, "kid", "kids")]), pick.kids) + "</select></label></div>" +
       area + '<button type="button" class="btn primary" id="ask"' + (s.in_area === false ? " disabled" : "") + ">Request</button>" +
-      '<p class="sub small center">' + esc(who) + " answers each request.</p>" +
       '<p class="book-sum" id="b-sum" role="status"></p>' +
       (s.my_request ? '<a class="btn" href="/requests/' + esc(s.my_request) + '">Open your request</a>' : "") +
-      '<button type="button" class="btn" id="msg">Message ' + esc(who) + "</button>";
+      '<button type="button" class="btn" id="msg">Message ' + esc(parentOf(s.first_name, s.parent_is)) + "</button>" +
+      '<p class="sub small center">' + esc(parentOf(s.first_name, s.parent_is)) + ", " + esc(who) + ", answers messages.</p>";
   const num = (n, label) => "<div><dt>" + label + "</dt><dd>" + esc(n) + "</dd></div>";
   return {
     title: s.first_name,
     html: '<a class="back" href="/sitters' + queryString(q) + '">Find a sitter</a><div class="profile"><div class="profile-head">' +
-      '<div class="head"><div class="who">' + avatar(s, "small") + "<div><h1>" + esc(s.first_name) + '</h1><p class="lead">' + gradeLine(s) + ", " + esc(LEVEL_SHORT[s.level]) + "</p></div></div>" + heart(s, true) + "</div>" +
+      '<div class="head"><div class="who">' + avatar(s, "small") + "<div><h1>" + esc(s.first_name) + '</h1><p class="lead">' + gradeLine(s) + "</p></div></div>" + heart(s, true) + "</div>" +
       marks(s) + "</div>" +
       '<div class="profile-side"><div class="sticky"><div class="book">' + book + "</div></div></div>" +
       '<div class="profile-body"><dl class="record">' + num(s.sits, s.sits === 1 ? "sit here" : "sits here") + num(s.families, s.families === 1 ? "family" : "families") +
       num(s.repeat, "would hire again") + num(s.recs, s.recs === 1 ? "recommendation" : "recommendations") + "</dl>" +
       '<section class="block"><h2>When ' + esc(s.first_name) + ' is free</h2><div id="cal"></div><p class="sub" id="cal-says" role="status"></p></section>' +
       '<ul class="rows block">' +
-      row(LEVEL_ICON[s.level], esc(LEVEL[s.level]), "Up to " + plural(s.max_kids, "kid", "kids") + " at once") +
+      row(LEVEL_ICON[s.level], esc(LEVEL[s.level]), LEVEL_SAYS[s.level] + "Up to " + plural(s.max_kids, "kid", "kids") + " at once") +
       row("clock", "Up to " + fmtHours(s.max_hours) + " at a time", s.level === "with_adult" ? "Comes and goes with their parent" : s.needs_ride ? "Needs a ride home" : "Gets home on their own") +
-      row("one", '<span class="names">' + person(s.parent) + "</span> is " + esc(s.first_name) + "'s parent",
-        "Joined " + esc(fmtMonth(s.since)) + (s.parent.verified ? ". ID checked." : "") + (s.invited_by.length ? '</span><span class="names">Invited by ' + persons(s.invited_by) : "")) +
+      row("one", '<span class="names">' + person(s.parent) + "</span> is " + esc(parentOf(s.first_name, s.parent_is)),
+        "Joined " + esc(fmtMonth(s.since)) + (s.parent.verified ? ". ID checked." : "")) +
+      (s.hired ? row("clock", '<span class="names"><a href="/hired/' + esc(s.id) + '">You hired ' + esc(s.first_name) + " " + (s.hired === 1 ? "once" : s.hired === 2 ? "twice" : s.hired + " times") + "</a></span>", "") : "") +
       "</ul>" + (s.about ? '<p class="prose">' + esc(s.about) + "</p>" : "") +
       (s.ages.length ? '<section class="block"><h2>Ages</h2><ul class="ages">' + Object.keys(WHO).filter((k) => s.ages.includes(k)).map((k) =>
-        '<li class="age-' + k + '"><strong>' + WHO[k][0] + "</strong><span>" + WHO[k][1] + "</span></li>").join("") + "</ul></section>" : "") +
+        '<li class="age-' + k + '">' + pic(k) + "<strong>" + WHO[k][0] + "</strong><span>" + WHO[k][1] + "</span></li>").join("") + "</ul></section>" : "") +
       (s.training.length ? '<section class="block"><h2>Training</h2><ul class="tags">' + s.training.map((t) => "<li>" + icon("check") + esc(TRAINING[t]) + "</li>").join("") +
-        '</ul><p class="sub small block-s">As told by ' + esc(who) + "</p></section>" : "") +
+        "</ul></section>" : "") +
       '<section class="block"><h2>Recommended by</h2>' +
       (s.recommendations.length ? "<ul>" + s.recommendations.map((r) => '<li class="rec"><p><span class="names">' + person(r.author) + "</span>, " +
         esc(relationSays(r.relation, s.first_name)) + "</p>" + (r.note ? "<p>" + esc(r.note) + "</p>" : "") + '<p class="sub small">' + esc(fmtStamp(r.at)) + "</p></li>").join("") + "</ul>"
@@ -980,7 +990,7 @@ async function sitterPage(id) {
         if (!pick.start || !pick.end) { toast("Choose a start and an end."); (pick.start ? en : st).focus(); return; }
         requestDialog(s, pick);
       });
-      $("#msg").addEventListener("click", () => messageDialog({ sitter_id: s.id }, s.parent));
+      $("#msg").addEventListener("click", () => messageDialog({ sitter_id: s.id }, s.parent, parentOf(s.first_name, s.parent_is)));
       draw();
     },
   };
@@ -996,7 +1006,7 @@ async function requestsPage() {
     html: '<div class="head"><h1>Messages</h1></div>' + (requests.length ? '<ul class="threads">' + requests.map((r) =>
       '<li class="thread"><a href="/requests/' + esc(r.id) + '"><span class="thread-title">' + esc(title(r)) + "</span>" +
       '<span class="marks">' + (r.unread ? '<span class="mark new">New</span>' : "") + (r.status === "chat" ? "" : '<span class="mark ' + esc(r.status) + '">' + esc(STATUS[r.status]) + "</span>") + "</span>" +
-      '<span class="thread-preview">' + (r.status === "chat" ? "" : (r.asked ? "You asked " : "From ") + esc(r.other.name) + (r.preview ? ". " : "")) + esc(r.preview || "") + "</span></a></li>").join("") + "</ul>"
+      '<span class="thread-preview">' + (r.status === "chat" ? "" : (r.asked ? "You asked " : "From ") + esc(r.other.name) + (r.parent_is && r.sitter ? ", " + esc(parentOf(r.sitter, r.parent_is)) : "") + (r.preview ? ". " : "")) + esc(r.preview || "") + "</span></a></li>").join("") + "</ul>"
       : '<p class="empty">Nothing yet. <a href="/sitters">Find a sitter</a></p>'),
   };
 }
@@ -1034,9 +1044,9 @@ async function requestPage(id) {
   const hours = hoursBetween(r.start, r.end);
   const about = r.sitter_id ? '<a href="/sitters/' + esc(r.sitter_id) + '">' + esc(r.sitter) + "</a>" : esc(r.sitter);
   const left = r.status === "chat"
-    ? '<h1 class="names">' + person(r.other) + "</h1>" + (r.sitter ? '<p class="sub names">About ' + about + "</p>" : "")
+    ? '<h1 class="names">' + person(r.other) + "</h1>" + (r.sitter ? '<p class="sub names">' + (r.parent_is ? about + "'s " + esc(PARENT_IS[r.parent_is] || "parent") : "About " + about) + "</p>" : "")
     : "<h1>" + about + "</h1>" +
-      '<p class="sub names">' + (r.asked ? "You asked " : "") + person(r.other) + (r.asked ? "" : " asked") + "</p>" +
+      '<p class="sub names">' + (r.asked ? "You asked " : "") + person(r.other) + (r.parent_is ? ", " + esc(parentOf(r.sitter, r.parent_is)) : "") + (r.asked ? "" : " asked") + "</p>" +
       '<dl class="facts block">' + (when ? "<dt>When</dt><dd>" + esc(when) + "</dd>" : "") +
       "<dt>Kids</dt><dd>" + esc(r.kids) + (r.kid_ages ? ", ages " + esc(r.kid_ages) : "") + "</dd>" +
       (r.rate != null ? "<dt>Rate</dt><dd>$" + esc(r.rate) + " an hour" + (hours ? ", $" + esc(Math.round(r.rate * hours)) + " for " + fmtHours(hours) : "") + "</dd>" : "") +
@@ -1133,80 +1143,263 @@ function accountForm(schools, welcome) {
   };
 }
 
-function sitterDialog(s) {
-  const v = s || { first_name: "", pronouns: "", avatar: "bear", color: "sky", grade: 9, level: "helper", rate: "", rate_extra: 0, travel_miles: 1, zips: [],
-    ages: [], max_kids: 2, training: [], helps: [], skills: "", needs_ride: false, about: "", paused: false, visible_to: "everyone" };
-  const miles = v.travel_miles == null ? "" : String(v.travel_miles);
-  const far = [["", "Only the ZIP codes named"]].concat(MILES);
-  if (!far.some(([m]) => m === miles)) far.push([miles, miles + " miles"]);
-  const d = dialog({
-    title: s ? "Edit " + s.first_name : "Add a sitter",
-    body: '<div class="row">' + field("First name", '<input type="text" name="first_name" maxlength="40" required value="' + esc(v.first_name) + '">') +
-      field("Grade", '<select name="grade">' + options([6, 7, 8, 9, 10, 11, 12].map((g) => [g, g + "th"]), v.grade) + "</select>") +
-      field("Pronouns", '<select name="pronouns">' + options([["", "Not shown"]].concat(Object.entries(PRONOUNS)), v.pronouns) + "</select>") + "</div>" +
+// ---- adding a sitter, and changing one: a step at a time ----
+
+// Small pictures for the choices, drawn here like the avatars.
+const PIC = {
+  helper: '<path d="M8 38 40 12l32 26" fill="none" stroke="#0b7a6e" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 36v32h48V36L40 17z" fill="#fff"/><circle cx="31" cy="40" r="6" fill="#8a5a3b"/><path d="M21 68c0-12 3-19 10-19s10 7 10 19z" fill="#e8743b"/><circle cx="50" cy="47" r="5" fill="#c98f5e"/><path d="M42 68c0-9 3-14 8-14s8 5 8 14z" fill="#0b7a6e"/>',
+  sitter: '<circle cx="34" cy="26" r="9" fill="#8a5a3b"/><path d="M18 70c0-21 5-32 16-32s16 11 16 32z" fill="#0b7a6e"/><circle cx="57" cy="44" r="6.5" fill="#c98f5e"/><path d="M47 70c0-11 3-17 10-17s10 6 10 17z" fill="#f2a03d"/>',
+  with_adult: '<circle cx="24" cy="22" r="8.5" fill="#6d4630"/><path d="M9 70c0-24 5-37 15-37s15 13 15 37z" fill="#5b6fb0"/><circle cx="47" cy="30" r="7.5" fill="#8a5a3b"/><path d="M34 70c0-19 4-29 13-29s13 10 13 29z" fill="#0b7a6e"/><circle cx="66" cy="48" r="5.5" fill="#c98f5e"/><path d="M58 70c0-9 2-14 8-14s8 5 8 14z" fill="#f2a03d"/>',
+  infant: '<path d="M34 10c0-4 12-4 12 0v8H34z" fill="#e8743b"/><rect x="28" y="18" width="24" height="9" rx="3" fill="#0b7a6e"/><rect x="25" y="27" width="30" height="43" rx="9" fill="#fff"/><path d="M25 44h30v17a9 9 0 0 1-9 9H34a9 9 0 0 1-9-9z" fill="#f6dfb4"/><path d="M47 36h8M49 44h6M47 52h8" stroke="#2a2f36" stroke-width="2"/>',
+  toddler: '<rect x="37" y="10" width="6" height="58" rx="3" fill="#c98f5e"/><rect x="14" y="58" width="52" height="12" rx="6" fill="#5b6fb0"/><rect x="19" y="46" width="42" height="12" rx="6" fill="#0b7a6e"/><rect x="24" y="34" width="32" height="12" rx="6" fill="#f2a03d"/><rect x="29" y="22" width="22" height="12" rx="6" fill="#e8743b"/>',
+  preschool: '<rect x="12" y="42" width="27" height="27" rx="4" fill="#e8743b"/><rect x="41" y="42" width="27" height="27" rx="4" fill="#0b7a6e"/><rect x="27" y="13" width="27" height="27" rx="4" fill="#f2a03d"/><circle cx="25.5" cy="55.5" r="6" fill="#fff"/><path d="m54.5 48 7 13h-14z" fill="#fff"/><path d="M34 20h13v13H34z" fill="#fff"/>',
+  school: '<path d="M30 18c0-11 20-11 20 0" fill="none" stroke="#2a2f36" stroke-width="4"/><rect x="18" y="17" width="44" height="53" rx="14" fill="#e8743b"/><rect x="26" y="42" width="28" height="19" rx="5" fill="#f2a03d"/><path d="M26 49h28" stroke="#2a2f36" stroke-width="2"/><rect x="31" y="26" width="18" height="7" rx="3.5" fill="#fff"/>',
+  older: '<circle cx="40" cy="40" r="29" fill="#fff" stroke="#2a2f36" stroke-width="3"/><path d="m40 28 11 8-4 13H33l-4-13z" fill="#2a2f36"/><path d="M40 28V12M51 36l15-6M47 49l9 13M33 49l-9 13M29 36l-15-6" stroke="#2a2f36" stroke-width="3"/>',
+  course: '<rect x="10" y="14" width="60" height="42" rx="5" fill="#fff"/><path d="M20 26h32M20 35h24" stroke="#77858f" stroke-width="3.5" stroke-linecap="round"/><path d="m49 52-3 20 9-6 9 6-3-20z" fill="#e8743b"/><circle cx="55" cy="46" r="11" fill="#f2a03d"/>',
+  cpr: '<path d="M40 70S10 52 10 30a16 16 0 0 1 30-8 16 16 0 0 1 30 8c0 22-30 40-30 40z" fill="#d9465f"/><path d="M14 40h15l6-13 9 25 6-12h16" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
+  first_aid: '<path d="M30 24v-7c0-3 2-5 5-5h10c3 0 5 2 5 5v7" fill="none" stroke="#2a2f36" stroke-width="4"/><rect x="9" y="23" width="62" height="45" rx="9" fill="#d9465f"/><path d="M35 33h10v8h8v10h-8v8H35v-8h-8V41h8z" fill="#fff"/>',
+  homework: '<path d="M40 24c-8-7-18-8-29-6v44c11-2 21-1 29 6 8-7 18-8 29-6V18c-11-2-21-1-29 6z" fill="#fff"/><path d="M40 24v44" stroke="#77858f" stroke-width="3"/><path d="M19 30c5 0 9 1 13 3M19 41c5 0 9 1 13 3" stroke="#77858f" stroke-width="3" fill="none" stroke-linecap="round"/><path d="m50 53 3-10 16-19 7 6-16 19z" fill="#f2a03d"/>',
+  bedtime: '<path d="M51 52A26 26 0 0 1 32 11a30 30 0 1 0 37 38 26 26 0 0 1-18 3z" fill="#5b6fb0"/><path d="m55 14 2.5 6.5L64 23l-6.5 2.5L55 32l-2.5-6.5L46 23l6.5-2.5z" fill="#f2a03d"/>',
+  dinner: '<path d="M13 36h54v18a14 14 0 0 1-14 14H27a14 14 0 0 1-14-14z" fill="#0b7a6e"/><path d="M5 42h8M67 42h8" stroke="#0b7a6e" stroke-width="6" stroke-linecap="round"/><rect x="10" y="29" width="60" height="7" rx="3.5" fill="#2a2f36"/><path d="M30 22c-4-5 4-7 0-12M42 22c-4-5 4-7 0-12M54 22c-4-5 4-7 0-12" fill="none" stroke="#77858f" stroke-width="3.5" stroke-linecap="round"/>',
+  everyone: '<circle cx="40" cy="22" r="8" fill="#8a5a3b"/><path d="M26 52c0-14 4-20 14-20s14 6 14 20z" fill="#0b7a6e"/><circle cx="17" cy="34" r="7" fill="#c98f5e"/><path d="M5 66c0-15 3-23 12-23s12 8 12 23z" fill="#e8743b"/><circle cx="63" cy="34" r="7" fill="#6d4630"/><path d="M51 66c0-15 3-23 12-23s12 8 12 23z" fill="#5b6fb0"/>',
+  at_school: '<path d="M40 8v14" stroke="#2a2f36" stroke-width="3"/><path d="M41 8h16l-5 5 5 5H41z" fill="#e8743b"/><path d="M20 36 40 20l20 16v34H20z" fill="#f2a03d"/><path d="M6 44h14v26H6zM60 44h14v26H60z" fill="#f6dfb4"/><path d="M34 54h12v16H34z" fill="#0b7a6e"/><circle cx="40" cy="38" r="6" fill="#fff"/><path d="M40 34v4h3" stroke="#2a2f36" stroke-width="2" fill="none"/>',
+  known: '<circle cx="27" cy="26" r="9" fill="#8a5a3b"/><path d="M10 68c0-20 5-30 17-30 8 0 13 5 15 13" fill="#0b7a6e"/><path d="M10 68h32V48z" fill="#0b7a6e"/><circle cx="54" cy="26" r="9" fill="#c98f5e"/><path d="M38 68c0-20 5-30 16-30s16 10 16 30z" fill="#5b6fb0"/><path d="M40 62s-9-5-9-11a5 5 0 0 1 9-3 5 5 0 0 1 9 3c0 6-9 11-9 11z" fill="#fff"/>',
+};
+const pic = (key) => '<svg viewBox="0 0 80 80" aria-hidden="true" focusable="false">' + PIC[key] + "</svg>";
+
+/** A large button to choose, with a picture, a name and what it means. */
+const choice = (type, name, value, on, key, color, title, says) => '<label class="choice"><input type="' + type + '"' + (type === "checkbox" ? " data-many" : "") + ' name="' + name + '" value="' + value + '"' + (on ? " checked" : "") + ">" +
+  '<span class="choice-in"><span class="choice-pic bg-' + color + '">' + pic(key) + "</span><span><strong>" + esc(title) + "</strong>" + (says ? "<small>" + esc(says) + "</small>" : "") + "</span></span></label>";
+const choices = (legend, html, cls = "") => '<fieldset class="choices ' + cls + '"><legend' + (legend ? "" : ' class="sr"') + ">" + esc(legend || "Choose") + "</legend>" + html + "</fieldset>";
+/** Short choices as a row of buttons: a grade, a number, a distance. */
+const picks = (legend, name, pairs, chosen) => '<fieldset class="picks"><legend>' + esc(legend) + "</legend>" + pairs.map(([v, l]) =>
+  '<label><input type="radio" name="' + name + '" value="' + esc(v) + '"' + (String(v) === String(chosen) ? " checked" : "") + "><span>" + esc(l) + "</span></label>").join("") + "</fieldset>";
+
+// The hours of a usual week, shared by the form's step and the availability page.
+const weekRow = (s, i) => {
+  const h = s.hours[i];
+  return '<div class="dayrow"><label class="check"><input type="checkbox" name="on' + i + '"' + (h ? " checked" : "") + "><span>" + LONG_DAYS[i] + "</span></label>" +
+    '<select name="s' + i + '" aria-label="' + LONG_DAYS[i] + ' start">' + options(halfHours("06:00", "23:00"), h ? h[0] : "16:00") + "</select>" +
+    '<select name="e' + i + '" aria-label="' + LONG_DAYS[i] + ' end">' + options(halfHours("06:30", "23:30"), h ? h[1] : "20:00") + "</select></div>";
+};
+const weekFields = (s) => '<div class="block-s">' + [1, 2, 3, 4, 5, 6, 0].map((i) => weekRow(s, i)).join("") + "</div>" +
+  field("Longest sit", '<select name="max_hours">' + options(Array.from({ length: 12 }, (_, i) => [i + 1, fmtHours(i + 1)]), s.max_hours) + "</select>");
+function readWeek(v) {
+  const hours = {};
+  for (let i = 0; i < 7; i++) {
+    if (!v["on" + i]) continue;
+    if (!hoursBetween(v["s" + i], v["e" + i])) throw new Error(LONG_DAYS[i] + " has to end after it starts.");
+    hours[i] = [v["s" + i], v["e" + i]];
+  }
+  return { hours, max_hours: v.max_hours };
+}
+
+const NEW_SITTER = { first_name: "", parent_is: "", pronouns: "", avatar: "bear", color: "sky", grade: "", level: "", rate: null, rate_extra: 0, travel_miles: 1, zips: [],
+  ages: [], max_kids: 2, training: [], helps: [], skills: "", needs_ride: false, about: "", paused: false, visible_to: "everyone", hours: {}, max_hours: 4, draft: true, steps: [] };
+
+// Each step: its name in the list, its question, its fields, and what it
+// gives back to be saved. ask() may refuse with a sentence.
+const STEPS = [
+  { key: "name", label: "Name", title: () => "Who is babysitting?",
+    html: (v) => field("Student's first name", '<input type="text" name="first_name" maxlength="40" autocomplete="off" required value="' + esc(v.first_name) + '">') +
+      picks("Grade", "grade", [6, 7, 8, 9, 10, 11, 12].map((g) => [g, g + "th"]), v.grade) +
+      picks("You are their", "parent_is", Object.entries(PARENT_IS).map(([k, l]) => [k, capital(l)]), v.parent_is) +
+      picks("Pronouns", "pronouns", [["", "Not shown"]].concat(Object.entries(PRONOUNS)), v.pronouns),
+    ask: (f) => {
+      if (!f.first_name) throw new Error("Enter the student's first name.");
+      if (!f.grade) throw new Error("Choose a grade.");
+      if (!f.parent_is) throw new Error("Choose what you are to them.");
+      return f;
+    } },
+  { key: "kind", label: "Kind of sitter", title: (n) => "How will " + n + " babysit?",
+    html: (v) => choices("", choice("radio", "level", "helper", v.level === "helper", "helper", "peach", "Mother's helper", "An adult is at home the whole time.") +
+      choice("radio", "level", "sitter", v.level === "sitter", "sitter", "mint", "On their own", "They are the one in charge while the parents are out.") +
+      choice("radio", "level", "with_adult", v.level === "with_adult", "with_adult", "lilac", "With their parent", "You go along and stay.")),
+    ask: (f) => { if (!f.level) throw new Error("Choose one."); return f; } },
+  { key: "kids", label: "Kids", title: (n) => "Which kids can " + n + " watch?",
+    html: (v) => choices("", Object.keys(WHO).map((k) => choice("checkbox", "ages", k, v.ages.includes(k), k, AGE_COLOR[k], WHO[k][0], WHO[k][1])).join(""), "small") +
+      picks("Most kids at once", "max_kids", [1, 2, 3, 4, 5, 6].map((n) => [n, n]), v.max_kids) },
+  { key: "price", label: "Price", title: (n) => "What does " + n + " charge?",
+    html: (v) => '<div class="row">' + field("Dollars an hour, one kid", '<input type="number" name="rate" min="0" max="200" step="1" inputmode="numeric" value="' + esc(v.rate) + '">') +
+      field("Each additional kid adds", '<input type="number" name="rate_extra" min="0" max="50" step="1" inputmode="numeric" value="' + esc(v.rate_extra) + '">') + "</div>" +
+      '<p class="quote block-s" id="price-says" role="status"></p>',
+    ask: (f) => { if (f.rate === "") throw new Error("Enter an hourly rate."); return { ...f, rate_extra: f.rate_extra || "0" }; } },
+  { key: "area", label: "Area", title: (n) => "How far will " + n + " go?",
+    html: (v) => {
+      const miles = v.travel_miles == null ? "" : String(Number(v.travel_miles));
+      const far = MILES.concat([["", "Only certain ZIP codes"]]);
+      if (!far.some(([m]) => m === miles)) far.unshift([miles, miles + " miles"]);
+      return (S.me.located ? "" : '<p class="note">Distance is measured from your home. <a href="/account">Add your address</a></p>') +
+        picks("From your home", "travel_miles", far, miles) +
+        field("ZIP codes they also go to", '<input type="text" name="zips" inputmode="numeric" value="' + esc(v.zips.join(", ")) + '">') +
+        '<label class="check"><input type="checkbox" name="needs_ride"' + (v.needs_ride ? " checked" : "") + "><span>Needs a ride home</span></label>" +
+        '<p class="sub small block-s">Other parents never see the distance or the ZIP codes, only whether a sitter comes to their address.</p>';
+    },
+    ask: (f) => {
+      const zips = f.zips.split(/[\s,;]+/).filter(Boolean);
+      if (zips.some((z) => !/^\d{5}$/.test(z))) throw new Error("Each ZIP code is 5 digits.");
+      return { ...f, zips };
+    } },
+  { key: "hours", label: "Hours", title: (n) => "When is " + n + " free in a usual week?", html: weekFields, save: (id, f) => api("set_hours", { id, ...readWeek(f) }) },
+  { key: "training", label: "Training and help", title: (n) => "What has " + n + " learned?",
+    html: (v) => choices("Training", choice("checkbox", "training", "course", v.training.includes("course"), "course", "butter", "Babysitting course", "Red Cross, a hospital, or a school class.") +
+      choice("checkbox", "training", "cpr", v.training.includes("cpr"), "cpr", "pink", "CPR", "A certificate that has not run out.") +
+      choice("checkbox", "training", "first_aid", v.training.includes("first_aid"), "first_aid", "peach", "First aid", "Cuts, burns, choking, allergies."), "small") +
+      choices("Can also help with", choice("checkbox", "helps", "homework", v.helps.includes("homework"), "homework", "sky", "Homework") +
+      choice("checkbox", "helps", "bedtime", v.helps.includes("bedtime"), "bedtime", "lilac", "Bedtime") +
+      choice("checkbox", "helps", "dinner", v.helps.includes("dinner"), "dinner", "mint", "Making dinner"), "small") +
+      field("Skills", '<input type="text" name="skills" maxlength="200" value="' + esc(v.skills) + '">', "Such as lifeguard, plays piano, speaks Spanish.") },
+  { key: "about", label: "About", title: (n) => "What should other parents know about " + n + "?",
+    html: (v) => field("About", '<textarea name="about" maxlength="600">' + esc(v.about) + "</textarea>") +
       '<fieldset class="checks faces" id="faces"><legend>Avatar</legend>' + Object.entries(AVATARS).map(([k, a]) => '<label><input type="radio" name="avatar" value="' + k + '"' + (k === v.avatar ? " checked" : "") + ">" +
         avatar({ avatar: k, color: v.color }) + '<span class="sr">' + a[0] + "</span></label>").join("") + "</fieldset>" +
       '<fieldset class="checks faces swatches"><legend>Background</legend>' + Object.entries(COLORS).map(([k, l]) => '<label><input type="radio" name="color" value="' + k + '"' + (k === v.color ? " checked" : "") + ">" +
-        '<span class="ava bg-' + k + '"></span><span class="sr">' + l + "</span></label>").join("") + "</fieldset>" +
-      radios("Kind", "level", LEVEL_FORM, v.level) +
-      '<div class="row">' + field("Dollars an hour, one kid", '<input type="number" name="rate" min="0" max="200" step="1" inputmode="numeric" required value="' + esc(v.rate) + '">') +
-      field("Each additional kid adds", '<input type="number" name="rate_extra" min="0" max="50" step="1" inputmode="numeric" value="' + esc(v.rate_extra) + '">') +
-      field("Most kids at once", '<select name="max_kids">' + options([1, 2, 3, 4, 5, 6].map((n) => [n, n]), v.max_kids) + "</select>") + "</div>" +
-      '<div class="row">' + field("How far from home they go", '<select name="travel_miles">' + options(far, miles) + "</select>") +
-      field("ZIP codes they also go to", '<input type="text" name="zips" inputmode="numeric" value="' + esc(v.zips.join(", ")) + '">') + "</div>" +
-      '<p class="sub small">Other parents never see this. A search only tells them whether a sitter comes to their address.</p>' +
-      (S.me.located ? "" : '<p class="note">Add your home address under You, so the distance has somewhere to start.</p>') +
-      checks("Ages they can watch", "ages", AGES, v.ages, "inline") +
-      checks("Training", "training", TRAINING, v.training, "inline") +
-      '<label class="check"><input type="checkbox" name="needs_ride"' + (v.needs_ride ? " checked" : "") + "><span>Needs a ride home</span></label>" +
-      field("About", '<textarea name="about" maxlength="600">' + esc(v.about) + "</textarea>") +
-      checks("Can also help with", "helps", HELPS, v.helps, "inline") +
-      field("Skills", '<input type="text" name="skills" maxlength="200" value="' + esc(v.skills) + '">', "Such as lifeguard, plays piano, speaks Spanish.") +
-      field("Who can see this page", '<select name="visible_to">' + options(Object.entries(VISIBLE), v.visible_to || "everyone") + "</select>",
-        "The parents you know are the ones you invited, the ones who invited you, the ones found in your contacts, and the ones who have hired " + (s ? esc(s.first_name) : "them") + "." +
-        (S.me.schools.length ? "" : " You have not added a school to your profile yet.")) +
-      (s ? '<label class="check"><input type="checkbox" name="paused"' + (v.paused ? " checked" : "") + "><span>Paused, so other families do not see this page</span></label>" : ""),
-    submit: "Save",
-    left: s ? '<button type="button" class="btn danger left" id="drop">Remove</button>' : "",
-    work: async (f) => {
-      if (!f.first_name) throw new Error("Enter the sitter's first name.");
-      if (f.rate === "") throw new Error("Enter an hourly rate.");
-      const zips = f.zips.split(/[\s,;]+/).filter(Boolean);
-      if (zips.some((z) => !/^\d{5}$/.test(z))) throw new Error("Each ZIP code is 5 digits.");
-      const r = await api("save_sitter", { ...f, zips, rate_extra: f.rate_extra || "0", id: s ? s.id : undefined });
-      await loadMe();
-      // A new sitter is free at no time yet, so their hours come next.
-      if (!s) return go("/family/" + r.id);
-      toast("Saved");
-      render();
+        '<span class="ava bg-' + k + '"></span><span class="sr">' + l + "</span></label>").join("") + "</fieldset>" },
+  { key: "seen", label: "Who sees it", title: (n) => "Who can see " + n + "'s page?",
+    html: (v) => choices("", choice("radio", "visible_to", "everyone", v.visible_to === "everyone", "everyone", "mint", "Every member", "Anyone who was invited to the site.") +
+      choice("radio", "visible_to", "school", v.visible_to === "school", "at_school", "sky", "Our schools and parents we know", S.me.schools.length ? S.me.schools.map((x) => x.name).join(", ") : "Your profile has no school yet.") +
+      choice("radio", "visible_to", "known", v.visible_to === "known", "known", "pink", "Only parents we know", "Parents you invited, who invited you, who are in your contacts, or who have hired " + v.first_name + ".")) +
+      (v.draft ? "" : '<label class="check"><input type="checkbox" name="paused"' + (v.paused ? " checked" : "") + "><span>Paused, so other families do not see this page</span></label>") },
+];
+const nextStep = (s) => (STEPS.find((x) => !s.steps.includes(x.key)) || STEPS[STEPS.length - 1]).key;
+
+async function sitterFormPage(id, key) {
+  let v = NEW_SITTER;
+  if (id) {
+    v = (await api("family")).sitters.find((x) => x.id === id);
+    if (!v) return notFound();
+  }
+  const at = Math.max(0, STEPS.findIndex((x) => x.key === key));
+  const step = STEPS[at];
+  const last = at === STEPS.length - 1;
+  const link = (i) => "/family/" + id + "/edit/" + STEPS[i].key;
+  const todo = STEPS.filter((x) => x !== step && !v.steps.includes(x.key));
+  const saved = (x) => v.steps.includes(x.key);
+  const steps = '<ol class="steps">' + STEPS.map((x, i) => '<li><button type="button" data-to="' + i + '"' + (x === step ? ' aria-current="step"' : "") + (id ? "" : i ? " disabled" : "") + ">" +
+    '<span class="step-dot' + (saved(x) ? " done" : "") + '">' + (saved(x) ? icon("check") : i + 1) + "</span><span>" + x.label + (saved(x) && v.draft ? '<span class="sr">, done</span>' : "") + "</span></button></li>").join("") + "</ol>";
+  return {
+    title: v.draft ? "Add a sitter" : "Edit " + v.first_name,
+    html: '<a class="back" href="/family">My family</a><div class="wizard"><nav class="wizard-steps" aria-label="Steps">' + steps + "</nav>" +
+      '<form id="step" novalidate>' + (v.draft ? '<p class="sub">Step ' + (at + 1) + " of " + STEPS.length + "</p>" : "") + "<h1>" + esc(step.title(v.first_name)) + '</h1><div class="block-s">' + step.html(v) + "</div>" +
+      (last && v.draft && todo.length ? '<div class="note block"><strong>Not filled in yet</strong><div class="actions">' + todo.map((x) => '<button type="button" class="btn" data-to="' + STEPS.indexOf(x) + '">' + x.label + "</button>").join("") + "</div></div>" : "") +
+      '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions wizard-foot">' +
+      (v.draft && at ? '<button type="button" class="btn" data-to="' + (at - 1) + '">Back</button>' : "") +
+      (v.draft && id ? (last ? '<a class="btn" href="/family">Finish later</a>' : '<button type="button" class="linkish" id="skip">Skip for now</button>') : "") +
+      '<button type="submit" class="btn primary">' + (!v.draft ? "Save" : last ? "Publish" : "Continue") + "</button></div>" +
+      (id ? '<button type="button" class="linkish bad" id="drop">Remove ' + esc(v.first_name) + "'s page</button>" : "") + "</form></div>",
+    bind() {
+      const form = $("#step");
+      let touched = false;
+      form.addEventListener("input", () => { touched = true; });
+      const save = async (more = {}) => {
+        const f = step.ask ? step.ask(values(form)) : values(form);
+        if (step.save) { await step.save(id, f); if (Object.keys(more).length) await api("save_sitter", { id, ...more }); return id; }
+        return (await api("save_sitter", { ...f, ...more, step: step.key, ...(id ? { id } : { draft: true }) })).id;
+      };
+      onSubmit(form, async () => {
+        const saved = await save(last && v.draft ? { draft: false } : {});
+        touched = false;
+        await loadMe();
+        if (!v.draft) { toast("Saved"); return render(); }
+        if (last) { toast(v.first_name + "'s page is up"); return go("/sitters/" + saved); }
+        return go("/family/" + saved + "/edit/" + STEPS[at + 1].key, !id);
+      });
+      // Going to another step keeps what was changed on this one.
+      for (const b of $$("[data-to]")) b.addEventListener("click", async () => {
+        try {
+          if (touched) await save();
+          go(link(Number(b.dataset.to)));
+        } catch (x) {
+          if (x instanceof Halt) return;
+          const err = $(".error", form);
+          err.textContent = x.message;
+          err.hidden = false;
+          err.focus();
+        }
+      });
+      const skip = $("#skip");
+      if (skip) skip.addEventListener("click", () => go(link(at + 1)));
+      const here = $('[aria-current="step"]');
+      if (here && here.scrollIntoView) here.closest("ol").scrollLeft = here.offsetLeft - 20;
+
+      const says = $("#price-says");
+      if (says) {
+        const draw = () => {
+          const rate = parseInt(form.elements.rate.value, 10);
+          const extra = parseInt(form.elements.rate_extra.value, 10) || 0;
+          says.hidden = isNaN(rate);
+          says.textContent = isNaN(rate) ? "" : Array.from({ length: Math.min(v.max_kids, 4) }, (_, i) => plural(i + 1, "kid", "kids") + " $" + (rate + extra * i)).join(", ");
+        };
+        form.addEventListener("input", draw);
+        draw();
+      }
+      // The avatars are shown on the background that is chosen.
+      for (const c of $$('input[name="color"]', form)) c.addEventListener("change", () => {
+        for (const a of $$("#faces .ava", form)) a.className = "ava bg-" + c.value;
+      });
+      const drop = $("#drop");
+      if (drop) drop.addEventListener("click", async () => {
+        if (!(await confirmFirst("Remove " + v.first_name + "'s page?", "Remove"))) return;
+        await api("remove_sitter", { id }).catch((x) => toast(x.message));
+        await loadMe();
+        go("/family", true);
+      });
     },
-  });
-  // The avatars are shown on the background that is chosen.
-  for (const c of $$('input[name="color"]', d)) c.addEventListener("change", () => {
-    for (const a of $$("#faces .ava", d)) a.className = "ava bg-" + c.value;
-  });
-  const drop = $("#drop");
-  if (drop) drop.addEventListener("click", async () => {
-    drop.closest("dialog").close();
-    if (!(await confirmFirst("Remove " + s.first_name + "'s page?", "Remove"))) return;
-    await api("remove_sitter", { id: s.id }).catch((x) => toast(x.message));
-    await loadMe();
-    render();
-  });
+  };
 }
 
 async function familyPage() {
   const fam = await api("family");
-  const foot = (s) => '<button type="button" class="btn" data-edit="' + esc(s.id) + '">Edit<span class="sr"> ' + esc(s.first_name) + "</span></button>" +
-    '<a class="btn" href="/family/' + esc(s.id) + '">Availability<span class="sr"> of ' + esc(s.first_name) + "</span></a>";
+  const foot = (s) => (s.draft ? '<a class="btn primary" href="/family/' + esc(s.id) + "/edit/" + nextStep(s) + '">Continue<span class="sr"> with ' + esc(s.first_name) + "</span></a>"
+    : '<a class="btn" href="/family/' + esc(s.id) + '/edit/name">Edit<span class="sr"> ' + esc(s.first_name) + "</span></a>" +
+      '<a class="btn" href="/family/' + esc(s.id) + '">Availability<span class="sr"> of ' + esc(s.first_name) + "</span></a>");
   return {
     title: "My family",
-    html: '<div class="head"><h1>My family</h1><button type="button" class="btn primary" id="add">Add a sitter</button></div>' +
+    html: '<div class="head"><h1>My family</h1><a class="btn primary" href="/family/new">Add a sitter</a></div>' +
       (fam.sitters.length ? '<ul class="tiles">' + fam.sitters.map((s) => tile(s, { foot: foot(s) })).join("") + "</ul>"
         : '<p class="panel">Add a page for a middle or high school student of yours who babysits. You keep the page and answer every request.</p>'),
+  };
+}
+
+// The sitters a member has hired, and a calendar of when: all of them, or one.
+async function hiredPage(id) {
+  const { sits } = await api("hired");
+  const now = today();
+  const people = new Map();
+  for (const x of sits) {
+    const k = x.sitter_id || x.sitter;
+    const p = people.get(k) || { ...x, key: k, first_name: x.sitter, past: 0, ahead: 0, last: "" };
+    if (x.day <= now) { p.past++; if (x.day > p.last) p.last = x.day; } else p.ahead++;
+    people.set(k, p);
+  }
+  if (id && !people.has(id)) return notFound();
+  const mine = id ? sits.filter((x) => x.sitter_id === id) : sits;
+  const byDay = new Map();
+  for (const x of mine) byDay.set(x.day, (byDay.get(x.day) || []).concat(x));
+  const says = (p) => [p.past ? plural(p.past, "sit", "sits") + ", last " + fmtDay(p.last) : "", p.ahead ? p.ahead + " coming up" : ""].filter(Boolean).join(". ");
+  const one = id && people.get(id);
+  const row = (href, on, face, name, sub) => '<li><a href="' + href + '"' + (on ? ' aria-current="true"' : "") + ">" + face + "<span><strong>" + esc(name) + "</strong><span>" + esc(sub) + "</span></span></a></li>";
+  const days = [...byDay.keys()].sort();
+  return {
+    title: "Sitters hired",
+    html: '<div class="head"><h1>Sitters hired</h1></div>' + (!sits.length ? '<p class="empty">Nobody yet. <a href="/sitters">Find a sitter</a></p>'
+      : '<div class="split wide-right"><section><h2 class="sr">Sitters</h2><ul class="hires">' +
+        row("/hired", !id, '<span class="ava small all">' + icon("people") + "</span>", "Everyone", plural(sits.filter((x) => x.day <= now).length, "sit", "sits")) +
+        [...people.values()].map((p) => row(p.sitter_id ? "/hired/" + p.sitter_id : "/hired", p.key === id, avatar(p, "small"), p.first_name, says(p))).join("") + "</ul></section>" +
+        '<section><div class="head"><h2>' + (one ? "When you hired " + esc(one.first_name) : "Every sit") + "</h2>" + (one && one.open ? '<a class="btn" href="/sitters/' + esc(id) + '">Hire ' + esc(one.first_name) + " again</a>" : "") + "</div>" +
+        '<div id="cal" class="cal-wide"></div><ul class="people block-s" id="month"></ul></section></div>'),
     bind() {
-      $("#add").addEventListener("click", () => sitterDialog(null));
-      for (const b of $$("[data-edit]")) b.addEventListener("click", () => sitterDialog(fam.sitters.find((s) => s.id === b.dataset.edit)));
+      if (!sits.length) return;
+      const list = (title, some) => {
+        $("#month").innerHTML = some.length ? some.map((x) => { const h = hoursBetween(x.start, x.end); return '<li><a class="hire" href="/requests/' + esc(x.id) + '">' + avatar(x, "tiny") + "<span><strong>" + esc(x.sitter) + "</strong><span>" + esc(fmtSpan(x)) + "</span></span></a>" +
+          (h && x.rate != null ? "<span>$" + Math.round(x.rate * h) + "</span>" : "") + "</li>"; }).join("") : '<li class="sub">No sits in ' + esc(title) + "</li>";
+      };
+      const month = (ym, title) => list(title, mine.filter((x) => x.day.startsWith(ym)).reverse());
+      const ym = now.slice(0, 7);
+      const near = days.some((d) => d.startsWith(ym)) ? now : days.filter((d) => d < now).pop() || days[0];
+      calendar($("#cal"), { shows: near, from: days[0], months: 13,
+        state: (day) => { const x = byDay.get(day); return x ? { open: true, says: x.map((y) => y.sitter + ", " + fmtTime(y.start) + " to " + fmtTime(y.end)).join(" and "), faces: x } : { open: false }; },
+        onMonth: month, onPick: (day) => list(fmtDay(day), byDay.get(day)) });
     },
   };
 }
@@ -1241,18 +1434,11 @@ async function availabilityPage(id) {
   const span = (w) => fmtTime(w[0]) + " to " + fmtTime(w[1]);
   const usual = (day) => s.hours[dateOf(day).getDay()] || null;
   const windowOf = (day) => { const x = days.get(day); return x ? (x.off ? null : [x.start, x.end]) : usual(day); };
-  const dayRow = (i) => {
-    const h = s.hours[i];
-    return '<div class="dayrow"><label class="check"><input type="checkbox" name="on' + i + '"' + (h ? " checked" : "") + "><span>" + LONG_DAYS[i] + "</span></label>" +
-      '<select name="s' + i + '" aria-label="' + LONG_DAYS[i] + ' start">' + options(halfHours("06:00", "23:00"), h ? h[0] : "16:00") + "</select>" +
-      '<select name="e' + i + '" aria-label="' + LONG_DAYS[i] + ' end">' + options(halfHours("06:30", "23:30"), h ? h[1] : "20:00") + "</select></div>";
-  };
   const changed = [...days.values()];
   return {
     title: s.first_name + "'s availability",
     html: '<a class="back" href="/family">My family</a><div class="head"><h1>When ' + esc(s.first_name) + " is free</h1></div>" +
-      '<div class="split"><form id="week" novalidate><h2>A usual week</h2><div class="block-s">' + [1, 2, 3, 4, 5, 6, 0].map(dayRow).join("") + "</div>" +
-      field("Longest sit", '<select name="max_hours">' + options(Array.from({ length: 12 }, (_, i) => [i + 1, fmtHours(i + 1)]), s.max_hours) + "</select>") +
+      '<div class="split"><form id="week" novalidate><h2>A usual week</h2>' + weekFields(s) +
       '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Save</button></div></form>' +
       '<section><h2>One date at a time</h2><div id="cal" class="block-s"></div>' +
       (changed.length ? '<h3 class="block">Dates you changed</h3><ul class="people">' + changed.map((x) => "<li><span>" + esc(fmtDay(x.day)) + '<span class="sub">, ' + (x.off ? "not free" : esc(span([x.start, x.end]))) + "</span></span>" +
@@ -1260,13 +1446,7 @@ async function availabilityPage(id) {
       "</section></div>",
     bind() {
       onSubmit($("#week"), async (v) => {
-        const hours = {};
-        for (let i = 0; i < 7; i++) {
-          if (!v["on" + i]) continue;
-          if (!hoursBetween(v["s" + i], v["e" + i])) throw new Error(LONG_DAYS[i] + " has to end after it starts.");
-          hours[i] = [v["s" + i], v["e" + i]];
-        }
-        await api("set_hours", { id, hours, max_hours: v.max_hours });
+        await api("set_hours", { id, ...readWeek(v) });
         toast("Saved");
         render();
       });
@@ -1437,7 +1617,7 @@ async function invitesPage() {
       '<p class="sub">Your name stays on the page of everyone you invite.</p>' +
       '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Send invitation</button></div></form></section>' +
       '<section class="block"><h2>From your contacts</h2><div class="actions">' +
-      (S.google ? '<button type="button" class="btn" id="google">Google contacts</button>' : "") +
+      (S.google ? '<button type="button" class="btn primary" id="google">Connect Google contacts</button>' : "") +
       (phone ? '<button type="button" class="btn" id="phone">Phone contacts</button>' : "") +
       '<button type="button" class="btn" id="pick">Contacts file</button><input type="file" id="file" accept=".vcf,.csv,text/vcard,text/csv" hidden></div>' +
       '<p class="sub small block-s">Your contacts stay in your browser. Only a scrambled form of each address is checked.</p>' +
@@ -1568,7 +1748,7 @@ function drawNav() {
     '<div class="menu"><button type="button" class="me" id="me" aria-expanded="false" aria-controls="me-list" aria-label="Your account">' + icon("menu") +
     '<span class="face" aria-hidden="true">' + esc(initial) + '<img src="/auth/avatar" alt="" width="36" height="36"></span></button>' +
     '<div class="menu-list" id="me-list" hidden><p class="menu-name">' + esc(S.me.name || S.me.email) + "</p>" +
-    '<a href="/account"' + at("account") + ">Profile</a><a href=\"/family\"" + at("family") + ">My family</a>" +
+    '<a href="/account"' + at("account") + ">Profile</a><a href=\"/family\"" + at("family") + ">My family</a><a href=\"/hired\"" + at("hired") + ">Sitters hired</a>" +
     '<a class="narrow-only" href="/saved"' + at("saved") + ">Saved</a><a href=\"/invites\"" + at("invites") + ">Invitations</a>" +
     (S.admin ? '<a href="/admin"' + at("admin") + ">Admin</a>" : "") + '<button type="button" id="out">Sign out</button></div></div>';
   const me = $("#me");
@@ -1605,7 +1785,8 @@ function show(view) {
 const ROUTES = [
   [/^\/sitters$/, sittersPage], [new RegExp("^/sitters/" + ID + "$"), sitterPage],
   [/^\/requests$/, requestsPage], [new RegExp("^/requests/" + ID + "$"), requestPage],
-  [/^\/family$/, familyPage], [new RegExp("^/family/" + ID + "$"), availabilityPage], [/^\/welcome$/, welcomePage],
+  [/^\/family$/, familyPage], [/^\/family\/new$/, () => sitterFormPage()], [new RegExp("^/family/" + ID + "$"), availabilityPage],
+  [new RegExp("^/family/" + ID + "/edit/([a-z]+)$"), sitterFormPage], [/^\/hired$/, () => hiredPage()], [new RegExp("^/hired/" + ID + "$"), hiredPage], [/^\/welcome$/, welcomePage],
   [/^\/saved$/, savedPage], [/^\/account$/, accountPage], [/^\/invites$/, invitesPage], [/^\/people$/, () => go("/invites", true)],
   [new RegExp("^/members/" + ID + "$"), memberPage], [/^\/admin$/, adminPage],
 ];
@@ -1628,7 +1809,7 @@ async function render(firstLoad) {
     else if (path === "/" || path === "/login" || path === "/request-school") return go("/sitters", true);
     else {
       const hit = ROUTES.map(([re, fn]) => [path.match(re), fn]).find(([m]) => m);
-      view = hit ? await hit[1](hit[0][1]) : notFound();
+      view = hit ? await hit[1](hit[0][1], hit[0][2]) : notFound();
     }
   } catch (x) {
     if (x instanceof Halt) return;

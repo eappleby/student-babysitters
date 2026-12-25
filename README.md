@@ -41,6 +41,10 @@ sends. Nothing else needs to be installed. The data resets when it stops.
   their parent. The parent can pause the page.
 * **Who sees a sitter.** The parent chooses: every member, parents at
   their schools and parents they know, or only parents they know.
+* **Adding a sitter** goes a step at a time with picture buttons. Steps can
+  be skipped, and the page stays a draft until it is published.
+* **Sitters hired.** Everyone a member has hired, with a calendar of every
+  sit or of one sitter's.
 * **Where a sitter goes.** How far from home, in miles, and any ZIP codes
   on top of that. Other parents never see either. A search only tells
   them whether the sitter comes to their address.
@@ -104,7 +108,7 @@ Connect the repository. No build command. **Build output directory:
 | `CANONICAL_URL` | `https://studentbabysitters.com`, so the pages.dev address redirects |
 | `CLOUDMAILIN_USERNAME`, `CLOUDMAILIN_API_KEY`, `FROM_EMAIL` | For invitations and notices. Without them nothing is sent and the rest works. |
 | `GEOAPIFY_KEY` | Address suggestions while typing. Without it they come from a free server that promises nothing. Get a free key at geoapify.com before launch. |
-| `GOOGLE_CLIENT_ID` | Optional. Shows "Check Google contacts". |
+| `GOOGLE_CLIENT_ID` | Optional. Shows "Connect Google contacts" on Invitations. `npm run dev` reads it, and `GEOAPIFY_KEY`, from `.dev.vars` too. |
 
 Sign in with the address in `SUPERADMIN_EMAILS`, add a school under Admin,
 and invite the first families under People.
@@ -115,8 +119,9 @@ cover the United States only. See ADR 7 and ADR 11.
 
 ### 3. Google contacts, optional
 
-In Google Cloud, create an OAuth client of type Web application with the
-site's address as an authorized JavaScript origin, and put its client id in
+In Google Cloud, turn on the People API, then create an OAuth client of
+type Web application with the site's address, and http://localhost:8788
+for trying it, as authorized JavaScript origins, and put its client id in
 `GOOGLE_CLIENT_ID`. The consent screen needs the scopes `contacts.readonly`
 and `contacts.other.readonly`. Google treats both as sensitive, so the app
 must pass Google's verification before anyone outside your test users can

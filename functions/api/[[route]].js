@@ -33,6 +33,7 @@ const ACTIONS = new Map(Object.entries({
   unrecommend: "sbs_unrecommend",
   requests: "sbs_requests",
   request: "sbs_request",
+  hired: "sbs_hired",
   send_request: "sbs_send_request",
   decide_request: "sbs_decide_request",
   cancel_request: "sbs_cancel_request",

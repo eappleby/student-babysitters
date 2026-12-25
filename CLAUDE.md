@@ -31,7 +31,7 @@ emails, and replies in chat:
   photograph.
 * **Nothing that reads as written by AI.** No all caps labels, no dots
   between facts, no arrows on buttons, no gradients, no purple. The one
-  exception is the line of facts on a sitter's tile, where Evan asked for
+  exception is the line of facts on a sitter's tile and page, where Evan asked for
   dots, as Airbnb has.
 * **Every page fills the content pane.** Evan asked on 2026-12-24 for no
   page that sits in a narrow column with the rest empty, naming /family.
@@ -49,8 +49,8 @@ emails, and replies in chat:
 The sentences that are in the interface on purpose, because each says
 something a parent could not otherwise know: "Other parents see your full
 name", "Your name stays on the page of everyone you invite", the phone
-number being shared on acceptance, who sees a hire again answer, "as told
-by" beside training, that pasted addresses stay in the browser, that a
+number being shared on acceptance, who sees a hire again answer,
+that pasted addresses stay in the browser, that a
 home address is seen only by its owner, that other parents never see how
 far a sitter goes, and that a sitter's parent answers each request.
 
@@ -131,8 +131,16 @@ Later that day:
   and the price.
 * ZIP codes that work, addresses that fill in while typing, and home as
   the address to begin with.
+* A record of the sitters he has hired, with a calendar for each and one
+  for all.
+* Adding a sitter in steps, with large picture buttons, and steps that can
+  be skipped and come back to.
+* The parent's relationship to the student wherever the parent is named:
+  "Message Nora's mom", "Nora's mom, Leah, answers messages."
+* No "Invited by" or "As told by" on a sitter's page. Dots, not commas, in
+  "11th Grade · Mother's Helper".
 
-See ADR 8 to ADR 11.
+See ADR 8 to ADR 12.
 
 ## Architecture
 
@@ -196,7 +204,7 @@ has a case for each rule. Add a case with any new rule.
   that member to the inviter's private `connections`, so nobody can put
   their name on a stranger's page.
 * `sbs_sees()` decides whether a sitter is visible: always to their own
-  parent, to others only while not paused, not hidden by the admin, not yet
+  parent, to others only while not a draft, not paused, not hidden by the admin, not yet
   past 12th grade, the parent's account is active, and the viewer is
   among those the parent chose in `visible_to`: every member, parents at
   the family's schools plus parents they know, or only parents they know.
@@ -220,6 +228,10 @@ has a case for each rule. Add a case with any new rule.
   not fit (`sbs_fits()`: inside that date's hours from `sbs_window()`, no
   longer than `max_hours`, and not across an accepted request). A request
   that is only sent holds nothing.
+* `sbs_save_sitter()` changes only what it is sent. A draft has no price
+  until one is given and cannot be published without it.
+* `sbs_hired()` gives a member their own accepted requests and nobody
+  else's. `open` says whether that sitter's page can still be seen.
 * A sitter's `travel_miles`, `zips` and `hours` go to their own parent
   only, through `sbs_family()`. `sbs_card()` holds none of them. Other
   members get `in_area`, true or false, and `calendar`, the free dates
@@ -279,6 +291,12 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   parent's words from `quote` or else the start of `about`, the hours in
   `free` when a date was searched, and the price. Not the sitter's parent,
   the schools or the skills. See ADR 10.
+* Adding and changing a sitter is `sitterFormPage()`, one page for each
+  entry in `STEPS`. A new step goes there, in the check on
+  `sitters.steps` and in `sbs_save_sitter()`. `choice()` is the large
+  button with a picture from `PIC`, `picks()` the row of small ones.
+* `hiredPage()` is Sitters hired. `calendar()` takes `from`, `faces` and
+  `onMonth` for it.
 * A sitter's page opens with a small avatar, the name and Save, then four
   numbers and the calendar, then rows with icons, ages as colored tiles,
   training as tags, recommendations and More. Beside it a card stays in

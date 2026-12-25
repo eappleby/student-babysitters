@@ -142,7 +142,10 @@ test("the list shows other families' sitters, with who vouches for them", async 
   // No email or phone of anyone is in the list.
   assert.doesNotMatch(JSON.stringify(list), /example\.com|555/);
   const page = (await priya.api("sitter", { id: maya.id })).data.sitter;
-  assert.deepEqual(page.invited_by.map((p) => p.name), ["Evan Appleby"]);
+  // Who invited them is on the parent's own page, one click away.
+  assert.equal(page.invited_by, undefined);
+  assert.deepEqual((await priya.api("member", { id: page.parent.id })).data.member.invited_by.map((p) => p.name), ["Evan Appleby"]);
+  assert.equal(page.parent_is, "mom");
   assert.equal(page.recommendations.length, 2);
   assert.doesNotMatch(JSON.stringify(page), /example\.com|555/);
 });
@@ -657,4 +660,47 @@ test("a ZIP code alone is a place, and typing an address gets suggestions", asyn
   await w.db.query("update accounts set suggests = 300, suggests_day = current_date where email = 'priya@example.com'");
   s = await priya.api("suggest", { text: "412 7th" });
   assert.deepEqual([s.status, s.data.suggestions], [200, []]);
+});
+
+test("a sitter's page is filled in a step at a time and shows only once published", async () => {
+  const w = await makeWorld();
+  const priya = await signedIn(w, "priya@example.com");
+  const hannah = await signedIn(w, "hannah@example.com");
+  const mine = async () => (await priya.api("family")).data.sitters[0];
+  const { id } = (await priya.api("save_sitter", { first_name: "Asha", grade: "8", parent_is: "guardian", draft: true, step: "name" })).data;
+  let s = await mine();
+  assert.deepEqual([s.draft, s.rate, s.steps, s.parent_is], [true, null, ["name"], "guardian"]);
+  // One step leaves the others as they were.
+  await priya.api("save_sitter", { id, ages: ["school"], max_kids: "3", step: "kids" });
+  await priya.api("set_hours", { id, hours: { 6: ["10:00", "18:00"] }, max_hours: 3 });
+  s = await mine();
+  assert.deepEqual([s.first_name, s.grade, s.ages, s.max_kids, s.max_hours, s.steps], ["Asha", 8, ["school"], 3, 3, ["name", "kids", "hours"]]);
+  // Nobody else sees a draft, and it cannot be published without a price.
+  const seen = async () => (await hannah.api("sitters")).data.sitters.some((x) => x.id === id);
+  assert.equal(await seen(), false);
+  assert.equal((await hannah.api("sitter", { id })).status, 404);
+  assert.equal((await priya.api("save_sitter", { id, draft: false })).data.reason, "rate");
+  await priya.api("save_sitter", { id, rate: "14", rate_extra: "2", step: "price" });
+  assert.equal((await priya.api("save_sitter", { id, draft: false, step: "seen" })).status, 200);
+  assert.equal(await seen(), true);
+  assert.equal((await hannah.api("save_sitter", { id, first_name: "Not mine" })).status, 404);
+  assert.equal((await priya.api("save_sitter", { id, rate: "" })).data.reason, "rate");
+});
+
+test("a member sees every sit they hired for, and only theirs", async () => {
+  const w = await makeWorld();
+  const priya = await signedIn(w, "priya@example.com");
+  const sits = (await priya.api("hired")).data.sits;
+  assert.deepEqual([...new Set(sits.map((x) => x.sitter))].sort(), ["Leo", "Maya", "Nora"]);
+  assert.deepEqual(sits.map((x) => x.day), sits.map((x) => x.day).sort().reverse(), "newest first");
+  assert.doesNotMatch(JSON.stringify(sits), /example\.com|555/);
+  const leo = await sitterId(w, "Leo");
+  assert.equal((await priya.api("sitter", { id: leo })).data.sitter.hired, sits.filter((x) => x.sitter_id === leo).length);
+  // A sitter who is paused stays in the history, without a page to open.
+  await w.db.query("update sitters set paused = true where id = $1", [leo]);
+  const again = (await priya.api("hired")).data.sits.filter((x) => x.sitter_id === leo);
+  assert.ok(again.length && again.every((x) => x.open === false));
+  // Being asked is not hiring.
+  const leah = await signedIn(w, "leah@example.com");
+  assert.deepEqual((await leah.api("hired")).data.sits, []);
 });

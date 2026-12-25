@@ -126,13 +126,22 @@ create table sitters (
   id text primary key default sbs_id('sitr'),
   account_id text not null references accounts (id) on delete cascade,
   first_name text not null check (length(first_name) between 1 and 40),
+  -- What the account's owner is to the student.
+  parent_is text not null default 'parent'
+    check (parent_is in ('mom', 'dad', 'parent', 'guardian', 'grandmother', 'grandfather', 'aunt', 'uncle')),
+  -- A page still being filled in. Only its own parent sees it. steps are
+  -- the parts of the form they have saved so far.
+  draft boolean not null default false,
+  steps text[] not null default '{}'
+    check (steps <@ array['name', 'kind', 'kids', 'price', 'area', 'hours', 'training', 'about', 'seen']),
   -- The year they finish 12th grade, so the grade moves up by itself.
   class_year int not null check (class_year between 2020 and 2100),
   -- sitter: on their own. helper: an adult of the house stays home.
   -- with_adult: the sitter's own parent comes along.
   level text not null default 'helper' check (level in ('helper', 'sitter', 'with_adult')),
-  -- Dollars an hour for one child, and what each further child adds.
-  rate int not null check (rate between 0 and 200),
+  -- Dollars an hour for one child, and what each further child adds. Only
+  -- a draft may have no price.
+  rate int check (rate between 0 and 200),
   rate_extra int not null default 0 check (rate_extra between 0 and 50),
   -- How far from home they go, in miles, and any ZIP codes they go to
   -- whatever the distance. Other parents are never shown either. A search
@@ -168,7 +177,8 @@ create table sitters (
   -- Set by the platform admin, usually while a report is looked into.
   hidden boolean not null default false,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  check (draft or rate is not null)
 );
 create index sitters_account on sitters (account_id);
 
@@ -465,7 +475,7 @@ $$;
 -- family that has hired the sitter, keeps seeing them.
 create function sbs_sees(p_me text, s sitters) returns boolean language sql stable security definer set search_path = public, pg_temp as $$
   select s.account_id = p_me
-    or (not s.hidden and not s.paused and s.class_year >= sbs_school_year() and sbs_active(s.account_id)
+    or (not s.hidden and not s.paused and not s.draft and s.class_year >= sbs_school_year() and sbs_active(s.account_id)
       and (s.visible_to = 'everyone'
         or sbs_knows(s.account_id, p_me)
         or (s.visible_to = 'school' and exists (
@@ -481,7 +491,7 @@ create function sbs_card(p_me text, s sitters) returns jsonb language sql stable
     'grade', 12 - (s.class_year - sbs_school_year()), 'level', s.level, 'rate', s.rate, 'rate_extra', s.rate_extra,
     'ages', to_jsonb(s.ages), 'max_kids', s.max_kids, 'max_hours', s.max_hours, 'training', to_jsonb(s.training),
     'helps', to_jsonb(s.helps), 'skills', s.skills, 'needs_ride', s.needs_ride, 'paused', s.paused, 'hidden', s.hidden,
-    'mine', s.account_id = p_me, 'about', s.about,
+    'mine', s.account_id = p_me, 'about', s.about, 'parent_is', s.parent_is, 'draft', s.draft,
     -- What another parent wrote, for the tile: from one who hired them if there is one, then the newest.
     'quote', (select jsonb_build_object('note', r.note, 'name', a.name, 'relation', r.relation)
               from recommendations r join accounts a on a.id = r.author_id
@@ -674,7 +684,9 @@ begin
   if not found or not sbs_sees(p_me, s) then return sbs_no('not_found'); end if;
   return jsonb_build_object('ok', true, 'sitter', sbs_card(p_me, s) || jsonb_build_object(
     'since', (select created_at from accounts where id = s.account_id),
-    'invited_by', sbs_invited_by(s.account_id),
+    -- How many times the viewer has hired them.
+    'hired', (select count(*) from requests q where q.sitter_id = s.id and q.from_id = p_me
+      and q.status = 'accepted' and q.day <= current_date),
     'in_area', case when v_lat is not null and v_lng is not null
       then sbs_in_area(s, v_lat, v_lng, case when p ->> 'zip' ~ '^[0-9]{5}$' then p ->> 'zip' end) end,
     'calendar', (
@@ -702,7 +714,7 @@ begin
   if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
   return jsonb_build_object('ok', true, 'sitters', (
     select coalesce(jsonb_agg(sbs_card(p_me, s) || jsonb_build_object('travel_miles', s.travel_miles,
-      'zips', to_jsonb(s.zips), 'hours', s.hours, 'visible_to', s.visible_to,
+      'zips', to_jsonb(s.zips), 'hours', s.hours, 'visible_to', s.visible_to, 'steps', to_jsonb(s.steps),
       'days', (select coalesce(jsonb_agg(jsonb_build_object('day', x.day, 'off', x.off,
           'start', to_char(x.start_time, 'HH24:MI'), 'end', to_char(x.end_time, 'HH24:MI')) order by x.day), '[]'::jsonb)
         from sitter_days x where x.sitter_id = s.id and x.day >= current_date),
@@ -711,51 +723,89 @@ begin
     from sitters s where s.account_id = p_me));
 end $$;
 
+-- Adds a sitter or changes one. For one that exists, whatever p leaves out
+-- stays as it is, so the form can save one step at a time.
 create function sbs_save_sitter(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   v_id text := sbs_key(p ->> 'id');
-  v_first text := sbs_line(p, 'first_name', 40);
-  v_grade int := sbs_int(p, 'grade');
-  v_rate int := sbs_int(p, 'rate');
-  v_extra int := coalesce(sbs_int(p, 'rate_extra'), 0);
-  v_kids int := coalesce(sbs_int(p, 'max_kids'), 2);
-  v_miles numeric := sbs_num(p, 'travel_miles')::numeric;
-  v_level text := case when p ->> 'level' in ('sitter', 'with_adult') then p ->> 'level' else 'helper' end;
-  v_avatar text := case when p ->> 'avatar' in ('bear', 'cat', 'fox', 'owl', 'panda', 'rabbit', 'frog', 'penguin', 'koala', 'lion')
-    then p ->> 'avatar' else 'bear' end;
-  v_color text := case when p ->> 'color' in ('sky', 'mint', 'butter', 'peach', 'pink', 'lilac', 'sand', 'aqua')
-    then p ->> 'color' else 'sky' end;
-  v_pronouns text := case when p ->> 'pronouns' in ('she', 'he', 'they') then p ->> 'pronouns' else '' end;
-  v_visible text := case when p ->> 'visible_to' in ('school', 'known') then p ->> 'visible_to' else 'everyone' end;
-  v_zips text[] := sbs_zips(p, 'zips');
-  v_ages text[] := sbs_pick(p, 'ages', array['infant', 'toddler', 'preschool', 'school', 'older']);
-  v_training text[] := sbs_pick(p, 'training', array['course', 'cpr', 'first_aid']);
-  v_helps text[] := sbs_pick(p, 'helps', array['homework', 'bedtime', 'dinner']);
+  old sitters;
+  v_first text;
+  v_grade int;
+  v_rate int;
+  v_extra int;
+  v_kids int;
+  v_miles numeric;
+  v_draft boolean;
+  v_level text;
+  v_parent text;
+  v_avatar text;
+  v_color text;
+  v_pronouns text;
+  v_visible text;
+  v_zips text[];
+  v_ages text[];
+  v_training text[];
+  v_helps text[];
+  v_steps text[];
 begin
   if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
+  if p ->> 'id' is not null then
+    select * into old from sitters where id = v_id and account_id = p_me;
+    if not found then return sbs_no('not_found'); end if;
+    p := jsonb_build_object('first_name', old.first_name, 'grade', 12 - (old.class_year - sbs_school_year()), 'rate', old.rate,
+      'rate_extra', old.rate_extra, 'max_kids', old.max_kids, 'travel_miles', old.travel_miles, 'draft', old.draft, 'level', old.level,
+      'parent_is', old.parent_is, 'avatar', old.avatar, 'color', old.color, 'pronouns', old.pronouns, 'visible_to', old.visible_to,
+      'zips', to_jsonb(old.zips), 'ages', to_jsonb(old.ages), 'training', to_jsonb(old.training), 'helps', to_jsonb(old.helps),
+      'skills', old.skills, 'about', old.about, 'needs_ride', old.needs_ride, 'paused', old.paused) || p;
+  else
+    p := jsonb_build_object('travel_miles', 1) || p;
+  end if;
+  v_first := sbs_line(p, 'first_name', 40);
+  v_grade := sbs_int(p, 'grade');
+  v_rate := sbs_int(p, 'rate');
+  v_extra := coalesce(sbs_int(p, 'rate_extra'), 0);
+  v_kids := coalesce(sbs_int(p, 'max_kids'), 2);
+  v_miles := sbs_num(p, 'travel_miles')::numeric;
+  v_draft := sbs_bool(p, 'draft');
+  v_level := case when p ->> 'level' in ('sitter', 'with_adult') then p ->> 'level' else 'helper' end;
+  v_parent := case when p ->> 'parent_is' in ('mom', 'dad', 'guardian', 'grandmother', 'grandfather', 'aunt', 'uncle')
+    then p ->> 'parent_is' else 'parent' end;
+  v_avatar := case when p ->> 'avatar' in ('bear', 'cat', 'fox', 'owl', 'panda', 'rabbit', 'frog', 'penguin', 'koala', 'lion')
+    then p ->> 'avatar' else 'bear' end;
+  v_color := case when p ->> 'color' in ('sky', 'mint', 'butter', 'peach', 'pink', 'lilac', 'sand', 'aqua')
+    then p ->> 'color' else 'sky' end;
+  v_pronouns := case when p ->> 'pronouns' in ('she', 'he', 'they') then p ->> 'pronouns' else '' end;
+  v_visible := case when p ->> 'visible_to' in ('school', 'known') then p ->> 'visible_to' else 'everyone' end;
+  v_zips := sbs_zips(p, 'zips');
+  v_ages := sbs_pick(p, 'ages', array['infant', 'toddler', 'preschool', 'school', 'older']);
+  v_training := sbs_pick(p, 'training', array['course', 'cpr', 'first_aid']);
+  v_helps := sbs_pick(p, 'helps', array['homework', 'bedtime', 'dinner']);
+  v_steps := coalesce(old.steps, '{}');
+  if p ->> 'step' in ('name', 'kind', 'kids', 'price', 'area', 'hours', 'training', 'about', 'seen') and not p ->> 'step' = any (v_steps) then
+    v_steps := v_steps || (p ->> 'step');
+  end if;
   if v_first = '' then return sbs_no('first_name'); end if;
   if v_grade is null or v_grade not between 6 and 12 then return sbs_no('grade'); end if;
-  if v_rate is null or v_rate not between 0 and 200 then return sbs_no('rate'); end if;
+  if (v_rate is null and not v_draft) or v_rate not between 0 and 200 then return sbs_no('rate'); end if;
   if v_extra not between 0 and 50 then return sbs_no('rate_extra'); end if;
   if v_miles not between 0.25 and 25 or (v_miles is null and cardinality(v_zips) = 0) then return sbs_no('travel'); end if;
   if v_kids not between 1 and 6 then v_kids := 2; end if;
   if p ->> 'id' is null then
     if (select count(*) from sitters where account_id = p_me) >= 6 then return sbs_no('too_many'); end if;
     insert into sitters (account_id, first_name, class_year, level, rate, rate_extra, travel_miles, zips, avatar, color, pronouns,
-      about, ages, max_kids, training, helps, skills, needs_ride, paused, visible_to)
+      about, ages, max_kids, training, helps, skills, needs_ride, paused, visible_to, parent_is, draft, steps)
     values (p_me, v_first, sbs_school_year() + 12 - v_grade, v_level, v_rate, v_extra, v_miles, v_zips, v_avatar, v_color,
       v_pronouns, sbs_txt(p, 'about', 600), v_ages, v_kids, v_training, v_helps, sbs_line(p, 'skills', 200),
-      sbs_bool(p, 'needs_ride'), sbs_bool(p, 'paused'), v_visible)
+      sbs_bool(p, 'needs_ride'), sbs_bool(p, 'paused'), v_visible, v_parent, v_draft, v_steps)
     returning id into v_id;
   else
     update sitters set first_name = v_first, class_year = sbs_school_year() + 12 - v_grade, level = v_level, rate = v_rate,
       rate_extra = v_extra, travel_miles = v_miles, zips = v_zips, avatar = v_avatar, color = v_color, pronouns = v_pronouns,
       about = sbs_txt(p, 'about', 600), ages = v_ages, max_kids = v_kids, training = v_training, helps = v_helps,
       skills = sbs_line(p, 'skills', 200), needs_ride = sbs_bool(p, 'needs_ride'), paused = sbs_bool(p, 'paused'),
-      visible_to = v_visible,
+      visible_to = v_visible, parent_is = v_parent, draft = v_draft, steps = v_steps,
       updated_at = now()
     where id = v_id and account_id = p_me;
-    if not found then return sbs_no('not_found'); end if;
   end if;
   return jsonb_build_object('ok', true, 'id', v_id);
 end $$;
@@ -834,6 +884,7 @@ begin
   if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
   if v_max not between 1 and 12 then return sbs_no('max_hours'); end if;
   update sitters set hours = sbs_hours(case when jsonb_typeof(p -> 'hours') = 'object' then p -> 'hours' else '{}'::jsonb end),
+    steps = case when 'hours' = any (steps) then steps else steps || 'hours'::text end,
     max_hours = v_max, updated_at = now()
   where id = sbs_key(p ->> 'id') and account_id = p_me;
   if not found then return sbs_no('not_found'); end if;
@@ -906,6 +957,7 @@ begin
   if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
   return jsonb_build_object('ok', true, 'requests', (
     select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'sitter', r.sitter_name, 'asked', r.from_id = p_me,
+      'parent_is', (select s.parent_is from sitters s where s.id = r.sitter_id and r.from_id = p_me),
       'other', sbs_person(case when r.from_id = p_me then r.to_id else r.from_id end),
       'day', r.day, 'start', to_char(r.start_time, 'HH24:MI'), 'end', to_char(r.end_time, 'HH24:MI'),
       'status', r.status, 'last_at', r.last_at,
@@ -914,6 +966,20 @@ begin
         and coalesce(case when r.from_id = p_me then r.from_read_at else r.to_read_at end, '-infinity') < r.last_at)
       order by r.last_at desc), '[]'::jsonb)
     from (select * from requests where p_me in (from_id, to_id) order by last_at desc limit 300) r));
+end $$;
+
+-- Every sit the member has hired for or has coming up, newest first. open
+-- is whether they can still see the sitter's page.
+create function sbs_hired(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
+  return jsonb_build_object('ok', true, 'sits', (
+    select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'sitter_id', r.sitter_id, 'sitter', coalesce(s.first_name, r.sitter_name),
+      'avatar', s.avatar, 'color', s.color, 'open', s.id is not null and sbs_sees(p_me, s),
+      'day', r.day, 'start', to_char(r.start_time, 'HH24:MI'), 'end', to_char(r.end_time, 'HH24:MI'),
+      'kids', r.kids, 'rate', r.rate) order by r.day desc, r.start_time desc), '[]'::jsonb)
+    from (select * from requests where from_id = p_me and status = 'accepted' and day is not null order by day desc limit 1000) r
+    left join sitters s on s.id = r.sitter_id));
 end $$;
 
 create function sbs_request(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
@@ -932,7 +998,7 @@ begin
   end if;
   return jsonb_build_object('ok', true, 'unread', sbs_unread(p_me), 'request', jsonb_build_object(
     'id', r.id, 'sitter', r.sitter_name, 'sitter_id', r.sitter_id, 'asked', r.from_id = p_me,
-    'other', sbs_person(v_other),
+    'other', sbs_person(v_other), 'parent_is', (select s.parent_is from sitters s where s.id = r.sitter_id and r.from_id = p_me),
     -- A phone number is shared once the request is accepted, and not before.
     'phone', case when r.status = 'accepted' then (select phone from accounts where id = v_other) else '' end,
     'day', r.day, 'start', to_char(r.start_time, 'HH24:MI'), 'end', to_char(r.end_time, 'HH24:MI'),
