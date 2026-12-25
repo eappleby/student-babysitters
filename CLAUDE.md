@@ -125,8 +125,10 @@ Later that day:
   with dots between them, then the price.
 * A heart to save a sitter.
 * Wyndy's sitter page as a second reference.
+* Letting a sitter's parent limit who sees the page: parents they know,
+  parents at the school, and so on.
 
-See ADR 8.
+See ADR 8 and ADR 9.
 
 ## Architecture
 
@@ -186,7 +188,13 @@ has a case for each rule. Add a case with any new rule.
   their name on a stranger's page.
 * `sbs_sees()` decides whether a sitter is visible: always to their own
   parent, to others only while not paused, not hidden by the admin, not yet
-  past 12th grade, and the parent's account is active.
+  past 12th grade, the parent's account is active, and the viewer is
+  among those the parent chose in `visible_to`: every member, parents at
+  the family's schools plus parents they know, or only parents they know.
+  Knowing is read from the sitter's parent's side (invited either way, in
+  the parent's own `connections`, or a request that is waiting or was
+  accepted), so nobody lets themselves in. Every function that touches a
+  sitter goes through it. Only the parent is told the setting. See ADR 9.
 * Nobody's email appears in anything a member receives. A phone number
   appears only to the other parent of a request, and only once accepted.
 * A request and its messages are readable by its two parents alone. Only

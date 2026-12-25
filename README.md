@@ -39,6 +39,8 @@ sends. Nothing else needs to be installed. The data resets when it stops.
   for one kid and what each additional kid adds, the ages they watch (babies, toddlers,
   preschoolers, 5 to 7, 8 and up) and training. A sitter is on their own, with an adult at home, or comes with
   their parent. The parent can pause the page.
+* **Who sees a sitter.** The parent chooses: every member, parents at
+  their schools and parents they know, or only parents they know.
 * **Where a sitter goes.** How far from home, in miles, and any ZIP codes
   on top of that. Other parents never see either. A search only tells
   them whether the sitter comes to their address.

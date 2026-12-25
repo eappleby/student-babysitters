@@ -152,6 +152,10 @@ create table sitters (
   -- Sunday, to a start and an end, such as {"5": ["17:00", "22:00"]}.
   -- sitter_days changes a single date.
   hours jsonb not null default '{}',
+  -- Who may see the page, as their parent chose: every member, parents
+  -- with a kid at one of the family's schools, or only parents the
+  -- sitter's parent knows. Each choice takes in the ones after it.
+  visible_to text not null default 'everyone' check (visible_to in ('everyone', 'school', 'known')),
   -- The longest one sit may run, in hours.
   max_hours int not null default 4 check (max_hours between 1 and 12),
   needs_ride boolean not null default false,
@@ -448,10 +452,23 @@ language sql stable security definer set search_path = public, pg_temp as $$
 $$;
 
 -- Whether p_me may see this sitter: their own always, anyone else's while
--- it is up and the parent's account is in good standing.
+-- it is up, the parent's account is in good standing, and p_me is among
+-- those the parent chose in visible_to.
+--
+-- Knowing is read from the sitter's parent's side: someone they invited,
+-- who invited them, or who is in their own connections. A member cannot
+-- let themselves in by adding the parent to their own contacts. A parent
+-- with a request that is waiting or was accepted, which takes in every
+-- family that has hired the sitter, keeps seeing them.
 create function sbs_sees(p_me text, s sitters) returns boolean language sql stable security definer set search_path = public, pg_temp as $$
   select s.account_id = p_me
-    or (not s.hidden and not s.paused and s.class_year >= sbs_school_year() and sbs_active(s.account_id))
+    or (not s.hidden and not s.paused and s.class_year >= sbs_school_year() and sbs_active(s.account_id)
+      and (s.visible_to = 'everyone'
+        or sbs_knows(s.account_id, p_me)
+        or (s.visible_to = 'school' and exists (
+          select 1 from account_schools mine join account_schools theirs on theirs.school_id = mine.school_id
+          where mine.account_id = p_me and theirs.account_id = s.account_id))
+        or exists (select 1 from requests q where q.sitter_id = s.id and q.from_id = p_me and q.status in ('sent', 'accepted'))))
 $$;
 
 -- What any member may know of a sitter. How far they go and the hours of
@@ -673,7 +690,7 @@ begin
   if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
   return jsonb_build_object('ok', true, 'sitters', (
     select coalesce(jsonb_agg(sbs_card(p_me, s) || jsonb_build_object('about', s.about, 'travel_miles', s.travel_miles,
-      'zips', to_jsonb(s.zips), 'hours', s.hours,
+      'zips', to_jsonb(s.zips), 'hours', s.hours, 'visible_to', s.visible_to,
       'days', (select coalesce(jsonb_agg(jsonb_build_object('day', x.day, 'off', x.off,
           'start', to_char(x.start_time, 'HH24:MI'), 'end', to_char(x.end_time, 'HH24:MI')) order by x.day), '[]'::jsonb)
         from sitter_days x where x.sitter_id = s.id and x.day >= current_date),
@@ -697,6 +714,7 @@ declare
   v_color text := case when p ->> 'color' in ('sky', 'mint', 'butter', 'peach', 'pink', 'lilac', 'sand', 'aqua')
     then p ->> 'color' else 'sky' end;
   v_pronouns text := case when p ->> 'pronouns' in ('she', 'he', 'they') then p ->> 'pronouns' else '' end;
+  v_visible text := case when p ->> 'visible_to' in ('school', 'known') then p ->> 'visible_to' else 'everyone' end;
   v_zips text[] := sbs_zips(p, 'zips');
   v_ages text[] := sbs_pick(p, 'ages', array['infant', 'toddler', 'preschool', 'school', 'older']);
   v_training text[] := sbs_pick(p, 'training', array['course', 'cpr', 'first_aid']);
@@ -712,16 +730,17 @@ begin
   if p ->> 'id' is null then
     if (select count(*) from sitters where account_id = p_me) >= 6 then return sbs_no('too_many'); end if;
     insert into sitters (account_id, first_name, class_year, level, rate, rate_extra, travel_miles, zips, avatar, color, pronouns,
-      about, ages, max_kids, training, helps, skills, needs_ride, paused)
+      about, ages, max_kids, training, helps, skills, needs_ride, paused, visible_to)
     values (p_me, v_first, sbs_school_year() + 12 - v_grade, v_level, v_rate, v_extra, v_miles, v_zips, v_avatar, v_color,
       v_pronouns, sbs_txt(p, 'about', 600), v_ages, v_kids, v_training, v_helps, sbs_line(p, 'skills', 200),
-      sbs_bool(p, 'needs_ride'), sbs_bool(p, 'paused'))
+      sbs_bool(p, 'needs_ride'), sbs_bool(p, 'paused'), v_visible)
     returning id into v_id;
   else
     update sitters set first_name = v_first, class_year = sbs_school_year() + 12 - v_grade, level = v_level, rate = v_rate,
       rate_extra = v_extra, travel_miles = v_miles, zips = v_zips, avatar = v_avatar, color = v_color, pronouns = v_pronouns,
       about = sbs_txt(p, 'about', 600), ages = v_ages, max_kids = v_kids, training = v_training, helps = v_helps,
       skills = sbs_line(p, 'skills', 200), needs_ride = sbs_bool(p, 'needs_ride'), paused = sbs_bool(p, 'paused'),
+      visible_to = v_visible,
       updated_at = now()
     where id = v_id and account_id = p_me;
     if not found then return sbs_no('not_found'); end if;

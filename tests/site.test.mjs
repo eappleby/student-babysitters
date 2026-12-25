@@ -559,3 +559,50 @@ test("a member's own picture comes through the site, and only theirs", async () 
   assert.equal(hers.headers.get("Content-Type"), "image/gif");
   assert.doesNotMatch(JSON.stringify((await priya.get("/auth/me")).data), /[0-9a-f]{64}/);
 });
+
+test("a parent limits who sees their sitter", async () => {
+  const w = await makeWorld();
+  const dana = await signedIn(w, "dana@example.com");
+  const leo = await sitterId(w, "Leo");
+  const who = {};
+  for (const name of ["evan", "priya", "hannah", "marcus", "tomas", "leah"]) who[name] = await signedIn(w, name + "@example.com");
+  const seenBy = async () => {
+    const out = [];
+    for (const [name, b] of Object.entries(who)) if ((await b.api("sitters")).data.sitters.some((s) => s.id === leo)) out.push(name);
+    return out;
+  };
+  const save = (visible_to) => dana.api("save_sitter", { id: leo, first_name: "Leo", grade: 10, rate: 18, level: "sitter", travel_miles: 2, visible_to });
+  assert.equal((await seenBy()).length, 6, "every member to begin with");
+  // Leah asks for a date while she still can.
+  const asked = (await who.leah.api("send_request", { sitter_id: leo, day: saturday(), start: "13:00", end: "15:00", kids: 1 })).data.id;
+
+  // Parents at Dana's schools, Maple Street and Lincoln, and the parents she knows. Tomas is neither.
+  await save("school");
+  assert.deepEqual(await seenBy(), ["evan", "priya", "hannah", "marcus", "leah"]);
+  assert.equal((await who.tomas.api("sitter", { id: leo })).status, 404);
+  assert.equal((await who.tomas.api("save", { sitter_id: leo, on: true })).status, 404);
+  assert.equal((await who.tomas.api("send_request", { sitter_id: leo, day: saturday(), start: "16:00", end: "18:00", kids: 1 })).status, 404);
+  assert.equal((await who.tomas.api("message_parent", { sitter_id: leo, body: "Hello" })).status, 404);
+  assert.equal((await who.tomas.api("recommend", { sitter_id: leo, relation: "neighbor", note: "" })).status, 404);
+
+  // Only the parents Dana knows: Evan invited her, she invited Priya and Hannah, and Marcus has hired Leo.
+  await save("known");
+  assert.deepEqual(await seenBy(), ["evan", "priya", "hannah", "marcus", "leah"], "Leah keeps the sitter she asked for");
+  await who.leah.api("cancel_request", { id: asked });
+  assert.deepEqual(await seenBy(), ["evan", "priya", "hannah", "marcus"]);
+  // Tomas cannot let himself in by finding Dana in his own contacts.
+  const sha256 = async (e) => Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(e))).toString("hex");
+  assert.equal((await who.tomas.api("match_contacts", { hashes: [await sha256("dana@example.com")] })).data.matches.length, 1);
+  assert.deepEqual(await seenBy(), ["evan", "priya", "hannah", "marcus"]);
+  // Dana lets him in by adding him to hers.
+  await dana.api("match_contacts", { hashes: [await sha256("tomas@example.com")] });
+  assert.deepEqual(await seenBy(), ["evan", "priya", "hannah", "marcus", "tomas"]);
+  // The count of sitters on Dana's own page follows the same rule, and only Dana is told the setting.
+  const danaId = (await dana.get("/auth/me")).data.me.id;
+  assert.equal((await who.leah.api("member", { id: danaId })).data.member.sitters.some((s) => s.id === leo), false);
+  assert.equal((await dana.api("family")).data.sitters.find((s) => s.id === leo).visible_to, "known");
+  assert.doesNotMatch(JSON.stringify((await who.priya.api("sitter", { id: leo })).data), /visible_to/);
+  // Anything else means every member.
+  await save("nobody");
+  assert.equal((await seenBy()).length, 6);
+});

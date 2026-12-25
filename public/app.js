@@ -27,6 +27,9 @@ const PRONOUNS = { she: "she/her", he: "he/him", they: "they/them" };
 const AGES = { infant: "Babies", toddler: "Toddlers", preschool: "Preschoolers", school: "Kids 5 to 7", older: "Kids 8 and up" };
 const WHO = { infant: ["Babies", "Under 1"], toddler: ["Toddlers", "Ages 1 and 2"], preschool: ["Preschoolers", "Ages 3 and 4"],
   school: ["Kids", "Ages 5 to 7"], older: ["Older kids", "Ages 8 and up"] };
+// Who a parent lets see their sitter's page. Each choice takes in the ones after it.
+const VISIBLE = { everyone: "Every member", school: "Parents at our schools, and parents we know", known: "Only parents we know" };
+const VISIBLE_MARK = { school: "Seen by your schools and parents you know", known: "Seen only by parents you know" };
 const LEVEL_TILE = { sitter: "On their own", helper: "Adult at home", with_adult: "With their parent" };
 const TRAINING = { course: "Babysitting course", cpr: "CPR", first_aid: "First aid" };
 const RELATION = { hired: "I hired them", friend: "Family friend", neighbor: "Neighbor", coach: "Coach or teacher", other: "I know the family" };
@@ -288,7 +291,8 @@ function tile(s, { hours = null, kids = 1, foot = "" } = {}) {
     '<div class="tile-top"><h2><a href="/sitters/' + esc(s.id) + '">' + esc(s.first_name) + "</a></h2>" +
     "<strong>" + (s.sits > 0 ? plural(s.sits, "sit", "sits") : "New") + "</strong></div>" +
     '<p class="tile-sub">' + facts + "</p>" +
-    (s.paused || s.hidden ? '<ul class="marks">' + (s.paused ? '<li class="mark off">Paused</li>' : "") + (s.hidden ? '<li class="mark off">Hidden by the admin</li>' : "") + "</ul>" : "") +
+    (s.paused || s.hidden || VISIBLE_MARK[s.visible_to] ? '<ul class="marks">' + (s.paused ? '<li class="mark off">Paused</li>' : "") + (s.hidden ? '<li class="mark off">Hidden by the admin</li>' : "") +
+      (VISIBLE_MARK[s.visible_to] ? '<li class="mark">' + VISIBLE_MARK[s.visible_to] + "</li>" : "") + "</ul>" : "") +
     '<p class="tile-price">' + cost + "</p>" + (foot ? '<div class="tile-foot">' + foot + "</div>" : "") + "</div></li>";
 }
 
@@ -1047,7 +1051,7 @@ function accountForm(schools, welcome) {
 
 function sitterDialog(s) {
   const v = s || { first_name: "", pronouns: "", avatar: "bear", color: "sky", grade: 9, level: "helper", rate: "", rate_extra: 0, travel_miles: 1, zips: [],
-    ages: [], max_kids: 2, training: [], helps: [], skills: "", needs_ride: false, about: "", paused: false };
+    ages: [], max_kids: 2, training: [], helps: [], skills: "", needs_ride: false, about: "", paused: false, visible_to: "everyone" };
   const miles = v.travel_miles == null ? "" : String(v.travel_miles);
   const far = [["", "Only the ZIP codes named"]].concat(MILES);
   if (!far.some(([m]) => m === miles)) far.push([miles, miles + " miles"]);
@@ -1074,6 +1078,9 @@ function sitterDialog(s) {
       field("About", '<textarea name="about" maxlength="600">' + esc(v.about) + "</textarea>") +
       checks("Can also help with", "helps", HELPS, v.helps, "inline") +
       field("Skills", '<input type="text" name="skills" maxlength="200" value="' + esc(v.skills) + '">', "Such as lifeguard, plays piano, speaks Spanish.") +
+      field("Who can see this page", '<select name="visible_to">' + options(Object.entries(VISIBLE), v.visible_to || "everyone") + "</select>",
+        "The parents you know are the ones you invited, the ones who invited you, the ones found in your contacts, and the ones who have hired " + (s ? esc(s.first_name) : "them") + "." +
+        (S.me.schools.length ? "" : " You have not added a school to your profile yet.")) +
       (s ? '<label class="check"><input type="checkbox" name="paused"' + (v.paused ? " checked" : "") + "><span>Paused, so other families do not see this page</span></label>" : ""),
     submit: "Save",
     left: s ? '<button type="button" class="btn danger left" id="drop">Remove</button>' : "",
