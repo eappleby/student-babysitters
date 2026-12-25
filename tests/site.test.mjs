@@ -898,19 +898,27 @@ test("training keeps its dates and any other kind", async () => {
   assert.deepEqual(s.training_other, [{ name: "Water safety", on: "2026-04-01" }, { name: "Later", on: null }]);
 });
 
-test("the sign-in email goes through CloudMailin, or Supabase when that is not set up", async () => {
+test("the sign-in email goes through CloudMailin, and is refused to everyone when that is not set up", async () => {
   const w = await makeWorld();
   const b = w.browser();
-  await b.post("/auth/start", { email: "dana@example.com" });
-  assert.match(w.outbox[0].html, /token_hash=/);
-  assert.ok(w.outbox[0].html.includes(w.otps.get("dana@example.com").code));
-  delete w.env.CLOUDMAILIN_API_KEY;
-  await b.post("/auth/start", { email: "dana@example.com" });
-  assert.equal(w.outbox.length, 2);
-  assert.equal(w.outbox[1].html, undefined);
   // Ten in a quarter of an hour is the most one address is sent.
   for (let i = 0; i < 12; i++) await b.post("/auth/start", { email: "dana@example.com" });
   assert.equal(w.outbox.length, 10);
+  assert.match(w.outbox[0].html, /token_hash=/);
+  assert.ok(w.outbox.at(-1).html.includes(w.otps.get("dana@example.com").code));
+  delete w.env.CLOUDMAILIN_API_KEY;
+  const member = await b.post("/auth/start", { email: "priya@example.com" });
+  const stranger = await b.post("/auth/start", { email: "nobody@example.com" });
+  assert.equal(member.status, 503);
+  assert.deepEqual(member.data, stranger.data);
+});
+
+test("the site works with either kind of Supabase key", async () => {
+  const w = await makeWorld();
+  w.env.SUPABASE_SERVICE_ROLE_KEY = "sb_secret_abc";
+  const dana = await signedIn(w, "dana@example.com");
+  assert.equal((await dana.api("family")).status, 200);
+  assert.equal((await dana.post("/auth/logout")).status, 200);
 });
 
 test("a parent turned away loses the page and cannot come back by the link", async () => {

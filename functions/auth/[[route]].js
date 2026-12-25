@@ -28,19 +28,18 @@ const EMAIL = /^[^@\s\\]+@[^@\s\\]+\.[^@\s\\]+$/;
 async function start(env, request, body) {
   const email = String(body.email || "").trim().toLowerCase();
   if (!EMAIL.test(email) || email.length > 320) return json({ error: "Enter your email address." }, 400);
+  if (!mailOn(env)) return json({ error: "Email is not set up yet, so nobody can sign in. Try again later." }, 503);
   const link = TOKEN.test(String(body.link || "")) ? body.link : null;
   const may = (await rpc(env, "sbs_start", { p_email: email, p_token: link, p_admin: isSuperadmin(env, email) })).data === true;
   if (may) {
     // Public sign-ups stay off in Supabase, so the user is made here. An existing one is left as is.
     await authFetch(env, "admin/users", { method: "POST", body: { email, email_confirm: true } }).catch(() => {});
-    // CloudMailin carries the email when it is set up. Supabase sends its own when it is not, or when that fails.
-    if (mailOn(env)) {
-      const made = await authFetch(env, "admin/generate_link", { method: "POST", body: { type: "magiclink", email } })
-        .then((r) => (r.ok ? r.json() : null)).catch(() => null);
-      if (made && made.hashed_token && made.email_otp
-        && await deliver(env, request, { kind: "signin", to: email, code: made.email_otp, hash: made.hashed_token })) return json({ ok: true });
-    }
-    await authFetch(env, "otp", { method: "POST", body: { email, create_user: false } }).catch(() => {});
+    const made = await authFetch(env, "admin/generate_link", { method: "POST", body: { type: "magiclink", email } })
+      .then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    const sent = made && made.hashed_token && made.email_otp
+      && await deliver(env, request, { kind: "signin", to: email, code: made.email_otp, hash: made.hashed_token });
+    // The page is not told, since that would say the address is a member's. The Pages log is.
+    if (!sent) console.error("A sign-in email did not leave: " + (made ? "CloudMailin" : "Supabase Auth") + " refused it.");
   }
   return json({ ok: true });
 }

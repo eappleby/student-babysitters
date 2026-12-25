@@ -12,9 +12,11 @@ and the login (Supabase Auth). CloudMailin delivers the site's own emails.
 Same shape as condoboard. Setup is in README.md. The decisions behind it
 are in `docs/adr/`.
 
-Nothing has been deployed yet, and nothing has been tried against a live
-Supabase project, Google, CloudMailin, or the real Census geocoder. It has only run through
-`tests/world.mjs`. Say so again whenever that is still true.
+The live projects are `student-babysitters` on Cloudflare Pages and
+`fbhfetzhcrgcjwfsxyrd` on Supabase. As of 2026-12-25 only the static files
+had been uploaded, by hand, and the functions had not run against real
+Supabase or CloudMailin. `npm run live check` says how things stand. Never
+read or print `.env`. Update this when Evan says it is live.
 
 ## House style, set by Evan
 
@@ -164,6 +166,8 @@ Later that day:
   the training step in `app.js`, the check on `sitters.training` and the
   list in `sbs_save_sitter()`.
 * CloudMailin for all email, the sign-in email included.
+* Managing the live site from the command line, with one file to edit, and
+  a push to GitHub that deploys it.
 * No period after the homepage's line or "Leo's mom, Dana, answers messages".
 
 * The student's parent confirms each parent who joins from a link.
@@ -209,8 +213,8 @@ See ADR 8 to ADR 14.
 * `suggestAddresses()` in `app.js` puts the list under a field, for the
   search and the profile. A search with no address is from home.
 * `functions/_mail.js` sends through CloudMailin. The sign-in email is
-  made with Supabase's `admin/generate_link` and sent from here too, with
-  Supabase's own `otp` email as the fallback. A database function asks
+  made with Supabase's `admin/generate_link` and sent from here too.
+  Supabase sends none itself: a new free project cannot change its email. A database function asks
   for an email by returning `_mail`. The API sends it and strips it, so it
   never reaches the browser. An email never contains what a parent wrote.
 * `supabase/migrations/` holds the tables and every `sbs_` function. See
@@ -389,11 +393,21 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
 
 ## Migrations
 
-Never edit an applied migration. Add a new timestamped one. Nothing has
-been applied to a live project yet, so until the first `supabase db push`
-the one migration may still be edited. Change this paragraph when that
-push happens. A later migration that adds functions repeats the closing
-block that revokes them from `anon` and `authenticated`.
+Never edit an applied migration. The first one counts as applied from
+2026-12-25, when Evan was given the command to push it, so every change to
+the database is a new timestamped file. One that adds functions repeats
+the closing block that revokes them from `anon` and `authenticated`.
+
+## Deploying
+
+`npm run live` is `scripts/live.mjs`: check, db, auth, keys, deploy, and
+link. It drives the `supabase` and `wrangler` packages in `node_modules`
+with the tokens in `.env`, never this computer's logins. A push to `main`
+on GitHub deploys the site, so `deploy` only builds `main` again after the
+keys change. The repository moved from Bitbucket, which Pages cannot
+connect to, on 2026-12-25. Migrations are not applied by a push. A new
+setting for the site goes in `.env.example`, `SITE_NEEDS` or `SITE_MAY`,
+and README.md. Evan runs it. Do not run it for him. See ADR 15.
 
 ## Not built yet
 

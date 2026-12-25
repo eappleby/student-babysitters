@@ -8,8 +8,8 @@
 // Environment variables, set on the Pages project:
 //   CLOUDMAILIN_USERNAME, CLOUDMAILIN_API_KEY
 //   FROM_EMAIL   the sending address
-// Until all three are set Supabase Auth sends the sign-in email itself, and
-// nothing else is sent.
+// Until all three are set nothing is sent, and nobody can ask for a sign-in
+// email. `npm run live link` makes a sign-in link without one.
 
 import { superadmins } from "./_auth.js";
 

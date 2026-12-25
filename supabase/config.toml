@@ -1,32 +1,20 @@
-# Local settings for `supabase start`. A push to the live project skips
-# [auth], so set the same things there by hand. See README.md, Setup.
+# The live project's settings, sent by `npm run live auth`. Anything not
+# named here keeps the value it has in the Supabase dashboard.
 project_id = "student-babysitters"
-
-[db]
-port = 54322
-major_version = 17
 
 [api]
 enabled = true
-port = 54321
 schemas = ["public"]
-extra_search_path = ["public", "extensions"]
-max_rows = 1000
 
-[studio]
-enabled = true
-port = 54323
-
+# Change site_url when studentbabysitters.com is connected. Nobody signs up
+# through Supabase itself: the site makes each account it lets in, and sends
+# the sign-in email itself, so there is no template here.
 [auth]
-enabled = true
-site_url = "http://localhost:8788"
-additional_redirect_urls = ["http://localhost:8788"]
+site_url = "https://student-babysitters.pages.dev"
+additional_redirect_urls = []
 enable_signup = false
 
 [auth.email]
+enabled = true
 otp_length = 8
 otp_expiry = 600
-
-[auth.email.template.magic_link]
-subject = "Sign in to Student Babysitters"
-content_path = "./supabase/templates/sign-in-email.html"

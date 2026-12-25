@@ -50,10 +50,18 @@ export function sessionCookies(session) {
 }
 export function clearCookies() { return [cookie("sbs_at", "", 0), cookie("sbs_rt", "", 0)]; }
 
+/**
+ * The headers that name the caller. Supabase's newer secret keys, sb_secret_,
+ * are not tokens and go in apikey alone. The older service_role key goes in both.
+ */
+function asWhom(key, token) {
+  return token || !key.startsWith("sb_") ? { apikey: key, Authorization: "Bearer " + (token || key) } : { apikey: key };
+}
+
 /** A request to Supabase Auth. With a token it speaks for that user, without one for the service. */
 export function authFetch(env, path, { method = "GET", body, token } = {}) {
   const key = env.SUPABASE_SERVICE_ROLE_KEY;
-  const headers = { apikey: key, Authorization: "Bearer " + (token || key) };
+  const headers = asWhom(key, token);
   if (body !== undefined) headers["Content-Type"] = "application/json";
   return fetch(base(env) + "/auth/v1/" + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
 }
@@ -170,7 +178,7 @@ export async function rpc(env, name, args) {
   try {
     const resp = await fetch(base(env) + "/rest/v1/rpc/" + name, {
       method: "POST",
-      headers: { apikey: key, Authorization: "Bearer " + key, "Content-Type": "application/json" },
+      headers: { ...asWhom(key), "Content-Type": "application/json" },
       body: JSON.stringify(args || {}),
     });
     if (!resp.ok) return { error: "The database refused that." };

@@ -1,0 +1,5 @@
+# Cloudflare Pages. Keys and other settings are secrets on the project, sent
+# from .env by `npm run live keys`, so none are here.
+name = "student-babysitters"
+pages_build_output_dir = "./public"
+compatibility_date = "2026-12-01"

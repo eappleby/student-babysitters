@@ -33,7 +33,7 @@ confirm whoever joins from a link.
   with a date, and up to five others by name.
 * **The sign-in email** goes through CloudMailin too. The site asks
   Supabase Auth for the link and code and sends them itself. Supabase
-  sends its own when CloudMailin is not set up or fails.
+  sends none. See ADR 15.
 
 ## Why
 

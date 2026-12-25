@@ -4,8 +4,9 @@ Parents list their middle and high school students as babysitters. Other
 parents find them through people they already know and ask the sitter's
 parent. Every account belongs to an adult.
 
-Not deployed yet. It runs locally, and has not been tried against a live
-Supabase project, Google, or CloudMailin.
+The Pages project and the Supabase project exist. Until `npm run live` has
+run, https://student-babysitters.pages.dev shows the pages alone and nobody
+can sign in.
 
 ## Run it on your computer
 
@@ -25,7 +26,8 @@ sends. Nothing else needs to be installed. The data resets when it stops.
 | `public/` | The site: `index.html`, `style.css`, `app.js`, the font and icons. The only folder that is published. |
 | `functions/` | Cloudflare Pages Functions: the login, the API, the emails, looking up an address, the security headers. |
 | `supabase/migrations/` | The tables and the database functions that enforce who sees what. |
-| `supabase/templates/` | The sign-in email to paste into Supabase. |
+| `supabase/config.toml`, `wrangler.toml` | The live projects' settings that are not secret. |
+| `scripts/live.mjs` | `npm run live`: everything about the live site. |
 | `tests/` | The tests, the local dev server, and the sample people. |
 | `docs/adr/` | The decisions and the reasons for them. |
 
@@ -88,45 +90,76 @@ sends. Nothing else needs to be installed. The data resets when it stops.
 
 ## Setup
 
-### 1. Supabase
+A push to `main` on GitHub deploys the site. Everything else about it is
+one command and one file. It needs Node 22.19 or later.
 
-1. Create a project.
-2. `supabase link`, then `supabase db push` to apply `supabase/migrations/`.
-3. Authentication, Sign In / Providers: turn off "Allow new users to sign
-   up". Email stays on.
-4. Authentication, Emails: set the email code to 8 digits and 10 minutes.
-   The site sends the sign-in email through CloudMailin. For the fallback,
-   paste `supabase/templates/sign-in-email.html` into Templates, Magic
-   Link, subject "Sign in to Student Babysitters".
-5. Authentication, URL Configuration: set the Site URL to the site's address.
+### Connecting GitHub, once
 
-The functions send the service key as both `apikey` and the bearer token.
-That is how condoboard works with the legacy `service_role` key. A project
-with only the newer secret keys has not been tried.
+1. Make an empty private repository named student-babysitters on GitHub and
+   push this one to it.
+2. A Pages project made by uploading a folder cannot be connected to Git
+   later. In Cloudflare, Workers & Pages, delete that one under its
+   Settings, which frees the name.
+3. Create a new one: Pages, Connect to Git, this repository. Name
+   student-babysitters, production branch `main`, no build command, build
+   output directory `public`.
 
-### 2. Cloudflare Pages
+The functions in `functions/` are deployed with it.
 
-Connect the repository. No build command. **Build output directory:
-`public`**. Then set these on the project, the keys as secrets:
+### The rest, from the command line
 
-| Variable | What it is |
+```
+npm install
+cp .env.example .env      then fill it in
+npm run live check        what is missing, and which accounts answer
+npm run live              the database, its settings, the keys, then a deploy
+```
+
+`npm run live` runs four steps, each of which can be run alone. Supabase
+shows what it is about to change and asks first.
+
+| Command | What it does | When |
+| --- | --- | --- |
+| `npm run live db` | Applies new files in `supabase/migrations/` | After adding one |
+| `npm run live auth` | Sends `supabase/config.toml` | After changing it |
+| `npm run live keys` | Sends the settings in `.env` to Cloudflare | After changing `.env`, then deploy |
+| `npm run live deploy` | Deploys `main` again | After sending keys. A push does it too. |
+
+### What goes in `.env`
+
+| Line | Where it comes from |
 | --- | --- |
-| `SUPABASE_URL` | The project's address |
-| `SUPABASE_SERVICE_ROLE_KEY` | Its service key |
+| `SUPABASE_ACCESS_TOKEN` | https://supabase.com/dashboard/account/tokens, in the account that owns the project. It wins over `supabase login`, so nothing needs to be logged out. |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | https://dash.cloudflare.com/profile/api-tokens, a custom token with Account, Cloudflare Pages, Edit. The account id is on the Workers & Pages page. |
 | `SUPERADMIN_EMAILS` | Your email. Needs no invitation and opens Admin. |
-| `CANONICAL_URL` | `https://studentbabysitters.com`, so the pages.dev address redirects |
-| `CLOUDMAILIN_USERNAME`, `CLOUDMAILIN_API_KEY`, `FROM_EMAIL` | For every email, the sign-in email included. `FROM_EMAIL` has to be on a domain verified in CloudMailin. Without them Supabase sends the sign-in email, a few an hour, and nothing else is sent. |
-| `GEOAPIFY_KEY` | Address suggestions while typing. Without it they come from a free server that promises nothing. Get a free key at geoapify.com before launch. |
-| `GOOGLE_CLIENT_ID` | Optional. Shows "Connect Google contacts" on Invitations. `npm run dev` reads it, and `GEOAPIFY_KEY`, from `.dev.vars` too. |
+| `CLOUDMAILIN_USERNAME`, `CLOUDMAILIN_API_KEY`, `FROM_EMAIL` | CloudMailin, Outbound. `FROM_EMAIL` has to be on a domain verified there. Every email goes this way, so until they are filled in nobody can sign in from the page. |
+| `GEOAPIFY_KEY` | Optional. Address suggestions while typing. Without it they come from a free server that promises nothing. Get a free key at geoapify.com before launch. |
+| `GOOGLE_CLIENT_ID` | Optional. Shows "Connect Google contacts" on Invitations. |
+| `CANONICAL_URL` | Optional. `https://studentbabysitters.com`, once that domain opens the site. The pages.dev address then redirects. Change `site_url` in `supabase/config.toml` with it. |
+
+The Supabase secret key is read from the project and passed to Cloudflare,
+so it is never copied by hand. The two access tokens stay on this computer.
+`npm run dev` reads `GEOAPIFY_KEY` and `GOOGLE_CLIENT_ID` from `.env` too.
+
+### Signing in the first time
 
 Sign in with the address in `SUPERADMIN_EMAILS`, add a school under Admin,
-and invite the first families under People.
+and invite the first families under Invitations. Before CloudMailin is
+ready, `npm run live link you@example.com` prints a link that signs you in.
+
+### Connecting the domain
+
+In Cloudflare, open the Pages project, Custom domains, and add
+studentbabysitters.com. Then set `CANONICAL_URL` and `site_url` and run
+`npm run live`.
+
+### Where addresses come from
 
 Street addresses are looked up with the Census Bureau's geocoder, which
 needs no account and no key, and ZIP codes in a table in the site. Both
 cover the United States only. See ADR 7 and ADR 11.
 
-### 3. Google contacts, optional
+### Google contacts, optional
 
 In Google Cloud, turn on the People API, then create an OAuth client of
 type Web application with the site's address, and http://localhost:8788
@@ -210,7 +243,8 @@ By the OWASP Top 10:
   security is on for every table with no policy, and the public keys hold
   no rights. The site refuses everything when its settings are missing.
 * **Vulnerable components.** Nothing from a CDN and no runtime
-  dependencies. The two packages in `package.json` are for tests only.
+  dependencies. The packages in `package.json` are for testing and
+  deploying only.
 * **Authentication failures.** Supabase Auth, with one time links and
   codes. Only invited addresses, or ones with a sitter's live link, are
   sent one, at most ten in 15 minutes, the answer never says which

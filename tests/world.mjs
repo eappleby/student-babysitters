@@ -120,20 +120,16 @@ export async function makeWorld({ seed = true, origin = "http://localhost:8788",
         addressComponents: { zip: hit[3] } }] : [] } });
     }
     if (url.origin !== SUPABASE) throw new Error("The functions reached for " + url.origin);
-    if (headers.get("apikey") !== SERVICE_KEY) return reply({ message: "Invalid API key" }, 401);
-    const bearer = String(headers.get("Authorization") || "").replace(/^Bearer /, "");
+    if (headers.get("apikey") !== env.SUPABASE_SERVICE_ROLE_KEY) return reply({ message: "Invalid API key" }, 401);
+    // The gateway turns a newer secret key into the service role, and refuses one sent as a token.
+    const newer = env.SUPABASE_SERVICE_ROLE_KEY.startsWith("sb_");
+    const sent = String(headers.get("Authorization") || "").replace(/^Bearer /, "");
+    if (sent.startsWith("sb_")) return reply({ message: "Invalid JWT" }, 401);
+    const bearer = sent || (newer ? SERVICE_KEY : "");
     const p = url.pathname;
     const rpc = p.match(/^\/rest\/v1\/rpc\/([a-z_]+)$/);
-    if (rpc) return bearer === SERVICE_KEY ? database(rpc[1], body) : reply({ message: "permission denied" }, 403);
+    if (rpc) return bearer === SERVICE_KEY || (!newer && bearer === env.SUPABASE_SERVICE_ROLE_KEY) ? database(rpc[1], body) : reply({ message: "permission denied" }, 403);
     if (p === "/auth/v1/admin/users") { users.add(body.email); return reply(user(body.email)); }
-    if (p === "/auth/v1/otp") {
-      if (!users.has(body.email)) return reply({ message: "Signups not allowed for otp" }, 422);
-      const otp = { code: String(Math.floor(10000000 + Math.random() * 89999999)), hash: random(32) };
-      otps.set(body.email, otp);
-      outbox.push({ to: body.email, subject: "Sign in to Student Babysitters", code: otp.code,
-        link: origin + "/login?token_hash=" + otp.hash });
-      return reply({});
-    }
     if (p === "/auth/v1/admin/generate_link") {
       const otp = { code: String(Math.floor(10000000 + Math.random() * 89999999)), hash: random(32) };
       otps.set(body.email, otp);

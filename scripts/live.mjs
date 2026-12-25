@@ -1,0 +1,131 @@
+// Student Babysitters. Everything about the live site that a push to GitHub
+// does not do, from the command line. A push to main deploys the site itself.
+//
+//   npm run live               check, then db, auth, keys and deploy in order
+//   npm run live check         what is filled in, and which accounts answer
+//   npm run live db            apply new files in supabase/migrations
+//   npm run live auth          send the settings in supabase/config.toml
+//   npm run live keys          send the site's settings to Cloudflare
+//   npm run live deploy        deploy main again, so new keys take effect
+//   npm run live link EMAIL    print a sign-in link, for before email works
+//
+// It reads .env. The two access tokens there decide which Supabase and
+// Cloudflare accounts are used, whatever this computer is logged in to, and
+// go to neither site. Supabase asks before it changes anything.
+
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseEnv } from "node:util";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const PROJECT = "student-babysitters";
+const SITE_NEEDS = ["SUPERADMIN_EMAILS", "CLOUDMAILIN_USERNAME", "CLOUDMAILIN_API_KEY", "FROM_EMAIL"];
+const SITE_MAY = ["GEOAPIFY_KEY", "GOOGLE_CLIENT_ID", "CANONICAL_URL"];
+
+const stop = (text) => { console.error("\n" + text); process.exit(1); };
+const file = path.join(ROOT, ".env");
+if (!existsSync(file)) stop("There is no .env yet. Run: cp .env.example .env");
+const env = Object.fromEntries(Object.entries(parseEnv(readFileSync(file, "utf8"))).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
+const need = (...names) => { const gone = names.filter((n) => !env[n]); if (gone.length) stop("Fill in " + gone.join(", ") + " in .env."); };
+const ref = env.SUPABASE_PROJECT_REF;
+const site = (env.CANONICAL_URL || "https://" + PROJECT + ".pages.dev").replace(/\/+$/, "");
+
+/** Runs a tool from node_modules with the tokens in .env, and stops when it fails. */
+function run(tool, args, input) {
+  console.log("\n> " + tool + " " + args.join(" "));
+  const bin = path.join(ROOT, "node_modules", ".bin", tool);
+  if (!existsSync(bin)) stop("Run npm install first.");
+  const r = spawnSync(bin, args, { cwd: ROOT, input, stdio: [input === undefined ? "inherit" : "pipe", "inherit", "inherit"], env: { ...process.env, ...env } });
+  if (r.status !== 0) stop(tool + " did not finish. Nothing after this step was done.");
+}
+
+/** The key the site calls Supabase with, read from the project so it never has to be copied. */
+async function serviceKey() {
+  if (env.SUPABASE_SERVICE_ROLE_KEY) return env.SUPABASE_SERVICE_ROLE_KEY;
+  need("SUPABASE_ACCESS_TOKEN", "SUPABASE_PROJECT_REF");
+  const resp = await fetch("https://api.supabase.com/v1/projects/" + ref + "/api-keys?reveal=true", { headers: { Authorization: "Bearer " + env.SUPABASE_ACCESS_TOKEN } });
+  if (resp.status === 401) stop("Supabase does not accept SUPABASE_ACCESS_TOKEN. Make a new one.");
+  if (!resp.ok) stop("SUPABASE_ACCESS_TOKEN cannot open project " + ref + ". Make the token in the account that owns it.");
+  const keys = await resp.json();
+  const key = keys.find((k) => k.type === "secret" && k.api_key) || keys.find((k) => k.name === "service_role" && k.api_key);
+  if (!key) stop("The project has no secret key. Make one under Project Settings, API Keys.");
+  return key.api_key;
+}
+/** Cloudflare's own API, for the Pages project. */
+async function pages(at = "", init = {}) {
+  need("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID");
+  const base = process.env.CLOUDFLARE_API_BASE_URL || "https://api.cloudflare.com/client/v4";
+  const resp = await fetch(base + "/accounts/" + env.CLOUDFLARE_ACCOUNT_ID + "/pages/projects/" + PROJECT + at, { ...init, headers: { Authorization: "Bearer " + env.CLOUDFLARE_API_TOKEN } });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) stop("Cloudflare refused " + PROJECT + " (" + resp.status + "). " + (((data.errors || [])[0] || {}).message || "") + "\nCheck CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, and that the project exists in that account.");
+  return data.result;
+}
+const repoOf = (project) => (project.source && project.source.config ? project.source.config.owner + "/" + project.source.config.repo_name : "");
+const asService = (key) => ({ apikey: key, "Content-Type": "application/json", ...(key.startsWith("sb_") ? {} : { Authorization: "Bearer " + key }) });
+const supabase = (key, at, body) => fetch("https://" + ref + ".supabase.co" + at, { method: "POST", headers: asService(key), body: JSON.stringify(body) });
+
+const steps = {
+  async check() {
+    need("SUPABASE_ACCESS_TOKEN", "SUPABASE_PROJECT_REF");
+    const key = await serviceKey();
+    console.log("Supabase    the token opens " + ref);
+    const r = await supabase(key, "/rest/v1/rpc/sbs_link_card", { p_token: "" });
+    console.log("Database    " + (r.ok ? "the tables and functions are there" : r.status === 404 ? "empty. npm run live db fills it" : "answered " + r.status));
+    const repo = repoOf(await pages());
+    console.log("Cloudflare  " + (repo ? "deploys " + repo + " on every push" : "the project is not connected to GitHub, so a push does nothing. See README.md, Setup"));
+    const gone = SITE_NEEDS.filter((n) => !env[n]);
+    console.log("Site        " + (gone.length ? "not filled in: " + gone.join(", ") : "everything it needs is filled in"));
+    const off = SITE_MAY.filter((n) => !env[n]);
+    if (off.length) console.log("Optional    not filled in: " + off.join(", "));
+    const live = await fetch(site + "/auth/me").catch(() => null);
+    const kind = live ? live.headers.get("Content-Type") || "" : "";
+    console.log("Live        " + (!live ? site + " did not answer" : !/json/.test(kind) ? site + " has the pages but not the functions. It has to be deployed from GitHub. See README.md, Setup"
+      : live.ok ? site + " is up and reaches its database" : site + " is up but answered " + live.status + ". " + ((await live.json().catch(() => ({}))).error || "")));
+  },
+  async db() {
+    need("SUPABASE_ACCESS_TOKEN", "SUPABASE_PROJECT_REF");
+    run("supabase", ["db", "push", "--remote=" + ref]);
+  },
+  async auth() {
+    need("SUPABASE_ACCESS_TOKEN", "SUPABASE_PROJECT_REF");
+    run("supabase", ["config", "push", "--remote=" + ref]);
+  },
+  async keys() {
+    need("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "SUPABASE_PROJECT_REF", "SUPERADMIN_EMAILS");
+    const out = { SUPABASE_URL: "https://" + ref + ".supabase.co", SUPABASE_SERVICE_ROLE_KEY: await serviceKey() };
+    for (const n of [...SITE_NEEDS, ...SITE_MAY]) if (env[n]) out[n] = env[n];
+    run("wrangler", ["pages", "secret", "bulk", "--project-name", PROJECT], JSON.stringify(out));
+    console.log("They take effect at the next deploy.");
+  },
+  async deploy() {
+    const project = await pages();
+    if (!repoOf(project)) stop("The Pages project is not connected to GitHub. See README.md, Setup.");
+    const body = new FormData();
+    body.set("branch", project.production_branch);
+    await pages("/deployments", { method: "POST", body });
+    console.log("\nDeploying " + project.production_branch + " from " + repoOf(project) + ". It takes a minute or two.");
+  },
+  async link() {
+    const email = String(process.argv[3] || "").trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) stop("Say whose: npm run live link you@example.com");
+    need("SUPABASE_PROJECT_REF");
+    const key = await serviceKey();
+    await supabase(key, "/auth/v1/admin/users", { email, email_confirm: true });
+    const r = await supabase(key, "/auth/v1/admin/generate_link", { type: "magiclink", email });
+    const made = await r.json().catch(() => ({}));
+    if (!r.ok || !made.hashed_token) stop("Supabase would not make a link (" + r.status + ").");
+    console.log("Good once, for 10 minutes. It opens only an account the site would let in:\n\n" + site + "/login?token_hash=" + made.hashed_token);
+  },
+};
+
+const what = process.argv[2];
+if (what && !steps[what]) stop("npm run live, with one of: " + Object.keys(steps).join(", "));
+if (what) await steps[what]();
+else {
+  await steps.check();
+  for (const s of ["db", "auth", "keys", "deploy"]) await steps[s]();
+  console.log(site + "\nnpm run live check says when it is up.");
+  if (!env.CLOUDMAILIN_API_KEY) console.log("No email leaves until the CloudMailin lines are filled in. Until then: npm run live link you@example.com");
+}
