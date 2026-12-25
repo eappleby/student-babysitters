@@ -13,6 +13,7 @@
 
 import { configured, json, readBody, rpc, sameOrigin, whoIs, forget } from "../_auth.js";
 import { deliver } from "../_mail.js";
+import { placeFor } from "../_geo.js";
 
 const ACTIONS = new Map(Object.entries({
   update_account: "sbs_update_account",
@@ -22,6 +23,8 @@ const ACTIONS = new Map(Object.entries({
   sitter: "sbs_sitter",
   family: "sbs_family",
   save_sitter: "sbs_save_sitter",
+  set_hours: "sbs_set_hours",
+  set_day: "sbs_set_day",
   remove_sitter: "sbs_remove_sitter",
   recommend: "sbs_recommend",
   unrecommend: "sbs_unrecommend",
@@ -50,6 +53,9 @@ const ADMIN = new Map(Object.entries({
   admin_close_report: "sbs_admin_close_report",
 }));
 
+// The actions that take an address in `where`.
+const PLACED = new Set(["sitters", "sitter"]);
+
 // What a function's refusal says on the page.
 const SAY = {
   signed_out: "Sign in again.",
@@ -61,7 +67,12 @@ const SAY = {
   grade: "Choose a grade from 6th to 12th.",
   rate: "Enter an hourly rate from 0 to 200 dollars.",
   rate_extra: "Enter what each additional kid adds, from 0 to 50 dollars.",
-  zip: "Enter a 5 digit ZIP code.",
+  address: "That address was not found. Enter a street address with a city and state, or a ZIP code.",
+  geocoder: "Addresses cannot be looked up right now. Try again in a minute.",
+  travel: "Enter how far they go, from a quarter mile to 25 miles, or name a ZIP code.",
+  max_hours: "Enter the longest sit, from 1 to 12 hours.",
+  when: "Choose a date, a start and a later end.",
+  not_free: "They are not free then. Their calendar shows when they are.",
   too_many_kids: "That is more kids than this sitter watches at once.",
   too_many: "An account can have six sitters.",
   own: "That is your own sitter.",
@@ -76,7 +87,7 @@ const SAY = {
   reason: "Say what happened.",
 };
 
-const STATUS = { signed_out: 401, not_found: 404, slow_down: 429, busy: 429 };
+const STATUS = { signed_out: 401, not_found: 404, slow_down: 429, busy: 429, geocoder: 503 };
 
 export async function onRequest(context) {
   const { request, env, params } = context;
@@ -94,6 +105,18 @@ export async function onRequest(context) {
   // A list of contacts is the one large body.
   const body = await readBody(request, action === "match_contacts" ? 512 * 1024 : 64 * 1024);
   if (!body) return json({ error: "That request could not be read." }, 400, who.setCookies);
+  // Only this function says where a point is. A page sends an address, never a point.
+  delete body.lat;
+  delete body.lng;
+  delete body.zip;
+  const where = action === "update_account" ? body.address : PLACED.has(action) ? body.where : "";
+  if (typeof where === "string" && where.trim()) {
+    const place = await placeFor(env, who.accountId, where.trim().slice(0, 200), action !== "update_account");
+    if (place.reason) {
+      return json({ error: SAY[place.reason] || "That could not be done.", reason: place.reason }, STATUS[place.reason] || 400, who.setCookies);
+    }
+    Object.assign(body, place);
+  }
   const r = await rpc(env, fn, { p_me: who.accountId, p: body });
   if (r.error || !r.data || typeof r.data !== "object") {
     return json({ error: "That could not be done. Try again later." }, 503, who.setCookies);

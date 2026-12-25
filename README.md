@@ -23,7 +23,7 @@ sends. Nothing else needs to be installed. The data resets when it stops.
 | Path | What it is |
 | --- | --- |
 | `public/` | The site: `index.html`, `style.css`, `app.js`, the font and icons. The only folder that is published. |
-| `functions/` | Cloudflare Pages Functions: the login, the API, the emails, the security headers. |
+| `functions/` | Cloudflare Pages Functions: the login, the API, the emails, looking up an address, the security headers. |
 | `supabase/migrations/` | The tables and the database functions that enforce who sees what. |
 | `supabase/templates/` | The sign-in email to paste into Supabase. |
 | `tests/` | The tests, the local dev server, and the sample people. |
@@ -35,18 +35,24 @@ sends. Nothing else needs to be installed. The data resets when it stops.
   person is named on that person's page. Signing in is a link or a code
   sent by email. There are no passwords.
 * **Sitters.** A parent adds a page for each student of theirs who
-  babysits: first name, grade, a drawing of what they like doing with kids,
-  an hourly rate for one kid and what each additional kid adds, the ZIP
-  codes they sit in, when they are free, what they help with (homework,
-  bedtime, dinner), skills and training. A sitter is on their own, with an
-  adult at home, or comes with their parent. The parent can pause the page.
-* **Finding one.** The first page is a search: ZIP code, date, from, to and
-  number of kids. It answers with tiles of the sitters who fit, each with
-  the total price, the sits they have had here and who stands behind them.
-* **Asking.** A request goes to the sitter's parent with the date, times,
-  kids and a message, at the price shown. That parent accepts or declines.
-  The two parents message each other, and see each other's phone number
-  once accepted.
+  babysits: first name, grade, an avatar on a plain color, an hourly rate
+  for one kid and what each additional kid adds, the ages they watch and
+  training. A sitter is on their own, with an adult at home, or comes with
+  their parent. The parent can pause the page.
+* **Where a sitter goes.** How far from home, in miles, and any ZIP codes
+  on top of that. Other parents never see either. A search only tells
+  them whether the sitter comes to their address.
+* **When a sitter is free.** The hours of a usual week, the longest one
+  sit, and any date that differs. The sitter's page shows it as a calendar.
+* **Finding one.** The first page is a search bar in three parts: where
+  (a street address, home by default), when (a date, a start and an end)
+  and who (kids by age). It answers with tiles of the sitters who fit,
+  each with the total price and how often they have sat here. Filters
+  narrow the tiles after that.
+* **Asking.** On a sitter's page a parent picks a free date and hours and
+  sends a request with a message, at the price shown. The sitter's parent
+  approves or declines. The two parents message each other, and see each
+  other's phone number once accepted.
 * **Messages.** A parent can also write to another parent without asking
   for a date.
 * **Vouching.** Parents recommend a sitter under their own name. After the
@@ -93,6 +99,9 @@ Connect the repository. No build command. **Build output directory:
 Sign in with the address in `SUPERADMIN_EMAILS`, add a school under Admin,
 and invite the first families under People.
 
+Addresses are looked up with the Census Bureau's geocoder, which needs no
+account and no key. It covers the United States only. See ADR 7.
+
 ### 3. Google contacts, optional
 
 In Google Cloud, create an OAuth client of type Web application with the
@@ -105,11 +114,16 @@ read in the browser. Only hashes of the addresses are sent to the site.
 
 ## Photo
 
-`public/home.jpg` is by Compagnons on Unsplash,
-https://unsplash.com/photos/child-drawing-on-paper-at-table-TJxotQTUr8o,
-used under the Unsplash License, which allows commercial use without
-credit. That license does not cover the people in a photo, so the one
-chosen shows hands and no face.
+`public/home.jpg` is by Vitaly Gariev on Unsplash,
+https://images.unsplash.com/photo-1713942590283-59867d5e3f8d, used under
+the Unsplash License, which allows commercial use without credit.
+
+Two things to know about it. The sitter in it is a young adult, not a
+teenager: Unsplash has no free photo of a middle or high school student
+babysitting that was found. And the Unsplash License covers the picture,
+not the two people in it, whose faces show. No model release comes with
+it. For a site about kids, a photo taken for the site, or a licensed
+stock photo with a release, would be safer before launch.
 
 ## Testing
 
@@ -164,8 +178,10 @@ By the OWASP Top 10:
   is escaped. The Content Security Policy allows no inline script.
 * **Insecure design.** Students have no accounts and are never messaged.
   No student photos or last names. Email addresses are never shown, and a
-  phone number only after a request is accepted. Daily limits on
-  invitations, requests, messages, reports and contact checks.
+  phone number only after a request is accepted. A home address is seen
+  by its owner alone, and how far a sitter goes by their parent alone.
+  Daily limits on invitations, requests, messages, reports, contact
+  checks and address lookups.
 * **Security misconfiguration.** Only `public/` is published. Row level
   security is on for every table with no policy, and the public keys hold
   no rights. The site refuses everything when its settings are missing.
@@ -180,8 +196,9 @@ By the OWASP Top 10:
   origin as JSON.
 * **Logging.** Admin actions and contact checks are written to
   `audit_log`.
-* **Server side request forgery.** The functions call only Supabase and
-  CloudMailin, at fixed addresses.
+* **Server side request forgery.** The functions call only Supabase,
+  CloudMailin and the Census geocoder, at fixed addresses. An address a
+  member types goes into a query string and is never fetched.
 * **Errors.** A failure answers with a plain sentence and no detail from
   the database.
 
@@ -195,3 +212,5 @@ no terms or privacy page.
 * Terms and a privacy page, to be written with a lawyer
 * A bot check on the two public forms
 * Changing an email address, and deleting one's own account
+* Limiting a sitter to certain streets. Distance and ZIP codes are built.
+* Sits that run past midnight

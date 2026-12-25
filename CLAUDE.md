@@ -13,7 +13,7 @@ Same shape as condoboard. Setup is in README.md. The decisions behind it
 are in `docs/adr/`.
 
 Nothing has been deployed yet, and nothing has been tried against a live
-Supabase project, Google, or CloudMailin. It has only run through
+Supabase project, Google, CloudMailin, or the real Census geocoder. It has only run through
 `tests/world.mjs`. Say so again whenever that is still true.
 
 ## House style, set by Evan
@@ -27,7 +27,8 @@ emails, and replies in chat:
 * **Do not be wordy.** A sentence earns its place only when the information
   is not obvious from the screen. No section descriptions, no hints for a
   visible control, no reassurance, no feature blurbs, no slogans. The
-  signed out homepage is one line, one field and one button on a photograph.
+  signed out homepage is one line, one field and one button beside a
+  photograph.
 * **Nothing that reads as written by AI.** No all caps labels, no dots
   between facts, no arrows on buttons, no gradients, no purple.
 * **Every page fills the content pane.** Evan asked on 2026-12-24 for no
@@ -47,7 +48,9 @@ The sentences that are in the interface on purpose, because each says
 something a parent could not otherwise know: "Other parents see your full
 name", "Your name stays on the page of everyone you invite", the phone
 number being shared on acceptance, who sees a hire again answer, "as told
-by" beside training, and that pasted addresses stay in the browser.
+by" beside training, that pasted addresses stay in the browser, that a
+home address is seen only by its owner, that other parents never see how
+far a sitter goes, and that a sitter's parent answers each request.
 
 ## What Evan decided on 2026-12-24
 
@@ -87,6 +90,24 @@ Later the same day, after seeing the first version:
 
 See ADR 5 and ADR 6.
 
+## What Evan asked for on 2026-12-25
+
+* Fun avatars on a plain color in place of the drawings of interests,
+  picked by the parent.
+* A much simpler search, like Airbnb's: where, when, who.
+* Where is an address. The sitter's parent sets a distance or ZIP codes.
+  The other parent learns only whether the sitter comes to them.
+* When is a date and times. Sitters have hours for particular dates and a
+  longest sit, shown as a calendar on their page.
+* A parent requests a sit and the sitter's parent approves.
+* Filters after the first search, as on Airbnb.
+* Minimal, after the Airbnb screenshots he attached.
+* A homepage photo that looks like a student babysitting.
+* Babysitting first. Skills and what a sitter helps with are not the focus.
+
+See ADR 7, which was built without waiting for him and lists what is his
+to confirm. "Limited to certain streets" is not built.
+
 ## Architecture
 
 * `public/index.html`, `style.css`, `app.js` are the whole front end.
@@ -112,6 +133,11 @@ See ADR 5 and ADR 6.
   `ACTIONS` for everyone and `ADMIN` for `SUPERADMIN_EMAILS` only, and calls
   it as `fn(p_me, p)`. `SAY` turns a function's `reason` into the sentence
   on the page.
+* `functions/_geo.js` turns an address into a point with the Census
+  Bureau's geocoder. The API calls it for `sitters`, `sitter` and
+  `update_account`, and deletes any `lat`, `lng` or `zip` a page sent, so
+  a point only ever comes from an address. `sbs_place()` knows a member's
+  home and the last address they searched, and counts new lookups.
 * `functions/_mail.js` sends through CloudMailin. A database function asks
   for an email by returning `_mail`. The API sends it and strips it, so it
   never reaches the browser. An email never contains what a parent wrote.
@@ -148,11 +174,21 @@ has a case for each rule. Add a case with any new rule.
   parent alone. Writing again goes into the same one. It cannot be accepted
   or declined, shares no phone number, and is never counted as a sit. The
   menu calls requests and chats together Messages, at `/requests`.
-* The search, `sbs_sitters()`, leaves a sitter out when they watch fewer
-  kids at once, sit nowhere near the ZIP code, are not usually free at that
-  time of the week, or have an accepted request that overlaps. Near means
-  the same first three digits, and `here` marks an exact match. A request
+* The search, `sbs_sitters()`, takes where, when and who. It leaves a
+  sitter out when they watch fewer kids or not those ages, when the
+  address is outside their area (`sbs_in_area()`: within `travel_miles` of
+  their parent's home, or in one of their `zips`), or when the time does
+  not fit (`sbs_fits()`: inside that date's hours from `sbs_window()`, no
+  longer than `max_hours`, and not across an accepted request). A request
   that is only sent holds nothing.
+* A sitter's `travel_miles`, `zips` and `hours` go to their own parent
+  only, through `sbs_family()`. `sbs_card()` holds none of them. Other
+  members get `in_area`, true or false, and `calendar`, the free dates
+  with their hours. A member's address and point go to nobody else.
+* A request must name a date, a start and an end that fit, or it is
+  refused with `when` or `not_free`.
+* Thirty new address lookups a day for each account, counted in
+  `sbs_place()`. See ADR 7 for why.
 * A sit is counted once its day has come: an accepted request that was not
   canceled. `sits` and `families` on a sitter count those.
 * The price is `rate + rate_extra * (kids - 1)` an hour. A request keeps
@@ -165,7 +201,7 @@ has a case for each rule. Add a case with any new rule.
 * Checking contacts sends SHA-256 hashes of addresses, never the addresses.
   Matches become `connections`. Limit: five checks a day, 5,000 hashes.
 * Daily limits: 20 invitations, 10 new requests, 200 messages, 10 reports
-  per account, and 50 school requests in all.
+  and 30 address lookups per account, and 50 school requests in all.
 * Admin actions leave a row in `audit_log`.
 
 ## The grade
@@ -177,32 +213,43 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
 
 ## Design
 
-* The look follows Airbnb's search, as Evan asked: a search bar across the
-  top, then tiles, each with a picture, a name, a few facts and the price.
-* One teal, `--teal`, for the button to press, links and the open page.
-  Soft ink on white for the rest. The warm colors are in the drawings.
-  Amber and red only for a request's state, always with words.
-* A sitter is shown by a drawing of what they like doing with kids, chosen
-  by their parent from `ART` in `app.js`. No photos of students and no
-  initials. To add a drawing, add it to `ART`, `PICTURE`, the two lists in
-  the migration, and a background in `style.css`.
-* A tile shows the kind, what they help with, sits and families, who would
-  hire again and recommendations, and the price for the search. It does
-  not show the parent's name or the family's schools. Those are on the
-  sitter's page.
-* The photograph on the signed out pages is from Unsplash, by Compagnons.
-  It shows a child's hands and no face, on purpose. See README.md, Photo.
+* The look follows Airbnb, as Evan asked: white, thin lines, a lot of
+  room. The search bar has three parts, Where, When and Who, each opening
+  a panel under it. Then a row of filter chips, then tiles.
+* One teal, `--teal`, for the one button to press. Everything else is ink
+  on white: links, outlined buttons, the open page in the menu. The only
+  bright colors are the backgrounds behind the avatars. Amber and red
+  only for a request's state, always with words.
+* A sitter is shown by an avatar, an animal face from `AVATARS` in
+  `app.js`, on one of the plain colors in `COLORS`. Their parent picks
+  both. No photos of students and no initials. To add either, add it to
+  the list in `app.js`, to the check on the column and the list in
+  `sbs_save_sitter()`, and for a color a `.bg-` rule in `style.css`.
+* A tile shows the avatar, first name, sits, grade, kind, families and who
+  would hire again, and the price. Not the parent, the schools, the skills
+  or what they help with. Those are on the sitter's page, the last two at
+  the bottom under More.
+* A sitter's page follows an Airbnb listing: name, avatar, a box of four
+  numbers, rows with icons, the calendar, recommendations, and a card that
+  stays in view with the price, date, start, end, kids and Request.
+* `calendar()` in `app.js` is the one month grid, used by the search, the
+  sitter's page, its date dialog and the availability page. A day that is
+  not free is struck through and, for other parents, cannot be picked.
+* On a phone the menu is a bar along the bottom, the search bar is one
+  line until tapped, tiles turn sideways, and the price and Request sit
+  right under the sitter's name.
+* The photograph on the signed out pages is from Unsplash, by Vitaly
+  Gariev. See README.md, Photo, for what is wrong with it.
 * The typeface's zero has a slash through it. That is the typeface, not a
   bug. Evan has not asked for it to change.
-* On a phone the menu is a bar along the bottom, the filters fold away,
-  and the price and the Ask button sit right under the sitter's name.
 * Every control is at least 48px tall and `tests/a11y.mjs` fails otherwise.
 
 ## Testing
 
 * `npm test` runs `tests/site.test.mjs`: the real migrations in PGlite and
   the real functions, with `tests/world.mjs` standing in for Supabase Auth,
-  Supabase's database API and CloudMailin. Run it after any change to a
+  Supabase's database API, CloudMailin and the Census geocoder, which
+  here knows the addresses in `PLACES` and nothing else. Run it after any change to a
   function or a migration.
 * `npm run dev` serves the same world at http://localhost:8788. `/dev`
   signs in as any sample person and lists every email sent. Sample people
@@ -211,11 +258,11 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   walks every page on a phone and a desktop and fails on any axe WCAG A or
   AA finding, any console message, any control under 48px, and any
   sideways scroll. Run it after any change to `public/`. Last clean run
-  2026-12-24.
+  2026-12-25.
 * The functions cache who is who in module memory. A test that changes an
   account's standing calls `w.forget()` first.
 * Not covered by any test: the Google contacts button, which needs a real
-  Google client id, and real Supabase and CloudMailin.
+  Google client id, and real Supabase, CloudMailin and Census geocoder.
 
 ## Migrations
 
@@ -230,7 +277,8 @@ block that revokes them from `anon` and `authenticated`.
 The yearly fee for families who hire (Stripe), identity checks by Stripe
 Identity (today the admin sets the mark by hand), terms and a privacy
 page, a bot check on the sign-in and school request forms, changing an
-email, deleting one's own account, and paging past 500 sitters.
+email, deleting one's own account, paging past 500 sitters, limiting a
+sitter to certain streets, and sits that run past midnight.
 
 ## Keep documentation current
 

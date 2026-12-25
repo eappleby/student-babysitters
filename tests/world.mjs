@@ -1,7 +1,8 @@
 // Student Babysitters. A whole site in one process, for the tests and for
 // `npm run dev`: the real migrations in an in-memory Postgres (PGlite), the
 // real Pages Functions, and stand-ins for the two outside services the
-// functions call, Supabase (its Auth and its database API) and CloudMailin.
+// functions call, Supabase (its Auth and its database API), CloudMailin and
+// the Census Bureau's geocoder.
 //
 // Nothing here ships. It exists so the site can be run and tested with
 // `npm install` alone: no Supabase project, no Docker, no wrangler.
@@ -15,6 +16,14 @@ export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "
 const SUPABASE = "http://supabase.test";
 const SERVICE_KEY = "test-service-key";
 export const ADMIN_EMAIL = "evan@example.com";
+
+// The addresses the stand-in for the Census geocoder knows: how each starts, then latitude, longitude and ZIP code.
+const PLACES = [
+  ["412 7th st", 40.66721, -73.98052, "11215"], ["520 3rd st", 40.67118, -73.97771, "11215"], ["288 12th st", 40.6661, -73.98703, "11215"],
+  ["95 union st", 40.68382, -74.00101, "11231"], ["601 8th ave", 40.66549, -73.97702, "11215"], ["140 henry st", 40.69751, -73.99254, "11201"],
+  ["300 sterling pl", 40.67604, -73.96651, "11238"], ["30 clinton st", 40.69402, -73.99204, "11201"], ["1 main st, buffalo", 42.8779, -78.8767, "14203"],
+  ["75 prospect park west", 40.66905, -73.97391, "11215"],
+];
 
 const b64url = (s) => Buffer.from(s).toString("base64url");
 const random = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => (b % 36).toString(36)).join("");
@@ -33,6 +42,7 @@ export async function makeWorld({ seed = true, origin = "http://localhost:8788" 
   const refreshTokens = new Map();
   const outbox = [];            // every email that left: sign-in codes and CloudMailin's
   const calls = [];             // every database function called, with its arguments
+  const looked = [];            // every address sent to the geocoder
   const signatures = new Map();
 
   const env = { SUPABASE_URL: SUPABASE, SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY, SUPERADMIN_EMAILS: ADMIN_EMAIL,
@@ -74,6 +84,12 @@ export async function makeWorld({ seed = true, origin = "http://localhost:8788" 
     if (url.hostname === "api.cloudmailin.com") {
       outbox.push({ to: body.to, subject: body.subject, html: body.html, plain: body.plain });
       return reply({ id: random(8) });
+    }
+    if (url.hostname === "geocoding.geo.census.gov") {
+      looked.push(url.searchParams.get("address"));
+      const hit = PLACES.find(([starts]) => String(url.searchParams.get("address")).toLowerCase().startsWith(starts));
+      return reply({ result: { addressMatches: hit ? [{ matchedAddress: hit[0].toUpperCase(), coordinates: { x: hit[2], y: hit[1] },
+        addressComponents: { zip: hit[3] } }] : [] } });
     }
     if (url.origin !== SUPABASE) throw new Error("The functions reached for " + url.origin);
     if (headers.get("apikey") !== SERVICE_KEY) return reply({ message: "Invalid API key" }, 401);
@@ -188,5 +204,5 @@ export async function makeWorld({ seed = true, origin = "http://localhost:8788" 
 
   const one = async (sql, params = []) => (await db.query(sql, params)).rows[0];
 
-  return { db, env, handle, browser, cookiesFor, outbox, otps, calls, one, origin, forget: mods.shared.forget };
+  return { db, env, handle, browser, cookiesFor, outbox, otps, calls, looked, one, origin, forget: mods.shared.forget };
 }

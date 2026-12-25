@@ -14,6 +14,12 @@ async function signedIn(w, email) {
   return b;
 }
 const sitterId = async (w, name) => (await w.one("select id from sitters where first_name = $1", [name])).id;
+/** The Saturday at least three weeks out, as YYYY-MM-DD. */
+function saturday() {
+  const d = new Date(Date.now() + 21 * 864e5);
+  d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7));
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
 const accountId = async (w, email) => (await w.one("select id from accounts where email = $1", [email])).id;
 
 test("only a member or someone invited is sent a sign-in email", async () => {
@@ -146,8 +152,8 @@ test("a parent edits only their own sitters", async () => {
   const dana = await signedIn(w, "dana@example.com");
   const marcus = await signedIn(w, "marcus@example.com");
   const maya = await sitterId(w, "Maya");
-  const fields = { first_name: "Maya", grade: 8, rate: 11, rate_extra: 3, level: "with_adult", picture: "books", pronouns: "they",
-    zips: ["11215", "1121", "abcde"], ages: ["school", "teenager"], training: [], times: [] };
+  const fields = { first_name: "Maya", grade: 8, rate: 11, rate_extra: 3, level: "with_adult", avatar: "owl", color: "mint", pronouns: "they",
+    travel_miles: 1.5, zips: ["11215", "1121", "abcde"], ages: ["school", "teenager"], training: [] };
   assert.equal((await marcus.api("save_sitter", { id: maya, ...fields })).status, 404);
   assert.equal((await marcus.api("remove_sitter", { id: maya })).status, 404);
   assert.equal((await dana.api("save_sitter", { id: maya, ...fields })).status, 200);
@@ -155,41 +161,50 @@ test("a parent edits only their own sitters", async () => {
   assert.equal(mine.grade, 8);
   assert.equal(mine.rate, 11);
   assert.deepEqual(mine.ages, ["school"], "a value that is not on the list is dropped");
-  assert.deepEqual([mine.level, mine.picture, mine.pronouns, mine.rate_extra], ["with_adult", "books", "they", 3]);
+  assert.deepEqual([mine.level, mine.avatar, mine.color, mine.pronouns, mine.rate_extra, mine.travel_miles], ["with_adult", "owl", "mint", "they", 3, 1.5]);
   await dana.api("save_sitter", { id: maya, ...fields, helps: ["bedtime", "laundry"], skills: "  Plays   piano  " });
   const again = (await dana.api("family")).data.sitters.find((s) => s.id === maya);
   assert.deepEqual([again.helps, again.skills], [["bedtime"], "Plays piano"]);
   assert.deepEqual(mine.zips, ["11215"], "only 5 digit ZIP codes are kept");
   assert.equal((await dana.api("save_sitter", { ...fields, rate_extra: 99 })).data.reason, "rate_extra");
-  const added = (await dana.api("save_sitter", { ...fields, first_name: "Kit", zips: [] })).data.id;
-  assert.deepEqual((await dana.api("family")).data.sitters.find((s) => s.id === added).zips, ["11215"], "their own ZIP code by default");
-  assert.equal((await dana.api("update_account", { name: "Dana Rivera", zip: "1121" })).data.reason, "zip");
+  assert.equal((await dana.api("save_sitter", { ...fields, avatar: "dragon", color: "black" })).status, 200);
+  const plain = (await dana.api("family")).data.sitters.at(-1);
+  assert.deepEqual([plain.avatar, plain.color], ["bear", "sky"], "an avatar that is not on the list becomes the first one");
+  assert.equal((await dana.api("save_sitter", { ...fields, travel_miles: "", zips: [] })).data.reason, "travel", "a distance or a ZIP code");
+  assert.equal((await dana.api("save_sitter", { ...fields, travel_miles: 90 })).data.reason, "travel");
+  assert.equal((await dana.api("save_sitter", { ...fields, first_name: "Kit", travel_miles: "", zips: ["11217"] })).status, 200);
   assert.equal((await dana.api("save_sitter", { ...fields, grade: 4 })).data.reason, "grade");
   assert.equal((await dana.api("save_sitter", { ...fields, rate: 500 })).data.reason, "rate");
   assert.equal((await dana.api("save_sitter", { ...fields, first_name: "Ana" })).status, 200);
 });
 
-test("the search fits the day, the time, the kids and the place, and prices it", async () => {
+test("the search takes where, when and who, and prices it", async () => {
   const w = await makeWorld();
   const priya = await signedIn(w, "priya@example.com");
   const names = (r) => r.data.sitters.map((s) => s.first_name);
-  // A Saturday evening, three weeks out, for two kids, in 11215.
-  const sat = new Date(Date.now() + 21 * 864e5);
-  sat.setDate(sat.getDate() + ((6 - sat.getDay() + 7) % 7));
-  const day = sat.getFullYear() + "-" + String(sat.getMonth() + 1).padStart(2, "0") + "-" + String(sat.getDate()).padStart(2, "0");
-  const q = { zip: "11215", day, start: "18:00", end: "21:30", kids: 2 };
+  // A Saturday evening, for two kids, at Priya's own address.
+  const day = saturday();
+  const q = { where: "288 12th St, Brooklyn, NY 11215", day, start: "18:00", end: "21:30", kids: 2 };
   let r = await priya.api("sitters", q);
-  assert.deepEqual(names(r), ["Leo", "Nora", "Zoe"], "Maya and Eli are not free on weekend evenings");
+  assert.deepEqual(names(r), ["Leo", "Nora", "Zoe"], "Maya is done by 4 and Eli goes only to two other ZIP codes");
   assert.equal(r.data.hours, 3.5);
   const leo = r.data.sitters.find((s) => s.first_name === "Leo");
-  assert.deepEqual([leo.price, leo.total, leo.here], [21, 74, true]);
-  // Three kids is one more than Zoe watches.
+  assert.deepEqual([leo.price, leo.total], [21, 74]);
+  assert.equal(w.looked.length, 0, "a member's own address is not looked up again");
+  // Three kids is one more than Zoe watches. Six hours is one more than she sits.
   assert.deepEqual(names(await priya.api("sitters", { ...q, kids: 3 })), ["Leo", "Nora"]);
-  // A ZIP code nobody listed, in the same part of town, still finds them, marked as not right there.
-  r = await priya.api("sitters", { ...q, zip: "11222" });
-  assert.deepEqual(names(r), ["Leo", "Nora", "Zoe"]);
-  assert.equal(r.data.sitters[0].here, false);
-  assert.deepEqual(names(await priya.api("sitters", { ...q, zip: "94110" })), []);
+  assert.deepEqual(names(await priya.api("sitters", { ...q, start: "13:00", end: "19:00" })), ["Leo", "Nora"]);
+  assert.deepEqual(names(await priya.api("sitters", { ...q, start: "08:00", end: "11:00" })), [], "before anyone starts");
+  assert.deepEqual(names(await priya.api("sitters", { ...q, ages: ["infant"] })), ["Nora"]);
+  // Another address is looked up once. Eli is found there by ZIP code, the others by distance.
+  const away = { ...q, where: "30 Clinton St, Brooklyn, NY 11201", start: "13:00", end: "16:00" };
+  assert.deepEqual(names(await priya.api("sitters", away)), ["Eli", "Leo", "Nora", "Zoe"]);
+  await priya.api("sitters", away);
+  assert.deepEqual(w.looked, ["30 Clinton St, Brooklyn, NY 11201"]);
+  assert.deepEqual(names(await priya.api("sitters", { ...q, where: "1 Main St, Buffalo, NY" })), []);
+  assert.equal((await priya.api("sitters", { ...q, where: "nowhere at all" })).data.reason, "address");
+  // A point sent by the page is dropped. Only an address counts.
+  assert.equal((await priya.api("sitters", { lat: 42.8779, lng: -78.8767, zip: "14203" })).data.sitters.length, 5);
   // Once Leo is booked that evening he drops out, and is back for the afternoon.
   const hannah = await signedIn(w, "hannah@example.com");
   const dana = await signedIn(w, "dana@example.com");
@@ -198,8 +213,58 @@ test("the search fits the day, the time, the kids and the place, and prices it",
   await dana.api("decide_request", { id, accept: true });
   assert.deepEqual(names(await priya.api("sitters", q)), ["Nora", "Zoe"]);
   assert.ok(names(await priya.api("sitters", { ...q, start: "13:00", end: "16:00" })).includes("Leo"));
+  assert.equal((await priya.api("send_request", { sitter_id: leo.id, day, start: "20:00", end: "22:30", kids: 1 })).data.reason, "not_free");
   // Bad input is ignored and never an error.
-  assert.equal((await priya.api("sitters", { zip: "x", day: "2026-99-99", start: "25:00", kids: "many" })).data.sitters.length, 5);
+  assert.equal((await priya.api("sitters", { day: "2026-99-99", start: "25:00", kids: "many" })).data.sitters.length, 5);
+  // Thirty addresses a day, so nobody can walk a map to find where a sitter lives.
+  await w.db.query("update accounts set lookups = 30, lookups_day = current_date where email = 'priya@example.com'");
+  assert.equal((await priya.api("sitters", { where: "75 Prospect Park West, Brooklyn, NY" })).status, 429);
+  assert.equal((await priya.api("sitters", q)).status, 200, "home still works");
+});
+
+test("how far a sitter goes and their hours stay with their parent", async () => {
+  const w = await makeWorld();
+  const priya = await signedIn(w, "priya@example.com");
+  const dana = await signedIn(w, "dana@example.com");
+  const leo = await sitterId(w, "Leo");
+  const day = saturday();
+  const list = await priya.api("sitters", { where: "288 12th St, Brooklyn, NY 11215", day });
+  assert.doesNotMatch(JSON.stringify(list.data), /travel_miles|zips|"hours":\{|3rd St|"lat"|"lng"/);
+  let page = (await priya.api("sitter", { id: leo, where: "288 12th St, Brooklyn, NY 11215" })).data.sitter;
+  assert.equal(page.in_area, true);
+  assert.doesNotMatch(JSON.stringify(page), /travel_miles|zips|3rd St|"lat"|"lng"/);
+  assert.equal((await priya.api("sitter", { id: leo, where: "1 Main St, Buffalo, NY" })).data.sitter.in_area, false);
+  assert.equal((await priya.api("sitter", { id: leo })).data.sitter.in_area, null);
+  // The calendar: the dates Leo is free, each with its hours.
+  const slot = page.calendar.find((c) => c.day === day);
+  assert.deepEqual([slot.start, slot.end], ["10:00", "23:00"]);
+  assert.equal(page.max_hours, 6);
+  // Dana takes that Saturday off, then gives it other hours, then goes back to the usual week.
+  assert.equal((await priya.api("set_day", { id: leo, day, mode: "off" })).status, 404, "only their own parent");
+  assert.equal((await dana.api("set_day", { id: leo, day, mode: "off" })).status, 200);
+  page = (await priya.api("sitter", { id: leo })).data.sitter;
+  assert.ok(!page.calendar.some((c) => c.day === day));
+  assert.equal((await priya.api("send_request", { sitter_id: leo, day, start: "18:00", end: "20:00", kids: 1 })).data.reason, "not_free");
+  await dana.api("set_day", { id: leo, day, mode: "hours", start: "12:00", end: "15:00" });
+  page = (await priya.api("sitter", { id: leo })).data.sitter;
+  assert.deepEqual(page.calendar.find((c) => c.day === day).end, "15:00");
+  assert.equal((await dana.api("set_day", { id: leo, day, mode: "hours", start: "15:00", end: "12:00" })).data.reason, "when");
+  await dana.api("set_day", { id: leo, day, mode: "week" });
+  // The ordinary week, and the longest sit.
+  assert.equal((await priya.api("set_hours", { id: leo, hours: {}, max_hours: 2 })).status, 404);
+  await dana.api("set_hours", { id: leo, hours: { 6: ["17:00", "21:00"], 2: ["21:00", "17:00"], 9: ["10:00", "11:00"] }, max_hours: 2 });
+  const mine = (await dana.api("family")).data.sitters.find((s) => s.id === leo);
+  assert.deepEqual(mine.hours, { 6: ["17:00", "21:00"] }, "a day that ends before it starts is dropped");
+  assert.equal((await priya.api("send_request", { sitter_id: leo, day, start: "17:00", end: "20:00", kids: 1 })).data.reason, "not_free", "longer than he sits");
+  assert.equal((await priya.api("send_request", { sitter_id: leo, day, start: "17:00", end: "19:00", kids: 1 })).status, 200);
+  assert.equal((await priya.api("send_request", { sitter_id: leo, day, kids: 1 })).data.reason, "when");
+  // A member's address is theirs alone, and is looked up when it changes.
+  assert.equal((await dana.api("update_account", { name: "Dana Rivera", address: "nowhere at all" })).data.reason, "address");
+  const moved = (await dana.api("update_account", { name: "Dana Rivera", address: "75 Prospect Park West, Brooklyn, NY", lat: 1, lng: 1 })).data.me;
+  assert.deepEqual([moved.address, moved.located], ["75 Prospect Park West, Brooklyn, NY", true]);
+  const kept = await w.one("select lat, lng, zip from accounts where email = 'dana@example.com'");
+  assert.deepEqual([kept.lat, kept.lng, kept.zip], [40.669, -73.974, "11215"], "rounded to about a block");
+  assert.doesNotMatch(JSON.stringify((await priya.api("member", { id: moved.id })).data), /Prospect Park/);
 });
 
 test("a paused or hidden sitter is seen only by their own parent", async () => {
@@ -208,7 +273,7 @@ test("a paused or hidden sitter is seen only by their own parent", async () => {
   const priya = await signedIn(w, "priya@example.com");
   const admin = await signedIn(w, ADMIN_EMAIL);
   const leo = await sitterId(w, "Leo");
-  await dana.api("save_sitter", { id: leo, first_name: "Leo", grade: 10, rate: 18, level: "sitter", paused: true });
+  await dana.api("save_sitter", { id: leo, first_name: "Leo", grade: 10, rate: 18, level: "sitter", travel_miles: 2, paused: true });
   assert.ok(!(await priya.api("sitters")).data.sitters.some((s) => s.id === leo));
   assert.equal((await priya.api("sitter", { id: leo })).status, 404);
   assert.equal((await priya.api("send_request", { sitter_id: leo })).status, 404);
@@ -330,7 +395,7 @@ test("ids are a 4 letter prefix and a nano id", async () => {
   const list = (await priya.api("sitters")).data.sitters;
   for (const s of list) assert.match(s.id, /^sitr_[0-9A-Za-z]{16}$/);
   assert.equal(new Set(list.map((s) => s.id)).size, list.length);
-  const sent = await priya.api("send_request", { sitter_id: list[0].id });
+  const sent = await priya.api("send_request", { sitter_id: list[0].id, day: saturday(), start: "10:00", end: "12:00", kids: 1 });
   assert.match(sent.data.id, /^rqst_[0-9A-Za-z]{16}$/);
   // Something that is not an id finds nothing and is never an error.
   assert.equal((await priya.api("sitter", { id: "1; drop table sitters" })).status, 404);

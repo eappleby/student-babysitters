@@ -1,6 +1,8 @@
 # 5. The search comes first, and the price depends on the kids
 
-Date: 2026-12-24. Decided by Evan.
+Date: 2026-12-24. Decided by Evan. On 2026-12-25 ADR 7 replaced the Area,
+Time and Drawings parts below, and the first two notes under What was left
+simple.
 
 ## Decision
 

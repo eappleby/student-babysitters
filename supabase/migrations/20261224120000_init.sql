@@ -29,6 +29,19 @@ create table accounts (
   name text not null default '' check (length(name) <= 80),
   phone text not null default '' check (length(phone) <= 30),
   zip text not null default '' check (zip ~ '^([0-9]{5})?$'),
+  -- Their home, as they typed it and as a point rounded to about a block.
+  -- Only they ever see the address. The point is what distances are measured from.
+  address text not null default '' check (length(address) <= 200),
+  lat double precision,
+  lng double precision,
+  -- The last other address they searched from, so a search run again is not looked up again.
+  place text not null default '',
+  place_lat double precision,
+  place_lng double precision,
+  place_zip text not null default '',
+  -- How many addresses they have had looked up today.
+  lookups int not null default 0,
+  lookups_day date,
   status text not null default 'active' check (status in ('active', 'suspended')),
   verified_at timestamptz,
   notify boolean not null default true,
@@ -118,18 +131,28 @@ create table sitters (
   -- Dollars an hour for one child, and what each further child adds.
   rate int not null check (rate between 0 and 200),
   rate_extra int not null default 0 check (rate_extra between 0 and 50),
-  -- The ZIP codes they will sit in.
+  -- How far from home they go, in miles, and any ZIP codes they go to
+  -- whatever the distance. Other parents are never shown either. A search
+  -- only learns whether an address is inside.
+  -- Null for a sitter who goes only to the ZIP codes named.
+  travel_miles numeric default 1 check (travel_miles between 0.25 and 25),
   zips text[] not null default '{}',
-  -- Which drawing stands for them. There are no photos of students.
-  picture text not null default 'games'
-    check (picture in ('art', 'books', 'games', 'sports', 'music', 'outdoors', 'baking', 'building')),
+  -- The avatar that stands for them, and its background. There are no photos of students.
+  avatar text not null default 'bear'
+    check (avatar in ('bear', 'cat', 'fox', 'owl', 'panda', 'rabbit', 'frog', 'penguin', 'koala', 'lion')),
+  color text not null default 'sky'
+    check (color in ('sky', 'mint', 'butter', 'peach', 'pink', 'lilac', 'sand', 'aqua')),
   pronouns text not null default '' check (pronouns in ('', 'she', 'he', 'they')),
   about text not null default '' check (length(about) <= 600),
   ages text[] not null default '{}' check (ages <@ array['infant', 'toddler', 'preschool', 'school']),
   max_kids int not null default 2 check (max_kids between 1 and 6),
   training text[] not null default '{}' check (training <@ array['course', 'cpr', 'first_aid']),
-  times text[] not null default '{}'
-    check (times <@ array['after_school', 'weekday_evening', 'weekend_day', 'weekend_evening', 'school_break']),
+  -- The hours they are free in an ordinary week: day of the week, 0 for
+  -- Sunday, to a start and an end, such as {"5": ["17:00", "22:00"]}.
+  -- sitter_days changes a single date.
+  hours jsonb not null default '{}',
+  -- The longest one sit may run, in hours.
+  max_hours int not null default 4 check (max_hours between 1 and 12),
   needs_ride boolean not null default false,
   helps text[] not null default '{}' check (helps <@ array['homework', 'bedtime', 'dinner']),
   skills text not null default '' check (length(skills) <= 200),
@@ -140,6 +163,17 @@ create table sitters (
   updated_at timestamptz not null default now()
 );
 create index sitters_account on sitters (account_id);
+
+-- One date that differs from the ordinary week: not free, or free at other hours.
+create table sitter_days (
+  sitter_id text not null references sitters (id) on delete cascade,
+  day date not null,
+  off boolean not null default false,
+  start_time time,
+  end_time time,
+  primary key (sitter_id, day),
+  check (off or (start_time is not null and end_time is not null and end_time > start_time))
+);
 
 -- One adult vouching for one sitter, under their own name.
 create table recommendations (
@@ -225,13 +259,14 @@ alter table schools enable row level security;
 alter table account_schools enable row level security;
 alter table school_requests enable row level security;
 alter table sitters enable row level security;
+alter table sitter_days enable row level security;
 alter table recommendations enable row level security;
 alter table requests enable row level security;
 alter table messages enable row level security;
 alter table reports enable row level security;
 alter table audit_log enable row level security;
 
-revoke all on accounts, invitations, connections, schools, account_schools, school_requests, sitters,
+revoke all on accounts, invitations, connections, schools, account_schools, school_requests, sitters, sitter_days,
   recommendations, requests, messages, reports, audit_log from anon, authenticated;
 
 -- ---------------------------------------------------------------------
@@ -295,6 +330,25 @@ create function sbs_zips(p jsonb, k text) returns text[] language sql immutable 
     where x ~ '^[0-9]{5}$' order by 1 limit 12) t
 $$;
 
+create function sbs_num(p jsonb, k text) returns double precision language sql immutable as $$
+  select case when p ->> k ~ '^-?[0-9]{1,3}(\.[0-9]{1,8})?$' then (p ->> k)::double precision end
+$$;
+
+-- An ordinary week of hours as it arrived, keeping only the days that hold a start and a later end.
+create function sbs_hours(j jsonb) returns jsonb language sql immutable as $$
+  select coalesce(jsonb_object_agg(d::text, jsonb_build_array(j -> d::text ->> 0, j -> d::text ->> 1)), '{}'::jsonb)
+  from generate_series(0, 6) d
+  where jsonb_typeof(j -> d::text) = 'array' and sbs_time(j -> d::text ->> 0) is not null
+    and sbs_time(j -> d::text ->> 1) > sbs_time(j -> d::text ->> 0)
+$$;
+
+-- Miles between two points.
+create function sbs_miles(lat1 double precision, lng1 double precision, lat2 double precision, lng2 double precision)
+returns double precision language sql immutable as $$
+  select 3958.8 * 2 * asin(least(1, sqrt(power(sin(radians(lat2 - lat1) / 2), 2)
+    + cos(radians(lat1)) * cos(radians(lat2)) * power(sin(radians(lng2 - lng1) / 2), 2))))
+$$;
+
 create function sbs_email_ok(e text) returns boolean language sql immutable as $$
   select e is not null and length(e) <= 320 and e ~ '^[^@[:space:]\\]+@[^@[:space:]\\]+\.[^@[:space:]\\]+$'
 $$;
@@ -343,12 +397,44 @@ create function sbs_unread(p_me text) returns int language sql stable security d
 $$;
 
 create function sbs_me(p_id text) returns jsonb language sql stable security definer set search_path = public, pg_temp as $$
-  select jsonb_build_object('id', a.id, 'email', a.email, 'name', a.name, 'phone', a.phone, 'zip', a.zip, 'notify', a.notify,
+  select jsonb_build_object('id', a.id, 'email', a.email, 'name', a.name, 'phone', a.phone, 'address', a.address, 'located', a.lat is not null, 'notify', a.notify,
     'verified', a.verified_at is not null, 'welcomed', a.welcomed_at is not null,
     'schools', sbs_family_schools(a.id),
     'sitters', (select count(*) from sitters s where s.account_id = a.id),
     'unread', sbs_unread(a.id))
   from accounts a where a.id = p_id
+$$;
+
+-- The hours a sitter is free on one date: that date's own row when there
+-- is one, else the ordinary week. Null when they are not free.
+create function sbs_window(s sitters, d date) returns time[] language sql stable security definer set search_path = public, pg_temp as $$
+  select case
+    when x.sitter_id is not null then case when x.off then null else array[x.start_time, x.end_time] end
+    when s.hours ? (extract(dow from d)::int)::text then array[
+      (s.hours -> (extract(dow from d)::int)::text ->> 0)::time, (s.hours -> (extract(dow from d)::int)::text ->> 1)::time]
+  end
+  from (select 1) one left join sitter_days x on x.sitter_id = s.id and x.day = d
+$$;
+
+-- Whether a sit fits: inside that date's hours, no longer than the sitter
+-- sits, and not across a request already accepted. With no times, whether
+-- the date is free at all.
+create function sbs_fits(s sitters, d date, st time, en time) returns boolean language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce(x.w is not null
+    and (st is null or en is null
+      or (en > st and st >= x.w[1] and en <= x.w[2] and extract(epoch from (en - st)) <= s.max_hours * 3600))
+    and not exists (select 1 from requests q where q.sitter_id = s.id and q.status = 'accepted' and q.day = d
+      and (st is null or en is null or q.start_time is null or q.end_time is null
+        or (q.start_time < en and q.end_time > st))), false)
+  from (select sbs_window(s, d) as w) x
+$$;
+
+-- Whether a sitter comes to a point: within their distance of home, or in a ZIP code they named.
+create function sbs_in_area(s sitters, p_lat double precision, p_lng double precision, p_zip text) returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select (p_zip is not null and p_zip = any (s.zips))
+    or exists (select 1 from accounts a where a.id = s.account_id and a.lat is not null and p_lat is not null
+      and sbs_miles(a.lat, a.lng, p_lat, p_lng) <= s.travel_miles)
 $$;
 
 -- Whether p_me may see this sitter: their own always, anyone else's while
@@ -358,11 +444,14 @@ create function sbs_sees(p_me text, s sitters) returns boolean language sql stab
     or (not s.hidden and not s.paused and s.class_year >= sbs_school_year() and sbs_active(s.account_id))
 $$;
 
+-- What any member may know of a sitter. How far they go and the hours of
+-- their week are not here: a search answers only whether a time and a place fit.
 create function sbs_card(p_me text, s sitters) returns jsonb language sql stable security definer set search_path = public, pg_temp as $$
-  select jsonb_build_object('id', s.id, 'first_name', s.first_name, 'pronouns', s.pronouns, 'picture', s.picture,
+  select jsonb_build_object('id', s.id, 'first_name', s.first_name, 'pronouns', s.pronouns, 'avatar', s.avatar, 'color', s.color,
     'grade', 12 - (s.class_year - sbs_school_year()), 'level', s.level, 'rate', s.rate, 'rate_extra', s.rate_extra,
-    'ages', to_jsonb(s.ages), 'max_kids', s.max_kids, 'training', to_jsonb(s.training), 'times', to_jsonb(s.times),
-    'zips', to_jsonb(s.zips), 'helps', to_jsonb(s.helps), 'skills', s.skills, 'needs_ride', s.needs_ride, 'paused', s.paused, 'hidden', s.hidden, 'mine', s.account_id = p_me,
+    'ages', to_jsonb(s.ages), 'max_kids', s.max_kids, 'max_hours', s.max_hours, 'training', to_jsonb(s.training),
+    'helps', to_jsonb(s.helps), 'skills', s.skills, 'needs_ride', s.needs_ride, 'paused', s.paused, 'hidden', s.hidden,
+    'mine', s.account_id = p_me,
     'parent', sbs_person(s.account_id), 'schools', sbs_family_schools(s.account_id),
     'recs', (select count(*) from recommendations r join accounts a on a.id = r.author_id
              where r.sitter_id = s.id and a.status = 'active'),
@@ -414,16 +503,19 @@ end $$;
 -- A member's own account, and schools.
 -- ---------------------------------------------------------------------
 
+-- lat, lng and zip come from the Pages Function, which looked the address up. A page cannot set them.
 create function sbs_update_account(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   v_name text := sbs_line(p, 'name', 80);
-  v_zip text := sbs_line(p, 'zip', 10);
+  v_address text := sbs_line(p, 'address', 200);
   v_ids text[];
 begin
   if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
   if v_name = '' then return sbs_no('name'); end if;
-  if v_zip !~ '^([0-9]{5})?$' then return sbs_no('zip'); end if;
-  update accounts set name = v_name, phone = sbs_line(p, 'phone', 30), zip = v_zip,
+  update accounts set name = v_name, phone = sbs_line(p, 'phone', 30), address = v_address,
+    lat = case when v_address = '' then null else round(sbs_num(p, 'lat')::numeric, 3) end,
+    lng = case when v_address = '' then null else round(sbs_num(p, 'lng')::numeric, 3) end,
+    zip = case when v_address <> '' and p ->> 'zip' ~ '^[0-9]{5}$' then p ->> 'zip' else '' end,
     notify = case when p ->> 'notify' in ('true', 'false') then (p ->> 'notify')::boolean else notify end,
     welcomed_at = coalesce(welcomed_at, now())
   where id = p_me;
@@ -487,51 +579,52 @@ end $$;
 -- have an accepted request that overlaps. Near means the same first three
 -- digits. Each one comes back with the hourly price for that many kids, and
 -- the total when both times were given.
+-- The search: where, when and who, each of them optional. With none it
+-- lists every sitter.
+--
+-- Where is a point the Pages Function looked up from an address. A sitter
+-- is kept when the point is within the distance they go, or in a ZIP code
+-- they named. When is a date, with or without times. Who is how many kids
+-- and which ages. Each sitter comes back with the hourly price for that
+-- many kids, and the total when both times were given. Nothing in the
+-- answer says how far a sitter goes or what their hours are.
 create function sbs_sitters(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
 declare
+  v_lat double precision := sbs_num(p, 'lat');
+  v_lng double precision := sbs_num(p, 'lng');
   v_zip text := case when p ->> 'zip' ~ '^[0-9]{5}$' then p ->> 'zip' end;
   v_day date := sbs_date(p ->> 'day');
   v_start time := sbs_time(p ->> 'start');
   v_end time := sbs_time(p ->> 'end');
   v_kids int := least(greatest(coalesce(sbs_int(p, 'kids'), 1), 1), 8);
+  v_ages text[] := sbs_pick(p, 'ages', array['infant', 'toddler', 'preschool', 'school']);
   v_hours numeric;
-  v_slots text[];
 begin
   if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
   if v_start is not null and v_end is not null and v_end > v_start then
     v_hours := round(extract(epoch from (v_end - v_start)) / 900) / 4;
   end if;
-  if v_day is not null then
-    if extract(isodow from v_day) >= 6 then
-      v_slots := case when v_start is null then array['weekend_day', 'weekend_evening']
-                      when v_start >= '17:00' then array['weekend_evening'] else array['weekend_day'] end;
-    else
-      v_slots := case when v_start is null then array['after_school', 'weekday_evening']
-                      when v_start >= '17:00' then array['weekday_evening'] else array['after_school'] end;
-    end if;
-    -- A sitter free in school breaks may be free on any day. Their parent decides.
-    v_slots := v_slots || array['school_break'];
-  end if;
   return jsonb_build_object('ok', true, 'hours', v_hours, 'kids', v_kids, 'sitters', (
     select coalesce(jsonb_agg(sbs_card(p_me, x) || jsonb_build_object(
         'price', x.rate + x.rate_extra * (v_kids - 1),
-        'total', round((x.rate + x.rate_extra * (v_kids - 1)) * v_hours),
-        'here', v_zip is not null and v_zip = any (x.zips)) order by x.first_name), '[]'::jsonb)
+        'total', round((x.rate + x.rate_extra * (v_kids - 1)) * v_hours)) order by x.first_name), '[]'::jsonb)
     from (
       select s.* from sitters s
       where s.account_id <> p_me and sbs_sees(p_me, s) and s.max_kids >= v_kids
-        and (v_zip is null or v_zip = any (s.zips) or exists (select 1 from unnest(s.zips) z where left(z, 3) = left(v_zip, 3)))
-        and (v_day is null or cardinality(s.times) = 0 or s.times && v_slots)
-        and (v_day is null or not exists (
-          select 1 from requests q where q.sitter_id = s.id and q.status = 'accepted' and q.day = v_day
-            and (v_start is null or v_end is null or q.start_time is null or q.end_time is null
-                 or (q.start_time < v_end and q.end_time > v_start))))
+        and (cardinality(v_ages) = 0 or cardinality(s.ages) = 0 or v_ages <@ s.ages)
+        and (v_lat is null or v_lng is null or sbs_in_area(s, v_lat, v_lng, v_zip))
+        and (v_day is null or sbs_fits(s, v_day, v_start, v_end))
       limit 500) x));
 end $$;
 
+-- One sitter's page. calendar is the dates they are free over the next
+-- three months, with that date's hours, leaving out any date that already
+-- holds an accepted request. in_area answers for the point sent, when one was.
 create function sbs_sitter(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   s sitters;
+  v_lat double precision := sbs_num(p, 'lat');
+  v_lng double precision := sbs_num(p, 'lng');
 begin
   if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
   select * into s from sitters where id = sbs_key(p ->> 'id');
@@ -540,6 +633,15 @@ begin
     'about', s.about,
     'since', (select created_at from accounts where id = s.account_id),
     'invited_by', sbs_invited_by(s.account_id),
+    'in_area', case when v_lat is not null and v_lng is not null
+      then sbs_in_area(s, v_lat, v_lng, case when p ->> 'zip' ~ '^[0-9]{5}$' then p ->> 'zip' end) end,
+    'calendar', (
+      select coalesce(jsonb_agg(jsonb_build_object('day', g.d::date, 'start', to_char(x.w[1], 'HH24:MI'),
+        'end', to_char(x.w[2], 'HH24:MI')) order by g.d), '[]'::jsonb)
+      from generate_series(current_date::timestamp, current_date + 92, interval '1 day') g (d),
+        lateral (select sbs_window(s, g.d::date) as w) x
+      where x.w is not null and not exists (
+        select 1 from requests q where q.sitter_id = s.id and q.status = 'accepted' and q.day = g.d::date)),
     'recommendations', (
       select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'author', sbs_person(r.author_id), 'relation', r.relation,
         'note', r.note, 'at', r.created_at, 'mine', r.author_id = p_me) order by r.created_at desc), '[]'::jsonb)
@@ -552,11 +654,18 @@ begin
 end $$;
 
 -- The member's own sitters, with everything they can edit.
+-- The member's own sitters, with everything they can edit, including what other parents never see.
 create function sbs_family(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
 begin
   if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
   return jsonb_build_object('ok', true, 'sitters', (
-    select coalesce(jsonb_agg(sbs_card(p_me, s) || jsonb_build_object('about', s.about) order by s.created_at), '[]'::jsonb)
+    select coalesce(jsonb_agg(sbs_card(p_me, s) || jsonb_build_object('about', s.about, 'travel_miles', s.travel_miles,
+      'zips', to_jsonb(s.zips), 'hours', s.hours,
+      'days', (select coalesce(jsonb_agg(jsonb_build_object('day', x.day, 'off', x.off,
+          'start', to_char(x.start_time, 'HH24:MI'), 'end', to_char(x.end_time, 'HH24:MI')) order by x.day), '[]'::jsonb)
+        from sitter_days x where x.sitter_id = s.id and x.day >= current_date),
+      'booked', (select coalesce(jsonb_agg(q.day order by q.day), '[]'::jsonb) from requests q
+        where q.sitter_id = s.id and q.status = 'accepted' and q.day >= current_date)) order by s.created_at), '[]'::jsonb)
     from sitters s where s.account_id = p_me));
 end $$;
 
@@ -568,14 +677,16 @@ declare
   v_rate int := sbs_int(p, 'rate');
   v_extra int := coalesce(sbs_int(p, 'rate_extra'), 0);
   v_kids int := coalesce(sbs_int(p, 'max_kids'), 2);
+  v_miles numeric := sbs_num(p, 'travel_miles')::numeric;
   v_level text := case when p ->> 'level' in ('sitter', 'with_adult') then p ->> 'level' else 'helper' end;
-  v_picture text := case when p ->> 'picture' in ('art', 'books', 'games', 'sports', 'music', 'outdoors', 'baking', 'building')
-    then p ->> 'picture' else 'games' end;
+  v_avatar text := case when p ->> 'avatar' in ('bear', 'cat', 'fox', 'owl', 'panda', 'rabbit', 'frog', 'penguin', 'koala', 'lion')
+    then p ->> 'avatar' else 'bear' end;
+  v_color text := case when p ->> 'color' in ('sky', 'mint', 'butter', 'peach', 'pink', 'lilac', 'sand', 'aqua')
+    then p ->> 'color' else 'sky' end;
   v_pronouns text := case when p ->> 'pronouns' in ('she', 'he', 'they') then p ->> 'pronouns' else '' end;
   v_zips text[] := sbs_zips(p, 'zips');
   v_ages text[] := sbs_pick(p, 'ages', array['infant', 'toddler', 'preschool', 'school']);
   v_training text[] := sbs_pick(p, 'training', array['course', 'cpr', 'first_aid']);
-  v_times text[] := sbs_pick(p, 'times', array['after_school', 'weekday_evening', 'weekend_day', 'weekend_evening', 'school_break']);
   v_helps text[] := sbs_pick(p, 'helps', array['homework', 'bedtime', 'dinner']);
 begin
   if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
@@ -583,29 +694,99 @@ begin
   if v_grade is null or v_grade not between 6 and 12 then return sbs_no('grade'); end if;
   if v_rate is null or v_rate not between 0 and 200 then return sbs_no('rate'); end if;
   if v_extra not between 0 and 50 then return sbs_no('rate_extra'); end if;
+  if v_miles not between 0.25 and 25 or (v_miles is null and cardinality(v_zips) = 0) then return sbs_no('travel'); end if;
   if v_kids not between 1 and 6 then v_kids := 2; end if;
-  -- With no ZIP code given, they sit in their own.
-  if cardinality(v_zips) = 0 then
-    select array[zip] into v_zips from accounts where id = p_me and zip <> '';
-    v_zips := coalesce(v_zips, '{}');
-  end if;
   if p ->> 'id' is null then
     if (select count(*) from sitters where account_id = p_me) >= 6 then return sbs_no('too_many'); end if;
-    insert into sitters (account_id, first_name, class_year, level, rate, rate_extra, zips, picture, pronouns, about, ages,
-      max_kids, training, times, helps, skills, needs_ride, paused)
-    values (p_me, v_first, sbs_school_year() + 12 - v_grade, v_level, v_rate, v_extra, v_zips, v_picture, v_pronouns,
-      sbs_txt(p, 'about', 600), v_ages, v_kids, v_training, v_times, v_helps, sbs_line(p, 'skills', 200),
+    insert into sitters (account_id, first_name, class_year, level, rate, rate_extra, travel_miles, zips, avatar, color, pronouns,
+      about, ages, max_kids, training, helps, skills, needs_ride, paused)
+    values (p_me, v_first, sbs_school_year() + 12 - v_grade, v_level, v_rate, v_extra, v_miles, v_zips, v_avatar, v_color,
+      v_pronouns, sbs_txt(p, 'about', 600), v_ages, v_kids, v_training, v_helps, sbs_line(p, 'skills', 200),
       sbs_bool(p, 'needs_ride'), sbs_bool(p, 'paused'))
     returning id into v_id;
   else
     update sitters set first_name = v_first, class_year = sbs_school_year() + 12 - v_grade, level = v_level, rate = v_rate,
-      rate_extra = v_extra, zips = v_zips, picture = v_picture, pronouns = v_pronouns, about = sbs_txt(p, 'about', 600),
-      ages = v_ages, max_kids = v_kids, training = v_training, times = v_times, helps = v_helps,
-      skills = sbs_line(p, 'skills', 200), needs_ride = sbs_bool(p, 'needs_ride'), paused = sbs_bool(p, 'paused'), updated_at = now()
+      rate_extra = v_extra, travel_miles = v_miles, zips = v_zips, avatar = v_avatar, color = v_color, pronouns = v_pronouns,
+      about = sbs_txt(p, 'about', 600), ages = v_ages, max_kids = v_kids, training = v_training, helps = v_helps,
+      skills = sbs_line(p, 'skills', 200), needs_ride = sbs_bool(p, 'needs_ride'), paused = sbs_bool(p, 'paused'),
+      updated_at = now()
     where id = v_id and account_id = p_me;
     if not found then return sbs_no('not_found'); end if;
   end if;
   return jsonb_build_object('ok', true, 'id', v_id);
+end $$;
+
+-- Where a search is from: the member's home, or the last other address
+-- they searched. Any other address has to be looked up first, which the
+-- Pages Function does, and is counted here. Thirty a day, so that nobody
+-- can find where a sitter lives by trying one address after another.
+create function sbs_place(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_where text := lower(sbs_line(p, 'where', 200));
+  a accounts;
+begin
+  select * into a from accounts where id = p_me and status = 'active';
+  if not found then return sbs_no('signed_out'); end if;
+  if v_where = '' then return sbs_no('address'); end if;
+  if v_where = lower(a.address) and a.lat is not null then
+    return jsonb_build_object('ok', true, 'lat', a.lat, 'lng', a.lng, 'zip', a.zip);
+  end if;
+  if v_where = lower(a.place) and a.place_lat is not null then
+    return jsonb_build_object('ok', true, 'lat', a.place_lat, 'lng', a.place_lng, 'zip', a.place_zip);
+  end if;
+  if a.lookups_day = current_date and a.lookups >= 30 then return sbs_no('slow_down'); end if;
+  update accounts set lookups = case when lookups_day = current_date then lookups + 1 else 1 end, lookups_day = current_date
+  where id = p_me;
+  return jsonb_build_object('ok', true, 'lookup', true);
+end $$;
+
+create function sbs_save_place(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if sbs_num(p, 'lat') is null or sbs_num(p, 'lng') is null then return sbs_no('address'); end if;
+  update accounts set place = sbs_line(p, 'where', 200), place_lat = round(sbs_num(p, 'lat')::numeric, 3),
+    place_lng = round(sbs_num(p, 'lng')::numeric, 3), place_zip = case when p ->> 'zip' ~ '^[0-9]{5}$' then p ->> 'zip' else '' end
+  where id = p_me and status = 'active';
+  return jsonb_build_object('ok', found);
+end $$;
+
+-- The hours of a sitter's ordinary week, and the longest one sit may run.
+create function sbs_set_hours(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_max int := coalesce(sbs_int(p, 'max_hours'), 4);
+begin
+  if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
+  if v_max not between 1 and 12 then return sbs_no('max_hours'); end if;
+  update sitters set hours = sbs_hours(case when jsonb_typeof(p -> 'hours') = 'object' then p -> 'hours' else '{}'::jsonb end),
+    max_hours = v_max, updated_at = now()
+  where id = sbs_key(p ->> 'id') and account_id = p_me;
+  if not found then return sbs_no('not_found'); end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- One date: off for not free, hours for its own start and end, week to go back to the ordinary week.
+create function sbs_set_day(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_id text;
+  v_day date := sbs_date(p ->> 'day');
+  v_start time := sbs_time(p ->> 'start');
+  v_end time := sbs_time(p ->> 'end');
+begin
+  if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
+  select id into v_id from sitters where id = sbs_key(p ->> 'id') and account_id = p_me;
+  if not found then return sbs_no('not_found'); end if;
+  if v_day is null or v_day < current_date or v_day > current_date + 366 then return sbs_no('day'); end if;
+  if p ->> 'mode' = 'week' then
+    delete from sitter_days where sitter_id = v_id and day = v_day;
+  elsif p ->> 'mode' = 'off' then
+    insert into sitter_days (sitter_id, day, off) values (v_id, v_day, true)
+    on conflict (sitter_id, day) do update set off = true, start_time = null, end_time = null;
+  elsif p ->> 'mode' = 'hours' and v_start is not null and v_end > v_start then
+    insert into sitter_days (sitter_id, day, off, start_time, end_time) values (v_id, v_day, false, v_start, v_end)
+    on conflict (sitter_id, day) do update set off = false, start_time = excluded.start_time, end_time = excluded.end_time;
+  else
+    return sbs_no('when');
+  end if;
+  return jsonb_build_object('ok', true);
 end $$;
 
 create function sbs_remove_sitter(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
@@ -690,6 +871,8 @@ declare
   s sitters;
   v_id text;
   v_day date := sbs_date(p ->> 'day');
+  v_start time := sbs_time(p ->> 'start');
+  v_end time := sbs_time(p ->> 'end');
   v_kids int := coalesce(sbs_int(p, 'kids'), 1);
   v_note text := sbs_txt(p, 'note', 1000);
   v_to accounts;
@@ -699,14 +882,16 @@ begin
   if not found or not sbs_sees(p_me, s) then return sbs_no('not_found'); end if;
   if s.account_id = p_me then return sbs_no('own'); end if;
   if (select name from accounts where id = p_me) = '' then return sbs_no('name'); end if;
-  if v_day is not null and (v_day < current_date - 1 or v_day > current_date + 366) then return sbs_no('day'); end if;
   if v_kids not between 1 and 8 then return sbs_no('kids'); end if;
   if v_kids > s.max_kids then return sbs_no('too_many_kids'); end if;
+  if v_day is null or v_start is null or v_end is null or v_end <= v_start then return sbs_no('when'); end if;
+  if v_day < current_date or v_day > current_date + 366 then return sbs_no('day'); end if;
+  if not sbs_fits(s, v_day, v_start, v_end) then return sbs_no('not_free'); end if;
   if (select count(*) from requests where from_id = p_me and created_at > now() - interval '1 day') >= 10 then
     return sbs_no('slow_down');
   end if;
   insert into requests (sitter_id, sitter_name, from_id, to_id, day, start_time, end_time, kids, kid_ages, parent_home, rate, last_by)
-  values (s.id, s.first_name, p_me, s.account_id, v_day, sbs_time(p ->> 'start'), sbs_time(p ->> 'end'), v_kids,
+  values (s.id, s.first_name, p_me, s.account_id, v_day, v_start, v_end, v_kids,
     sbs_line(p, 'kid_ages', 80), sbs_bool(p, 'parent_home'), s.rate + s.rate_extra * (v_kids - 1), p_me)
   returning id into v_id;
   if v_note <> '' then

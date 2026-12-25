@@ -21,10 +21,14 @@ begin
     ('tomas@example.com', 'Tomas Okafor', '646 555 0103', now(), now() - interval '30 days') returning id into tomas;
   insert into accounts (email, name, phone, welcomed_at, created_at) values
     ('leah@example.com', 'Leah Kim', '', now(), now() - interval '20 days') returning id into leah;
-  update accounts set zip = '11215' where id in (evan, dana, priya, hannah);
-  update accounts set zip = '11231' where id = marcus;
-  update accounts set zip = '11201' where id = tomas;
-  update accounts set zip = '11238' where id = leah;
+  -- Homes. The points are rounded the way the site rounds them.
+  update accounts set address = '412 7th St, Brooklyn, NY 11215', zip = '11215', lat = 40.667, lng = -73.981 where id = evan;
+  update accounts set address = '520 3rd St, Brooklyn, NY 11215', zip = '11215', lat = 40.671, lng = -73.978 where id = dana;
+  update accounts set address = '288 12th St, Brooklyn, NY 11215', zip = '11215', lat = 40.666, lng = -73.987 where id = priya;
+  update accounts set address = '95 Union St, Brooklyn, NY 11231', zip = '11231', lat = 40.684, lng = -74.001 where id = marcus;
+  update accounts set address = '601 8th Ave, Brooklyn, NY 11215', zip = '11215', lat = 40.666, lng = -73.977 where id = hannah;
+  update accounts set address = '140 Henry St, Brooklyn, NY 11201', zip = '11201', lat = 40.698, lng = -73.993 where id = tomas;
+  update accounts set address = '300 Sterling Pl, Brooklyn, NY 11238', zip = '11238', lat = 40.676, lng = -73.967 where id = leah;
 
   insert into invitations (inviter_id, email, name, account_id, accepted_at, created_at) values
     (evan, 'dana@example.com', 'Dana Rivera', dana, now() - interval '80 days', now() - interval '81 days'),
@@ -46,21 +50,35 @@ begin
     (dana, maple), (dana, lincoln), (priya, maple), (marcus, lincoln), (marcus, roosevelt),
     (hannah, maple), (tomas, harbor), (leah, roosevelt), (evan, maple), (evan, lincoln);
 
-  insert into sitters (account_id, first_name, pronouns, picture, class_year, level, rate, rate_extra, zips, about, ages, max_kids, training, times, needs_ride, helps, skills) values
-    (dana, 'Maya', 'she', 'art', sy + 5, 'helper', 10, 2, array['11215', '11218'], 'Maya helps at the Maple Street after-school art club and has two younger cousins she looks after at family dinners. She likes board games and drawing.',
-      array['preschool', 'school'], 2, array['course'], array['after_school', 'weekend_day'], true, array['homework'], 'Drawing and crafts') returning id into maya;
-  insert into sitters (account_id, first_name, pronouns, picture, class_year, level, rate, rate_extra, zips, about, ages, max_kids, training, times, needs_ride, helps, skills) values
-    (dana, 'Leo', 'he', 'sports', sy + 2, 'sitter', 18, 3, array['11215', '11217', '11218'], 'Leo has sat for three families on our block for two years. He is a lifeguard at the Y in the summer.',
-      array['toddler', 'preschool', 'school'], 3, array['course', 'cpr', 'first_aid'], array['weekday_evening', 'weekend_day', 'weekend_evening'], false, array['homework', 'bedtime', 'dinner'], 'Lifeguard, swim team') returning id into leo;
-  insert into sitters (account_id, first_name, pronouns, picture, class_year, level, rate, rate_extra, zips, about, ages, max_kids, training, times, needs_ride, helps, skills) values
-    (marcus, 'Zoe', 'she', 'music', sy + 3, 'sitter', 16, 2, array['11215', '11231'], 'Zoe plays violin and is happy to help with homework and practice. She has watched her brother, who is six, since she was twelve.',
-      array['preschool', 'school'], 2, array['course'], array['weekend_evening', 'school_break'], true, array['homework', 'bedtime'], 'Violin, speaks Mandarin') returning id into zoe;
-  insert into sitters (account_id, first_name, pronouns, picture, class_year, level, rate, rate_extra, zips, about, ages, max_kids, training, times, needs_ride, helps, skills) values
-    (tomas, 'Eli', 'he', 'building', sy + 4, 'with_adult', 12, 2, array['11201', '11205'], 'Eli is the oldest of four and is used to a busy house. Soccer, Lego, and reading aloud are his thing. For now I come along and stay in the next room.',
-      array['toddler', 'preschool', 'school'], 2, array['cpr'], array['after_school', 'weekend_day'], false, array['homework'], 'Soccer, Lego') returning id into eli;
-  insert into sitters (account_id, first_name, pronouns, picture, class_year, level, rate, rate_extra, zips, about, ages, max_kids, training, times, needs_ride, helps, skills) values
-    (leah, 'Nora', '', 'baking', sy + 1, 'sitter', 20, 4, array['11215', '11238'], 'Nora wants to be a pediatric nurse. She volunteers in the infant room at our congregation and drives.',
-      array['infant', 'toddler', 'preschool', 'school'], 3, array['course', 'cpr', 'first_aid'], array['weekday_evening', 'weekend_evening', 'school_break'], false, array['bedtime', 'dinner'], 'Drives, infant care') returning id into nora;
+  insert into sitters (account_id, first_name, pronouns, avatar, color, class_year, level, rate, rate_extra, travel_miles, zips, hours, max_hours, about, ages, max_kids, training, needs_ride, helps, skills) values
+    (dana, 'Maya', 'she', 'fox', 'peach', sy + 5, 'helper', 10, 2, 0.5, '{}',
+      '{"1": ["15:30", "18:00"], "2": ["15:30", "18:00"], "3": ["15:30", "18:00"], "4": ["15:30", "18:00"], "5": ["15:30", "18:00"], "6": ["10:00", "16:00"]}', 3,
+      'Maya helps at the Maple Street after-school art club and has two younger cousins she looks after at family dinners. She likes board games and drawing.',
+      array['preschool', 'school'], 2, array['course'], true, array['homework'], 'Drawing and crafts') returning id into maya;
+  insert into sitters (account_id, first_name, pronouns, avatar, color, class_year, level, rate, rate_extra, travel_miles, zips, hours, max_hours, about, ages, max_kids, training, needs_ride, helps, skills) values
+    (dana, 'Leo', 'he', 'bear', 'sky', sy + 2, 'sitter', 18, 3, 2, array['11218'],
+      '{"0": ["10:00", "20:00"], "1": ["17:00", "22:00"], "2": ["17:00", "22:00"], "3": ["17:00", "22:00"], "4": ["17:00", "22:00"], "5": ["17:00", "23:00"], "6": ["10:00", "23:00"]}', 6,
+      'Leo has sat for three families on our block for two years. He is a lifeguard at the Y in the summer.',
+      array['toddler', 'preschool', 'school'], 3, array['course', 'cpr', 'first_aid'], false, array['homework', 'bedtime', 'dinner'], 'Lifeguard, swim team') returning id into leo;
+  insert into sitters (account_id, first_name, pronouns, avatar, color, class_year, level, rate, rate_extra, travel_miles, zips, hours, max_hours, about, ages, max_kids, training, needs_ride, helps, skills) values
+    (marcus, 'Zoe', 'she', 'owl', 'lilac', sy + 3, 'sitter', 16, 2, 2, '{}',
+      '{"0": ["12:00", "20:00"], "1": ["17:30", "21:30"], "2": ["17:30", "21:30"], "3": ["17:30", "21:30"], "4": ["17:30", "21:30"], "5": ["17:30", "23:00"], "6": ["12:00", "23:00"]}', 5,
+      'Zoe plays violin and is happy to help with homework and practice. She has watched her brother, who is six, since she was twelve.',
+      array['preschool', 'school'], 2, array['course'], true, array['homework', 'bedtime'], 'Violin, speaks Mandarin') returning id into zoe;
+  -- Eli goes only to the ZIP codes named.
+  insert into sitters (account_id, first_name, pronouns, avatar, color, class_year, level, rate, rate_extra, travel_miles, zips, hours, max_hours, about, ages, max_kids, training, needs_ride, helps, skills) values
+    (tomas, 'Eli', 'he', 'frog', 'mint', sy + 4, 'with_adult', 12, 2, null, array['11201', '11205'],
+      '{"0": ["09:00", "17:00"], "1": ["15:30", "18:30"], "2": ["15:30", "18:30"], "3": ["15:30", "18:30"], "4": ["15:30", "18:30"], "5": ["15:30", "18:30"], "6": ["09:00", "17:00"]}', 4,
+      'Eli is the oldest of four and is used to a busy house. Soccer, Lego, and reading aloud are his thing. For now I come along and stay in the next room.',
+      array['toddler', 'preschool', 'school'], 2, array['cpr'], false, array['homework'], 'Soccer, Lego') returning id into eli;
+  insert into sitters (account_id, first_name, pronouns, avatar, color, class_year, level, rate, rate_extra, travel_miles, zips, hours, max_hours, about, ages, max_kids, training, needs_ride, helps, skills) values
+    (leah, 'Nora', '', 'rabbit', 'butter', sy + 1, 'sitter', 20, 4, 3, '{}',
+      '{"0": ["12:00", "22:00"], "1": ["17:00", "22:00"], "2": ["17:00", "22:00"], "3": ["17:00", "22:00"], "4": ["17:00", "22:00"], "5": ["17:00", "23:30"], "6": ["12:00", "23:30"]}', 8,
+      'Nora wants to be a pediatric nurse. She volunteers in the infant room at our congregation and drives.',
+      array['infant', 'toddler', 'preschool', 'school'], 3, array['course', 'cpr', 'first_aid'], false, array['bedtime', 'dinner'], 'Drives, infant care') returning id into nora;
+  -- Dates that differ from the ordinary week.
+  insert into sitter_days (sitter_id, day, off) values (leo, current_date + 10, true), (leo, current_date + 11, true), (nora, current_date + 6, true);
+  insert into sitter_days (sitter_id, day, off, start_time, end_time) values (maya, current_date + 8, false, '12:00', '15:00');
 
   insert into recommendations (sitter_id, author_id, relation, note, created_at) values
     (maya, priya, 'hired', 'Maya kept both of mine busy with a craft project while I worked upstairs. They asked when she is coming back.', now() - interval '12 days'),
