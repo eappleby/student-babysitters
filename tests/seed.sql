@@ -92,27 +92,27 @@ begin
     (zoe, dana, 'friend', '', now() - interval '50 days'),
     (nora, hannah, 'hired', 'Nora handled our baby''s bottle and nap without a single text to me.', now() - interval '8 days');
 
-  insert into requests (sitter_id, sitter_name, from_id, to_id, day, start_time, end_time, kids, kid_ages, parent_home, status,
+  insert into requests (sitter_id, sitter_name, from_id, to_id, day, start_time, end_time, kids, who, parent_home, status,
       rate, created_at, decided_at, last_at, last_by, from_read_at, to_read_at, hire_again, feedback_note, feedback_at)
-    values (leo, 'Leo', priya, dana, current_date - 26, '18:00', '21:30', 2, '4 and 7', false, 'accepted', 21,
+    values (leo, 'Leo', priya, dana, current_date - 26, '18:00', '21:30', 2, '{"preschool": 1, "school": 1}', false, 'accepted', 21,
       now() - interval '30 days', now() - interval '29 days', now() - interval '29 days', dana, now() - interval '28 days', now() - interval '29 days',
       true, 'Leo was great. Thank you for the ride home.', now() - interval '25 days') returning id into r1;
   insert into messages (request_id, author_id, body, created_at) values
     (r1, priya, 'Hi Dana, we have a school event on the 28th. Could Leo watch the kids from 6?', now() - interval '30 days'),
     (r1, dana, 'He would love to. I will drop him off and pick him up.', now() - interval '29 days');
 
-  insert into requests (sitter_id, sitter_name, from_id, to_id, day, start_time, end_time, kids, kid_ages, parent_home, status,
+  insert into requests (sitter_id, sitter_name, from_id, to_id, day, start_time, end_time, kids, who, parent_home, status,
       rate, created_at, decided_at, last_at, last_by, from_read_at, to_read_at)
-    values (maya, 'Maya', priya, dana, current_date + 5, '15:30', '17:30', 2, '4 and 7', true, 'accepted', 12,
+    values (maya, 'Maya', priya, dana, current_date + 5, '15:30', '17:30', 2, '{"preschool": 1, "school": 1}', true, 'accepted', 12,
       now() - interval '2 days', now() - interval '1 day', now() - interval '3 hours', dana, now() - interval '1 day', now() - interval '3 hours') returning id into r2;
   insert into messages (request_id, author_id, body, created_at) values
     (r2, priya, 'Would Maya like to come over after school next week? I will be home working, so it is a good first visit.', now() - interval '2 days'),
     (r2, dana, 'Yes. She is excited.', now() - interval '1 day'),
     (r2, dana, 'She can walk over from school with your two if that helps.', now() - interval '3 hours');
 
-  insert into requests (sitter_id, sitter_name, from_id, to_id, day, start_time, end_time, kids, kid_ages, parent_home, status,
+  insert into requests (sitter_id, sitter_name, from_id, to_id, day, start_time, end_time, kids, who, parent_home, status,
       rate, created_at, last_at, last_by, from_read_at)
-    values (zoe, 'Zoe', hannah, marcus, current_date + 9, '18:30', '22:00', 1, '5', false, 'sent', 16,
+    values (zoe, 'Zoe', hannah, marcus, current_date + 9, '18:30', '22:00', 1, '{"school": 1}', false, 'sent', 16,
       now() - interval '5 hours', now() - interval '5 hours', hannah, now() - interval '5 hours') returning id into r3;
   insert into messages (request_id, author_id, body, created_at) values
     (r3, hannah, 'Hi Marcus, Dana mentioned Zoe sits. We have a dinner on Saturday the week after next. Is she free?', now() - interval '5 hours');

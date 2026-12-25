@@ -130,8 +130,12 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.waitForSelector("dialog[open] .cal");
   await check("sitter-calendar");
   await page.keyboard.press("Escape");
+  await page.click("#b-kids");
+  await page.waitForSelector("#b-who:not([hidden])");
+  await check("sitter-kids-open");
   await page.click("#ask");
   await page.waitForSelector("dialog[open] textarea");
+  await page.click('#pets [data-step="cat"][data-by="1"]');
   await check("sitter-request");
   await page.keyboard.press("Escape");
   await page.click("#rec");
@@ -146,9 +150,21 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await check("message");
   await open("/requests");
   await check("requests");
-  await page.click(".thread a:has(.mark.accepted) >> nth=0");
+  await page.click("#tab-upcoming");
+  await check("requests-upcoming");
+  await page.click("#pane-upcoming .thread a >> nth=0");
   await page.waitForSelector(".status");
   await check("request-accepted");
+  await page.click("#tab-details");
+  await check("request-details");
+  await open("/requests");
+  await page.click("#tab-past");
+  await check("requests-past");
+  await page.click("#pane-past .thread a:has(.mark.done) >> nth=0");
+  await page.waitForSelector("#tab-went");
+  await page.click("#tab-went");
+  await check("request-past");
+  if (await page.$("[data-do=cancel]")) problems.push(size + ": a past sit can be canceled");
   await open("/invites");
   // A contacts file: one person who is here, one who is not.
   await page.setInputFiles("#file", { name: "contacts.vcf", mimeType: "text/vcard",
@@ -217,9 +233,16 @@ for (const [size, viewport] of Object.entries(SIZES)) {
 
   await as("marcus@example.com");
   await open("/requests");
-  await page.click(".thread a:has(.mark.sent) >> nth=0");
+  await page.click("#pane-waiting .thread a >> nth=0");
   await page.waitForSelector(".status");
   await check("request-to-answer");
+
+  // Dana hires and has two sitters, so she can look at one at a time.
+  await as("dana@example.com");
+  await open("/requests");
+  await page.waitForSelector("[data-view]");
+  await page.click("[data-view] >> text=Leo");
+  await check("requests-filtered");
 
   await as("evan@example.com");
   await open("/admin");

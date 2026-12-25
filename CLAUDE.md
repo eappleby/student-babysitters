@@ -140,7 +140,15 @@ Later that day:
 * No "Invited by" or "As told by" on a sitter's page. Dots, not commas, in
   "11th Grade · Mother's Helper".
 
-See ADR 8 to ADR 12.
+* Sitting alone goes without saying. Only Mother's Helper and Student +
+  Parent are named.
+* Messages in tabs, with the students' avatars, a filter by student and by
+  hiring, and no parents' names in the list. Past sits cannot be canceled.
+* Kids by age on a sitter's page, as in the search. A request that lays
+  out the date, time and price first, then the message, whether an adult
+  is home, and animals.
+
+See ADR 8 to ADR 13.
 
 ## Architecture
 
@@ -230,6 +238,9 @@ has a case for each rule. Add a case with any new rule.
   that is only sent holds nothing.
 * `sbs_save_sitter()` changes only what it is sent. A draft has no price
   until one is given and cannot be published without it.
+* `sbs_over()` says a sit is past. One that is cannot be canceled or
+  accepted. A request's `who` and `pets` are counts by name, read by
+  `sbs_counts()`, and `who` may hold only ages the sitter watches.
 * `sbs_hired()` gives a member their own accepted requests and nobody
   else's. `open` says whether that sitter's page can still be seen.
 * A sitter's `travel_miles`, `zips` and `hours` go to their own parent
@@ -291,6 +302,9 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   parent's words from `quote` or else the start of `about`, the hours in
   `free` when a date was searched, and the price. Not the sitter's parent,
   the schools or the skills. See ADR 10.
+* `boxOf()` puts a request in one of the four tabs of Messages, and
+  `stateOf()` names its state. `tabs()` with `bindTabs()` is the one tab
+  control, `stepper()` the one plus and minus, for kids and animals.
 * Adding and changing a sitter is `sitterFormPage()`, one page for each
   entry in `STEPS`. A new step goes there, in the check on
   `sitters.steps` and in `sbs_save_sitter()`. `choice()` is the large

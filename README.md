@@ -57,9 +57,12 @@ sends. Nothing else needs to be installed. The data resets when it stops.
   parent wrote and the hours they are free that day. Filters
   narrow the tiles after that.
 * **Asking.** On a sitter's page a parent picks a free date and hours and
-  sends a request with a message, at the price shown. The sitter's parent
-  approves or declines. The two parents message each other, and see each
-  other's phone number once accepted.
+  the kids by age, sees the total, and sends a request with a message,
+  whether an adult will be home, and any animals. The sitter's parent
+  accepts or declines. The two parents message each other, and see each
+  other's phone number once accepted. A sit that is over stays on record.
+* **Messages** come in tabs: waiting, upcoming, chats and past, with a
+  filter for a member who hires or has several sitters.
 * **Messages.** A parent can also write to another parent without asking
   for a date.
 * **Vouching.** Parents recommend a sitter under their own name. After the

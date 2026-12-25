@@ -311,7 +311,7 @@ test("a request is between two parents and nobody else", async () => {
   const marcus = await signedIn(w, "marcus@example.com");
   const leo = await sitterId(w, "Leo");
   const day = new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10);
-  const sent = await hannah.api("send_request", { sitter_id: leo, day, start: "18:00", end: "21:00", kids: 2, kid_ages: "3 and 6", note: "Could Leo sit on Friday?" });
+  const sent = await hannah.api("send_request", { sitter_id: leo, day, start: "18:00", end: "21:00", who: { preschool: 1, school: 1, dragon: 4 }, pets: { cat: 2, small_dog: "x" }, note: "Could Leo sit on Friday?" });
   assert.equal(sent.status, 200);
   assert.equal((await hannah.api("send_request", { sitter_id: leo, kids: 4 })).data.reason, "too_many_kids");
   assert.equal(sent.data._mail, undefined, "the email is sent from the server and not handed to the page");
@@ -703,4 +703,31 @@ test("a member sees every sit they hired for, and only theirs", async () => {
   // Being asked is not hiring.
   const leah = await signedIn(w, "leah@example.com");
   assert.deepEqual((await leah.api("hired")).data.sits, []);
+});
+
+test("a request says who the kids are and what animals there are, and the past stays as it was", async () => {
+  const w = await makeWorld();
+  const hannah = await signedIn(w, "hannah@example.com");
+  const dana = await signedIn(w, "dana@example.com");
+  const maya = await sitterId(w, "Maya");
+  const ask = (more) => hannah.api("send_request", { sitter_id: maya, day: saturday(), start: "11:00", end: "13:00", ...more });
+  // Maya watches preschoolers and kids 5 to 7, two at once, with an adult at home.
+  assert.equal((await ask({ who: { infant: 1 } })).data.reason, "ages");
+  assert.equal((await ask({ who: { preschool: 2, school: 1 } })).data.reason, "too_many_kids");
+  const { id } = (await ask({ who: { preschool: 1, school: 1, dragon: 3 }, pets: { cat: 2, large_dog: 1, small_dog: "many" }, kids: 1 })).data;
+  const r = (await dana.api("request", { id })).data.request;
+  assert.deepEqual([r.kids, r.who, r.pets, r.parent_home, r.rate], [2, { preschool: 1, school: 1 }, { cat: 2, large_dog: 1 }, true, 12]);
+  assert.equal((await dana.api("decide_request", { id, accept: true })).status, 200);
+
+  // Three days on, neither side can cancel it.
+  await w.db.query("update requests set day = current_date - 3 where id = $1", [id]);
+  assert.equal((await hannah.api("cancel_request", { id })).data.reason, "past");
+  assert.equal((await dana.api("cancel_request", { id })).data.reason, "past");
+  // Nor can one that was never answered be accepted afterward. It can be declined.
+  await w.db.query("update requests set status = 'sent' where id = $1", [id]);
+  assert.equal((await dana.api("decide_request", { id, accept: true })).data.reason, "past");
+  assert.equal((await dana.api("decide_request", { id, accept: false })).status, 200);
+  // The list carries the sitter's avatar for both sides.
+  const row = (await dana.api("requests")).data.requests.find((x) => x.id === id);
+  assert.deepEqual([row.sitter_id, row.avatar, row.color], [maya, "fox", "peach"]);
 });

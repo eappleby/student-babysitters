@@ -225,7 +225,9 @@ create table requests (
   start_time time,
   end_time time,
   kids int not null default 1 check (kids between 1 and 8),
-  kid_ages text not null default '' check (length(kid_ages) <= 80),
+  -- How many of the kids are of each age, and which animals are at home: {"school": 2}, {"cat": 1}.
+  who jsonb not null default '{}',
+  pets jsonb not null default '{}',
   parent_home boolean not null default false,
   -- Dollars an hour for this many kids, as the sitter's page said when the request was sent.
   rate int,
@@ -374,6 +376,12 @@ create function sbs_miles(lat1 double precision, lng1 double precision, lat2 dou
 returns double precision language sql immutable as $$
   select 3958.8 * 2 * asin(least(1, sqrt(power(sin(radians(lat2 - lat1) / 2), 2)
     + cos(radians(lat1)) * cos(radians(lat2)) * power(sin(radians(lng2 - lng1) / 2), 2))))
+$$;
+
+-- Counts by name, such as {"school": 2}, keeping the names allowed and whole numbers from 1 to 9.
+create function sbs_counts(j jsonb, allowed text[]) returns jsonb language sql immutable as $$
+  select coalesce(jsonb_object_agg(k, (j ->> k)::int), '{}'::jsonb) from unnest(allowed) k
+  where jsonb_typeof(j) = 'object' and j ->> k ~ '^[1-9]$'
 $$;
 
 create function sbs_email_ok(e text) returns boolean language sql immutable as $$
@@ -957,7 +965,7 @@ begin
   if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
   return jsonb_build_object('ok', true, 'requests', (
     select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'sitter', r.sitter_name, 'asked', r.from_id = p_me,
-      'parent_is', (select s.parent_is from sitters s where s.id = r.sitter_id and r.from_id = p_me),
+      'sitter_id', r.sitter_id, 'avatar', (select s.avatar from sitters s where s.id = r.sitter_id), 'color', (select s.color from sitters s where s.id = r.sitter_id),
       'other', sbs_person(case when r.from_id = p_me then r.to_id else r.from_id end),
       'day', r.day, 'start', to_char(r.start_time, 'HH24:MI'), 'end', to_char(r.end_time, 'HH24:MI'),
       'status', r.status, 'last_at', r.last_at,
@@ -998,11 +1006,12 @@ begin
   end if;
   return jsonb_build_object('ok', true, 'unread', sbs_unread(p_me), 'request', jsonb_build_object(
     'id', r.id, 'sitter', r.sitter_name, 'sitter_id', r.sitter_id, 'asked', r.from_id = p_me,
+    'avatar', (select s.avatar from sitters s where s.id = r.sitter_id), 'color', (select s.color from sitters s where s.id = r.sitter_id),
     'other', sbs_person(v_other), 'parent_is', (select s.parent_is from sitters s where s.id = r.sitter_id and r.from_id = p_me),
     -- A phone number is shared once the request is accepted, and not before.
     'phone', case when r.status = 'accepted' then (select phone from accounts where id = v_other) else '' end,
     'day', r.day, 'start', to_char(r.start_time, 'HH24:MI'), 'end', to_char(r.end_time, 'HH24:MI'),
-    'kids', r.kids, 'kid_ages', r.kid_ages, 'parent_home', r.parent_home, 'rate', r.rate, 'status', r.status, 'at', r.created_at,
+    'kids', r.kids, 'who', r.who, 'pets', r.pets, 'parent_home', r.parent_home, 'rate', r.rate, 'status', r.status, 'at', r.created_at,
     'hire_again', r.hire_again,
     'feedback_note', case when r.to_id = p_me or r.from_id = p_me then r.feedback_note else '' end,
     'messages', (select coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'mine', m.author_id = p_me, 'body', m.body,
@@ -1016,7 +1025,8 @@ declare
   v_day date := sbs_date(p ->> 'day');
   v_start time := sbs_time(p ->> 'start');
   v_end time := sbs_time(p ->> 'end');
-  v_kids int := coalesce(sbs_int(p, 'kids'), 1);
+  v_who jsonb := sbs_counts(p -> 'who', array['infant', 'toddler', 'preschool', 'school', 'older']);
+  v_kids int := coalesce((select sum(value::int) from jsonb_each_text(v_who)), sbs_int(p, 'kids'), 1);
   v_note text := sbs_txt(p, 'note', 1000);
   v_to accounts;
 begin
@@ -1027,15 +1037,17 @@ begin
   if (select name from accounts where id = p_me) = '' then return sbs_no('name'); end if;
   if v_kids not between 1 and 8 then return sbs_no('kids'); end if;
   if v_kids > s.max_kids then return sbs_no('too_many_kids'); end if;
+  if cardinality(s.ages) > 0 and exists (select 1 from jsonb_object_keys(v_who) k where k <> all (s.ages)) then return sbs_no('ages'); end if;
   if v_day is null or v_start is null or v_end is null or v_end <= v_start then return sbs_no('when'); end if;
   if v_day < current_date or v_day > current_date + 366 then return sbs_no('day'); end if;
   if not sbs_fits(s, v_day, v_start, v_end) then return sbs_no('not_free'); end if;
   if (select count(*) from requests where from_id = p_me and created_at > now() - interval '1 day') >= 10 then
     return sbs_no('slow_down');
   end if;
-  insert into requests (sitter_id, sitter_name, from_id, to_id, day, start_time, end_time, kids, kid_ages, parent_home, rate, last_by)
+  insert into requests (sitter_id, sitter_name, from_id, to_id, day, start_time, end_time, kids, who, pets, parent_home, rate, last_by)
   values (s.id, s.first_name, p_me, s.account_id, v_day, v_start, v_end, v_kids,
-    sbs_line(p, 'kid_ages', 80), sbs_bool(p, 'parent_home'), s.rate + s.rate_extra * (v_kids - 1), p_me)
+    v_who, sbs_counts(p -> 'pets', array['small_dog', 'medium_dog', 'large_dog', 'cat', 'other']),
+    s.level = 'helper' or sbs_bool(p, 'parent_home'), s.rate + s.rate_extra * (v_kids - 1), p_me)
   returning id into v_id;
   if v_note <> '' then
     insert into messages (request_id, author_id, body) values (v_id, p_me, v_note);
@@ -1046,6 +1058,12 @@ begin
     'sitter', s.first_name, 'id', v_id) end);
 end $$;
 
+-- Whether a sit is over, wherever in the country it was: its end by the
+-- clock in Hawaii. The page goes by the reader's own clock.
+create function sbs_over(r requests) returns boolean language sql stable as $$
+  select r.day is not null and (r.day + coalesce(r.end_time, '23:59'::time)) at time zone 'Pacific/Honolulu' < now()
+$$;
+
 create function sbs_decide_request(p_me text, p jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   r requests;
@@ -1053,6 +1071,9 @@ declare
   v_from accounts;
 begin
   if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
+  if v_status = 'accepted' and exists (select 1 from requests q where q.id = sbs_key(p ->> 'id') and q.to_id = p_me and sbs_over(q)) then
+    return sbs_no('past');
+  end if;
   update requests set status = v_status, decided_at = now(), last_at = now(), last_by = p_me, to_read_at = now()
   where id = sbs_key(p ->> 'id') and to_id = p_me and status = 'sent'
   returning * into r;
@@ -1069,6 +1090,10 @@ declare
   v_other accounts;
 begin
   if not sbs_active(p_me) then return sbs_no('signed_out'); end if;
+  -- What happened stays on the record.
+  if exists (select 1 from requests q where q.id = sbs_key(p ->> 'id') and p_me in (q.from_id, q.to_id) and sbs_over(q)) then
+    return sbs_no('past');
+  end if;
   update requests set status = 'canceled', last_at = now(), last_by = p_me
   where id = sbs_key(p ->> 'id') and p_me in (from_id, to_id) and status in ('sent', 'accepted')
   returning * into r;

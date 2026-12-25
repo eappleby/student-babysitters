@@ -17,10 +17,12 @@ const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 // picks it up. f is the filters over its results.
 const S = { me: null, admin: false, google: null, down: "", signin: null,
   q: { where: "", day: "", start: "", end: "", who: { infant: 0, toddler: 0, preschool: 0, school: 0, older: 0 } },
+  box: { tab: "", who: "" },
   f: { level: "", grade: "", max: "", training: [], helps: [], school: "", known: false, sat: false } };
 let turn = 0;
 
-const LEVEL = { sitter: "On their own", helper: "Mother's helper", with_adult: "With their parent" };
+// Sitting alone is what a babysitter does, so it is named only where kinds are chosen between.
+const LEVEL = { sitter: "Babysitter", helper: "Mother's Helper", with_adult: "Student + Parent" };
 const LEVEL_SAYS = { sitter: "", helper: "An adult is at home. ", with_adult: "Their parent stays. " };
 // What the account's owner is to the student.
 const PARENT_IS = { mom: "mom", dad: "dad", parent: "parent", guardian: "guardian", grandmother: "grandmother", grandfather: "grandfather", aunt: "aunt", uncle: "uncle" };
@@ -33,7 +35,7 @@ const WHO = { infant: ["Babies", "Under 1"], toddler: ["Toddlers", "Ages 1 and 2
 // Who a parent lets see their sitter's page. Each choice takes in the ones after it.
 const VISIBLE = { everyone: "Every member", school: "Parents at our schools, and parents we know", known: "Only parents we know" };
 const VISIBLE_MARK = { school: "Seen by your schools and parents you know", known: "Seen only by parents you know" };
-const LEVEL_TILE = { sitter: "On Their Own", helper: "Mother's Helper", with_adult: "With Their Parent" };
+const LEVEL_TILE = { sitter: "", helper: LEVEL.helper, with_adult: LEVEL.with_adult };
 const TRAINING = { course: "Babysitting course", cpr: "CPR", first_aid: "First aid" };
 const RELATION = { hired: "I hired them", friend: "Family friend", neighbor: "Neighbor", coach: "Coach or teacher", other: "I know the family" };
 const STATUS = { sent: "Waiting for an answer", accepted: "Accepted", declined: "Declined", canceled: "Canceled" };
@@ -296,7 +298,7 @@ function tile(s, { hours = null, kids = 1, foot = "" } = {}) {
   return '<li class="tile">' + heart(s) + '<div class="tile-head">' + avatar(s, "small") +
     '<div><div class="tile-top"><h2><a href="/sitters/' + esc(s.id) + '">' + esc(s.first_name) + "</a></h2>" +
     "<strong>" + (s.sits > 0 ? plural(s.sits, "sit", "sits") : "New") + "</strong></div>" +
-    '<p class="tile-sub">' + esc(s.grade + "th Grade \u00b7 " + LEVEL_TILE[s.level]) + "</p></div></div>" +
+    '<p class="tile-sub">' + esc([s.grade + "th Grade", LEVEL_TILE[s.level]].filter(Boolean).join(" \u00b7 ")) + "</p></div></div>" +
     marks(s) + words + '<div class="tile-end">' +
     (s.free ? '<p class="tile-free">' + icon("clock") + "Free " + esc(fmtTime(s.free[0])) + " to " + esc(fmtTime(s.free[1])) + "</p>" : "") +
     '<p class="tile-price">' + (s.rate == null ? "<span>No price yet</span>" : cost) + "</p>" + (foot ? '<div class="tile-foot">' + foot + "</div>" : "") + "</div></li>";
@@ -394,6 +396,57 @@ function suggestAddresses(input) {
   pane.addEventListener("mousedown", (e) => { if (!e.target.closest("a")) e.preventDefault(); });
   list.addEventListener("click", (e) => { const li = e.target.closest("li"); if (li) take([...list.children].indexOf(li)); });
   input.addEventListener("blur", () => setTimeout(() => { if (!box.contains(document.activeElement)) shut(); }, 0));
+}
+
+/**
+ * Rows of a name, a minus, a count and a plus, for kids by age and animals
+ * by kind. items is [key, name, note, plural word]. counts is changed in place.
+ */
+function stepper(box, items, counts, { max = 9, onChange = () => {} } = {}) {
+  box.innerHTML = items.map(([k, name, note, word]) => '<div class="step"><div><strong>' + name + "</strong>" + (note ? "<span>" + note + "</span>" : "") + '</div><div class="step-ctl">' +
+    '<button type="button" class="round" data-step="' + k + '" data-by="-1" aria-label="Fewer ' + word + '">' + icon("minus") + "</button>" +
+    '<output data-count="' + k + '" aria-live="polite"></output>' +
+    '<button type="button" class="round" data-step="' + k + '" data-by="1" aria-label="More ' + word + '">' + icon("plus") + "</button></div></div>").join("");
+  const draw = () => {
+    const all = total(counts);
+    for (const b of $$("[data-step]", box)) b.disabled = b.dataset.by === "-1" ? !counts[b.dataset.step] : all >= max;
+    for (const o of $$("[data-count]", box)) o.textContent = counts[o.dataset.count] || 0;
+  };
+  for (const b of $$("[data-step]", box)) b.addEventListener("click", () => {
+    const k = b.dataset.step;
+    counts[k] = Math.max(0, (counts[k] || 0) + Number(b.dataset.by));
+    draw();
+    onChange();
+    if (b.disabled) { const other = $('[data-step="' + k + '"]:not([disabled])', box); if (other) other.focus(); }
+  });
+  draw();
+}
+
+/** Tabs over panes. panes is [key, label, html, count]. The arrow keys move between them. */
+const tabs = (name, panes, on) => '<div class="tabs" role="tablist" aria-label="' + name + '">' + panes.map(([k, label, , n]) =>
+  '<button type="button" role="tab" id="tab-' + k + '" aria-controls="pane-' + k + '" aria-selected="' + (k === on) + '"' + (k === on ? "" : ' tabindex="-1"') + ">" + label + (n ? ' <span class="tab-n">' + n + "</span>" : "") + "</button>").join("") + "</div>" +
+  panes.map(([k, , html]) => '<div role="tabpanel" class="pane" id="pane-' + k + '" aria-labelledby="tab-' + k + '"' + (k === on ? "" : " hidden") + ">" + html + "</div>").join("");
+function bindTabs(root, onChange = () => {}) {
+  const all = $$("[role=tab]", root);
+  const pick = (t) => {
+    for (const x of all) {
+      x.setAttribute("aria-selected", x === t ? "true" : "false");
+      if (x === t) x.removeAttribute("tabindex"); else x.tabIndex = -1;
+      $("#" + x.getAttribute("aria-controls")).hidden = x !== t;
+    }
+    onChange(t.id.slice(4));
+  };
+  all.forEach((t, i) => {
+    t.addEventListener("click", () => pick(t));
+    t.addEventListener("keydown", (e) => {
+      const by = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+      if (!by) return;
+      e.preventDefault();
+      const next = all[(i + by + all.length) % all.length];
+      pick(next);
+      next.focus();
+    });
+  });
 }
 
 // ---- a month of days to pick from ----
@@ -575,8 +628,15 @@ function requestSchoolPage() {
 
 // ---- finding a sitter: where, when and who ----
 
+const total = (counts) => Object.values(counts).reduce((a, b) => a + b, 0);
+const WHO_ONE = { infant: ["baby", "babies"], toddler: ["toddler", "toddlers"], preschool: ["preschooler", "preschoolers"], school: ["kid 5 to 7", "kids 5 to 7"], older: ["kid 8 or older", "kids 8 or older"] };
+const PETS = { small_dog: ["Small dogs", "Under 20 pounds", "small dog", "small dogs"], medium_dog: ["Medium dogs", "20 to 50 pounds", "medium dog", "medium dogs"],
+  large_dog: ["Large dogs", "Over 50 pounds", "large dog", "large dogs"], cat: ["Cats", "", "cat", "cats"], other: ["Other animals", "Say which in your message", "other animal", "other animals"] };
+/** Counts in words: 1 preschooler, 2 kids 5 to 7. */
+const inWords = (counts, words) => Object.keys(words).filter((k) => counts[k]).map((k) => plural(counts[k], ...words[k].slice(-2))).join(", ");
+const whoItems = (keys) => keys.map((k) => [k, WHO[k][0], WHO[k][1], WHO_WORD[k]]);
 const WHO_WORD = { infant: "babies", toddler: "toddlers", preschool: "preschoolers", school: "kids 5 to 7", older: "kids 8 and up" };
-const kidsOf = (q) => Object.values(q.who).reduce((a, b) => a + b, 0);
+const kidsOf = (q) => total(q.who);
 const agesOf = (q) => Object.keys(q.who).filter((k) => q.who[k] > 0);
 const isHome = (where) => !!where && !!S.me.address && where.trim().toLowerCase() === S.me.address.toLowerCase();
 const saysWhere = (q) => (!q.where ? "Add an address" : isHome(q.where) ? "Home" : q.where);
@@ -615,11 +675,7 @@ function searchBar() {
     field("Start", '<select name="start"><option value="">Any time</option>' + options(halfHours("06:00", "23:00"), q.start) + "</select>") +
     field("End", '<select name="end"><option value="">Any time</option>' + options(halfHours("06:30", "23:30"), q.end) + "</select>") +
     '</div><div class="actions"><button type="button" class="linkish" id="when-clear">Clear</button></div></div>' +
-    '<div class="pop pop-who" id="pop-who" role="group" aria-label="Who" hidden>' + Object.keys(WHO).map((k) =>
-      '<div class="step"><div><strong>' + WHO[k][0] + "</strong><span>" + WHO[k][1] + '</span></div><div class="step-ctl">' +
-      '<button type="button" class="round" data-step="' + k + '" data-by="-1" aria-label="Fewer ' + WHO_WORD[k] + '">' + icon("minus") + "</button>" +
-      '<output id="n-' + k + '" aria-live="polite">' + q.who[k] + "</output>" +
-      '<button type="button" class="round" data-step="' + k + '" data-by="1" aria-label="More ' + WHO_WORD[k] + '">' + icon("plus") + "</button></div></div>").join("") + "</div></form>";
+    '<div class="pop pop-who" id="pop-who" role="group" aria-label="Who" hidden><div id="who-steps"></div></div></form>';
   return {
     html,
     bind() {
@@ -676,21 +732,7 @@ function searchBar() {
         say();
       });
 
-      const steps = () => {
-        for (const b of $$("[data-step]", bar)) {
-          const n = q.who[b.dataset.step];
-          b.disabled = b.dataset.by === "-1" ? n <= 0 : kidsOf(q) >= 6;
-          $("#n-" + b.dataset.step).textContent = n;
-        }
-      };
-      for (const b of $$("[data-step]", bar)) b.addEventListener("click", () => {
-        const k = b.dataset.step;
-        q.who[k] = Math.max(0, q.who[k] + Number(b.dataset.by));
-        steps();
-        say();
-        if (b.disabled) $('[data-step="' + k + '"]:not([disabled])', bar).focus();
-      });
-      steps();
+      stepper($("#who-steps"), whoItems(Object.keys(WHO)), q.who, { max: 6, onChange: say });
 
       bar.addEventListener("submit", (e) => {
         e.preventDefault();
@@ -758,7 +800,7 @@ async function sittersPage() {
   if (f.school && !schools.has(f.school)) f.school = "";
   const bar = searchBar();
   // The chips are the filters people reach for most. The rest are behind Filters.
-  const CHIPS = [["On their own", () => f.level === "sitter", () => { f.level = f.level === "sitter" ? "" : "sitter"; }],
+  const CHIPS = [["Babysitter", () => f.level === "sitter", () => { f.level = f.level === "sitter" ? "" : "sitter"; }],
     ["CPR trained", () => f.training.includes("cpr"), () => { f.training = f.training.includes("cpr") ? f.training.filter((t) => t !== "cpr") : f.training.concat("cpr"); }],
     ["Has sat here before", () => f.sat, () => { f.sat = !f.sat; }],
     ["Families I know", () => f.known, () => { f.known = !f.known; }]];
@@ -814,19 +856,28 @@ function dayDialog(title, opts) {
 function requestDialog(s, pick) {
   const who = first(s.parent.name);
   const hours = hoursBetween(pick.start, pick.end);
-  dialog({
+  const price = priceFor(s, total(pick.who));
+  const pets = {};
+  const line = (label, value, cls = "") => '<div class="' + cls + '"><dt>' + label + "</dt><dd>" + esc(value) + "</dd></div>";
+  const d = dialog({
     title: "Request " + s.first_name,
-    body: '<p class="quote">' + esc(fmtSpan(pick)) + ". " + plural(pick.kids, "kid", "kids") + ". $" + Math.round(priceFor(s, pick.kids) * hours) + ".</p>" +
-      field("Kids' ages", '<input type="text" name="kid_ages" maxlength="80">') +
-      (s.level === "sitter" ? '<label class="check"><input type="checkbox" name="parent_home"><span>An adult will be home</span></label>' : "") +
-      field("Message to " + parentOf(s.first_name, s.parent_is), '<textarea name="note" maxlength="1000"></textarea>'),
+    body: '<dl class="bill">' + line("Date", fmtDay(pick.day)) + line("Time", fmtTime(pick.start) + " to " + fmtTime(pick.end)) +
+      line("Kids", inWords(pick.who, WHO_ONE)) + line("Price", "$" + price + " an hour, " + fmtHours(hours)) + line("Total", "$" + Math.round(price * hours), "sum") + "</dl>" +
+      field("Message to " + parentOf(s.first_name, s.parent_is), '<textarea name="note" maxlength="1000"></textarea>') +
+      (s.level === "helper" ? "" : picks("Will an adult be home?", "parent_home", [["false", "No"], ["true", "Yes"]], "false")) +
+      '<fieldset class="plain"><legend>Animals at home</legend><div id="pets"></div></fieldset>',
     submit: "Send request",
     work: async (v) => {
-      const r = await api("send_request", { ...v, sitter_id: s.id, day: pick.day, start: pick.start, end: pick.end, kids: pick.kids });
+      const r = await api("send_request", { note: v.note, parent_home: v.parent_home === "true", sitter_id: s.id, day: pick.day, start: pick.start, end: pick.end, who: pick.who, pets });
       toast("Request sent to " + who);
       go("/requests/" + r.id);
     },
   });
+  // Open at the date and the price, not at the message box.
+  const top = $("h2", d);
+  top.tabIndex = -1;
+  top.focus();
+  stepper($("#pets", d), Object.entries(PETS).map(([k, x]) => [k, x[0], x[1], x[3]]), pets);
 }
 
 /** Writes to another parent with no date asked for. what names a sitter of theirs, or their account. */
@@ -882,7 +933,10 @@ async function sitterPage(id) {
   const who = first(s.parent.name);
   const mineRec = s.recommendations.find((r) => r.mine);
   const free = new Map(s.calendar.map((c) => [c.day, c]));
-  const pick = { day: free.has(q.day) ? q.day : "", start: "", end: "", kids: Math.min(kidsOf(q) || 1, s.max_kids) };
+  const pick = { day: free.has(q.day) ? q.day : "", start: "", end: "", who: {} };
+  // The kids searched for, as far as this sitter watches them.
+  const ages = Object.keys(WHO).filter((k) => !s.ages.length || s.ages.includes(k));
+  for (const k of ages) pick.who[k] = Math.min(q.who[k], s.max_kids - total(pick.who));
   if (pick.day && q.start && q.end) {
     const c = free.get(pick.day);
     if (q.start >= c.start && q.end <= c.end && hoursBetween(q.start, q.end) <= s.max_hours) { pick.start = q.start; pick.end = q.end; }
@@ -898,7 +952,8 @@ async function sitterPage(id) {
       '<div class="book-grid"><button type="button" class="book-cell wide" id="b-day"><span>Date</span><strong></strong></button>' +
       '<label class="book-cell"><span>Start</span><select id="b-start"></select></label>' +
       '<label class="book-cell"><span>End</span><select id="b-end"></select></label>' +
-      '<label class="book-cell wide"><span>Kids</span><select id="b-kids">' + options(Array.from({ length: s.max_kids }, (_, i) => [i + 1, plural(i + 1, "kid", "kids")]), pick.kids) + "</select></label></div>" +
+      '<button type="button" class="book-cell wide" id="b-kids" aria-expanded="false" aria-controls="b-who"><span>Kids</span><strong></strong></button></div>' +
+      '<div class="book-who" id="b-who" role="group" aria-label="Kids" hidden><div></div><p class="sub small">' + esc(s.first_name) + " watches up to " + plural(s.max_kids, "kid", "kids") + " at once.</p></div>" +
       area + '<button type="button" class="btn primary" id="ask"' + (s.in_area === false ? " disabled" : "") + ">Request</button>" +
       '<p class="book-sum" id="b-sum" role="status"></p>' +
       (s.my_request ? '<a class="btn" href="/requests/' + esc(s.my_request) + '">Open your request</a>' : "") +
@@ -915,7 +970,8 @@ async function sitterPage(id) {
       num(s.repeat, "would hire again") + num(s.recs, s.recs === 1 ? "recommendation" : "recommendations") + "</dl>" +
       '<section class="block"><h2>When ' + esc(s.first_name) + ' is free</h2><div id="cal"></div><p class="sub" id="cal-says" role="status"></p></section>' +
       '<ul class="rows block">' +
-      row(LEVEL_ICON[s.level], esc(LEVEL[s.level]), LEVEL_SAYS[s.level] + "Up to " + plural(s.max_kids, "kid", "kids") + " at once") +
+      (s.level === "sitter" ? row("one", "Up to " + plural(s.max_kids, "kid", "kids") + " at once", "")
+        : row(LEVEL_ICON[s.level], esc(LEVEL[s.level]), LEVEL_SAYS[s.level] + "Up to " + plural(s.max_kids, "kid", "kids") + " at once")) +
       row("clock", "Up to " + fmtHours(s.max_hours) + " at a time", s.level === "with_adult" ? "Comes and goes with their parent" : s.needs_ride ? "Needs a ride home" : "Gets home on their own") +
       row("one", '<span class="names">' + person(s.parent) + "</span> is " + esc(parentOf(s.first_name, s.parent_is)),
         "Joined " + esc(fmtMonth(s.since)) + (s.parent.verified ? ". ID checked." : "")) +
@@ -964,9 +1020,12 @@ async function sitterPage(id) {
         if (!ends.some(([v]) => v === pick.end)) pick.end = "";
         en.disabled = !ends.length;
         en.innerHTML = '<option value="">' + (ends.length ? "Time" : "") + "</option>" + options(ends, pick.end);
-        const price = priceFor(s, pick.kids);
+        const kids = total(pick.who);
+        $("#b-kids strong").textContent = kids ? inWords(pick.who, WHO_ONE) : "Add kids";
+        $("#b-kids strong").classList.toggle("set", !!kids);
+        const price = priceFor(s, kids);
         const hours = hoursBetween(pick.start, pick.end);
-        const many = pick.kids > 1 ? " for " + pick.kids + " kids" : "";
+        const many = kids > 1 ? " for " + kids + " kids" : "";
         $("#b-price").textContent = "$" + (hours ? Math.round(price * hours) : price);
         $("#b-unit").textContent = hours ? "total" : "an hour" + many;
         $("#b-sum").textContent = hours ? "$" + price + " an hour" + many + ", " + fmtHours(hours) : "";
@@ -984,10 +1043,16 @@ async function sitterPage(id) {
       $("#b-day").addEventListener("click", chooseDay);
       st.addEventListener("change", () => { pick.start = st.value; draw(); });
       en.addEventListener("change", () => { pick.end = en.value; draw(); });
-      $("#b-kids").addEventListener("change", (e) => { pick.kids = Number(e.target.value); draw(); });
+      const openKids = (open) => {
+        $("#b-who").hidden = !open;
+        $("#b-kids").setAttribute("aria-expanded", open ? "true" : "false");
+      };
+      stepper($("#b-who > div"), whoItems(ages), pick.who, { max: s.max_kids, onChange: draw });
+      $("#b-kids").addEventListener("click", () => openKids($("#b-who").hidden));
       $("#ask").addEventListener("click", () => {
         if (!pick.day) return chooseDay();
         if (!pick.start || !pick.end) { toast("Choose a start and an end."); (pick.start ? en : st).focus(); return; }
+        if (!total(pick.who)) { openKids(true); toast("Add the kids."); $("#b-who button:not([disabled])").focus(); return; }
         requestDialog(s, pick);
       });
       $("#msg").addEventListener("click", () => messageDialog({ sitter_id: s.id }, s.parent, parentOf(s.first_name, s.parent_is)));
@@ -998,16 +1063,49 @@ async function sitterPage(id) {
 
 // ---- requests ----
 
+/** Whether a sit is over, by the reader's own clock. */
+function isOver(r) {
+  const d = new Date();
+  return !!r.day && (r.day < today() || (r.day === today() && !!r.end && r.end <= pad(d.getHours()) + ":" + pad(d.getMinutes())));
+}
+/** What a request's state is called, as its reader sees it. */
+const stateOf = (r) => (r.status === "accepted" && isOver(r) ? ["done", "Done"] : r.status === "sent" && isOver(r) ? ["declined", "Never answered"]
+  : r.status === "sent" && !r.asked ? ["sent", "Needs your answer"] : [r.status, STATUS[r.status]]);
+const markOf = (r) => (r.status === "chat" ? "" : '<span class="mark ' + stateOf(r)[0] + '">' + stateOf(r)[1] + "</span>");
+
+const BOXES = { waiting: "Waiting", upcoming: "Upcoming", chats: "Chats", past: "Past" };
+const boxOf = (r) => (r.status === "chat" ? "chats" : r.status === "declined" || r.status === "canceled" || isOver(r) ? "past" : r.status === "sent" ? "waiting" : "upcoming");
+
+// Requests and conversations, sorted by what they need. A member who both
+// hires and has sitters, or has several sitters, can look at one at a time.
 async function requestsPage() {
   const { requests } = await api("requests");
-  const title = (r) => (r.status === "chat" ? r.other.name + (r.sitter ? ", about " + r.sitter : "") : r.sitter + (r.day ? " on " + fmtDay(r.day) : ""));
+  const mine = new Map();
+  for (const r of requests) if (!r.asked && r.sitter_id) mine.set(r.sitter_id, r);
+  const hires = requests.some((r) => r.asked);
+  const views = [["", "All", ""]].concat(hires ? [["hire", "Sitters I hire", ""]] : [], [...mine.values()].map((r) => [r.sitter_id, r.sitter, avatar(r, "tiny")]));
+  if (!views.some(([k]) => k === S.box.who)) S.box.who = "";
+  const row = (r) => '<li class="thread"><a href="/requests/' + esc(r.id) + '">' + (r.avatar ? avatar(r, "small") : '<span class="ava small all">' + icon("one") + "</span>") +
+    '<span class="thread-text"><span class="thread-title">' + esc(r.sitter || r.other.name) + (r.unread ? ' <span class="mark new">New</span>' : "") + "</span>" +
+    (r.day ? '<span class="thread-when">' + esc(fmtSpan(r)) + "</span>" : "") + (r.preview ? '<span class="thread-preview">' + esc(r.preview) + "</span>" : "") + "</span>" + markOf(r) + "</a></li>";
+  const NONE = { waiting: "Nothing is waiting for an answer.", upcoming: "Nothing coming up.", chats: "No chats.", past: "Nothing yet." };
+  function draw(focus) {
+    const some = requests.filter((r) => !S.box.who || (S.box.who === "hire" ? r.asked : !r.asked && r.sitter_id === S.box.who));
+    const boxes = Object.fromEntries(Object.keys(BOXES).map((k) => [k, some.filter((r) => boxOf(r) === k)]));
+    // The soonest sit comes first. Everything else is newest first already.
+    boxes.upcoming.sort((a, b) => (a.day + a.start).localeCompare(b.day + b.start));
+    const fresh = some.find((r) => r.unread);
+    const on = S.box.tab && boxes[S.box.tab].length ? S.box.tab : fresh ? boxOf(fresh) : Object.keys(BOXES).find((k) => boxes[k].length) || "waiting";
+    $("#boxes").innerHTML = (views.length > 2 ? '<div class="chips">' + views.map(([k, label, face]) => '<button type="button" class="chip" data-view="' + esc(k) + '" aria-pressed="' + (k === S.box.who) + '">' + face + esc(label) + "</button>").join("") + "</div>" : "") +
+      tabs("Messages", Object.entries(BOXES).map(([k, label]) => [k, label, boxes[k].length ? '<ul class="threads">' + boxes[k].map(row).join("") + "</ul>" : '<p class="empty">' + NONE[k] + "</p>", boxes[k].length]), on);
+    bindTabs($("#boxes"), (k) => { S.box.tab = k; });
+    for (const b of $$("[data-view]")) b.addEventListener("click", () => { S.box.who = b.dataset.view; draw(b.dataset.view); });
+    if (focus !== undefined) $('[data-view="' + focus + '"]').focus();
+  }
   return {
     title: "Messages",
-    html: '<div class="head"><h1>Messages</h1></div>' + (requests.length ? '<ul class="threads">' + requests.map((r) =>
-      '<li class="thread"><a href="/requests/' + esc(r.id) + '"><span class="thread-title">' + esc(title(r)) + "</span>" +
-      '<span class="marks">' + (r.unread ? '<span class="mark new">New</span>' : "") + (r.status === "chat" ? "" : '<span class="mark ' + esc(r.status) + '">' + esc(STATUS[r.status]) + "</span>") + "</span>" +
-      '<span class="thread-preview">' + (r.status === "chat" ? "" : (r.asked ? "You asked " : "From ") + esc(r.other.name) + (r.parent_is && r.sitter ? ", " + esc(parentOf(r.sitter, r.parent_is)) : "") + (r.preview ? ". " : "")) + esc(r.preview || "") + "</span></a></li>").join("") + "</ul>"
-      : '<p class="empty">Nothing yet. <a href="/sitters">Find a sitter</a></p>'),
+    html: '<div class="head"><h1>Messages</h1></div>' + (requests.length ? '<div id="boxes"></div>' : '<p class="empty">Nothing yet. <a href="/sitters">Find a sitter</a></p>'),
+    bind() { if (requests.length) draw(); },
   };
 }
 
@@ -1017,52 +1115,45 @@ async function requestPage(id) {
   S.me.unread = d.unread;
   drawNav();
   const who = first(r.other.name);
+  const over = isOver(r);
   const open = r.status === "sent" || r.status === "accepted" || r.status === "chat";
-  let status = "";
-  if (r.status === "sent") {
-    status = r.asked ? "<h2>Waiting for " + esc(who) + ' to answer</h2><div class="actions"><button type="button" class="btn" data-do="cancel">Cancel request</button></div>'
-      : "<h2>" + esc(who) + ' is waiting for your answer</h2><div class="actions"><button type="button" class="btn primary" data-do="accept">Accept</button><button type="button" class="btn" data-do="decline">Decline</button></div>';
-  } else if (r.status === "accepted") {
-    status = "<h2>Accepted</h2><p>" + (r.phone ? esc(who) + '\'s phone: <a href="tel:' + esc(r.phone.replace(/[^0-9+]/g, "")) + '">' + esc(r.phone) + "</a>" : esc(who) + " has no phone number on file.") + "</p>" +
-      '<div class="actions"><button type="button" class="btn" data-do="cancel">Cancel request</button></div>';
-  } else {
-    status = "<h2>" + esc(STATUS[r.status]) + "</h2>";
-  }
-  let feedback = "";
-  if (r.status === "accepted" && r.asked && (!r.day || r.day <= today())) {
-    feedback = '<section class="block"><h2>Would you hire ' + esc(r.sitter) + ' again?</h2><form id="feedback" novalidate>' +
-      '<fieldset class="checks inline"><legend class="sr">Would you hire ' + esc(r.sitter) + " again?</legend>" +
-      '<label class="check"><input type="radio" name="hire_again" value="true"' + (r.hire_again === true ? " checked" : "") + "><span>Yes</span></label>" +
-      '<label class="check"><input type="radio" name="hire_again" value="false"' + (r.hire_again === false ? " checked" : "") + "><span>No</span></label></fieldset>" +
-      field("Note to " + who, '<textarea name="note" maxlength="500">' + esc(r.feedback_note) + "</textarea>", "Only " + who + " sees your answer and this note. A yes adds to " + r.sitter + "'s count of families who would hire again.") +
-      '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn" type="submit">Save</button></div></form></section>';
-  } else if (!r.asked && r.hire_again !== null) {
-    feedback = '<section class="block"><h2>From ' + esc(who) + "</h2><p>" + esc(who) + (r.hire_again ? " would hire " : " would not hire ") + esc(r.sitter) + " again.</p>" +
-      (r.feedback_note ? '<p class="prose">' + esc(r.feedback_note) + "</p>" : "") + "</section>";
-  }
-  const when = fmtSpan(r);
+  const role = r.parent_is ? parentOf(r.sitter, r.parent_is) : "";
+  // The one thing to do now, over everything else.
+  const act = over ? "" : r.status === "sent" && !r.asked
+    ? '<div class="status sent"><h2>' + esc(who) + ' is waiting for your answer</h2><div class="actions"><button type="button" class="btn primary" data-do="accept">Accept</button><button type="button" class="btn" data-do="decline">Decline</button></div></div>'
+    : r.status === "sent" ? '<div class="status sent"><h2>Waiting for ' + esc(role || who) + " to answer</h2></div>"
+    : r.status === "accepted" && r.phone ? '<div class="status accepted"><h2>' + esc(role || who) + ': <a href="tel:' + esc(r.phone.replace(/[^0-9+]/g, "")) + '">' + esc(r.phone) + "</a></h2></div>" : "";
   const hours = hoursBetween(r.start, r.end);
-  const about = r.sitter_id ? '<a href="/sitters/' + esc(r.sitter_id) + '">' + esc(r.sitter) + "</a>" : esc(r.sitter);
-  const left = r.status === "chat"
-    ? '<h1 class="names">' + person(r.other) + "</h1>" + (r.sitter ? '<p class="sub names">' + (r.parent_is ? about + "'s " + esc(PARENT_IS[r.parent_is] || "parent") : "About " + about) + "</p>" : "")
-    : "<h1>" + about + "</h1>" +
-      '<p class="sub names">' + (r.asked ? "You asked " : "") + person(r.other) + (r.parent_is ? ", " + esc(parentOf(r.sitter, r.parent_is)) : "") + (r.asked ? "" : " asked") + "</p>" +
-      '<dl class="facts block">' + (when ? "<dt>When</dt><dd>" + esc(when) + "</dd>" : "") +
-      "<dt>Kids</dt><dd>" + esc(r.kids) + (r.kid_ages ? ", ages " + esc(r.kid_ages) : "") + "</dd>" +
-      (r.rate != null ? "<dt>Rate</dt><dd>$" + esc(r.rate) + " an hour" + (hours ? ", $" + esc(Math.round(r.rate * hours)) + " for " + fmtHours(hours) : "") + "</dd>" : "") +
-      (r.parent_home ? "<dt>First visit</dt><dd>An adult will be home</dd>" : "") + "</dl>" +
-      '<div class="status block ' + esc(r.status) + '">' + status + "</div>" + feedback;
+  const fact = (label, value) => (value ? "<dt>" + label + "</dt><dd>" + value + "</dd>" : "");
+  const details = '<dl class="facts">' + fact("Date", esc(fmtDay(r.day))) + fact("Time", r.start && r.end ? esc(fmtTime(r.start) + " to " + fmtTime(r.end)) : "") +
+    fact("Kids", r.status === "chat" ? "" : esc(inWords(r.who, WHO_ONE) || plural(r.kids, "kid", "kids"))) +
+    fact("Adult at home", r.status === "chat" ? "" : r.parent_home ? "Yes" : "No") + fact("Animals", esc(inWords(r.pets, PETS))) +
+    fact("Price", r.rate == null ? "" : "$" + esc(r.rate) + " an hour") + fact("Total", r.rate == null || !hours ? "" : "$" + Math.round(r.rate * hours)) +
+    fact(role ? esc(capital(role.slice(r.sitter.length + 3))) : "Parent", '<span class="names">' + person(r.other) + "</span>") +
+    fact("Phone", r.phone ? '<a href="tel:' + esc(r.phone.replace(/[^0-9+]/g, "")) + '">' + esc(r.phone) + "</a>" : r.status === "accepted" ? "None on file" : "") + "</dl>" +
+    (!over && (r.status === "accepted" || (r.status === "sent" && r.asked)) ? '<div class="actions block"><button type="button" class="btn" data-do="cancel">Cancel request</button></div>' : "") +
+    reportButton({ request_id: r.id, account_id: r.other.id });
+  const talk = '<div class="talk" id="talk">' + (r.messages.length ? r.messages.map((m) =>
+    '<p class="msg' + (m.mine ? " mine" : "") + '"><span class="sr">' + (m.mine ? "You" : esc(who)) + ": </span>" + esc(m.body) + "<small>" + esc(fmtStamp(m.at, true)) + "</small></p>").join("")
+    : '<p class="sub">No messages yet.</p>') + "</div>" +
+    (open ? '<form id="say" class="say" novalidate>' + field("Message", '<textarea name="body" maxlength="2000" required></textarea>') +
+      '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Send</button></div></form>' : "");
+  const rates = r.status === "accepted" && r.asked && (over || !r.day || r.day <= today());
+  const went = rates ? '<h2>Would you hire ' + esc(r.sitter) + ' again?</h2><form id="feedback" class="block-s" novalidate>' +
+      '<fieldset class="picks"><legend class="sr">Would you hire ' + esc(r.sitter) + " again?</legend>" +
+      '<label><input type="radio" name="hire_again" value="true"' + (r.hire_again === true ? " checked" : "") + "><span>Yes</span></label>" +
+      '<label><input type="radio" name="hire_again" value="false"' + (r.hire_again === false ? " checked" : "") + "><span>No</span></label></fieldset>" +
+      field("Note to " + (role || who), '<textarea name="note" maxlength="500">' + esc(r.feedback_note) + "</textarea>", "Only " + who + " sees your answer and this note. A yes adds to " + r.sitter + "'s count of families who would hire again.") +
+      '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Save</button></div></form>'
+    : !r.asked && r.hire_again !== null ? "<h2>" + esc(who) + (r.hire_again ? " would hire " : " would not hire ") + esc(r.sitter) + " again</h2>" + (r.feedback_note ? '<p class="prose block-s">' + esc(r.feedback_note) + "</p>" : "") : "";
+  const name = r.status === "chat" && !r.sitter ? person(r.other) : r.sitter_id ? '<a href="/sitters/' + esc(r.sitter_id) + '">' + esc(r.sitter) + "</a>" : esc(r.sitter);
+  const panes = [["talk", "Messages", talk]].concat([["details", r.status === "chat" ? "About" : "Details", details]], went ? [["went", "How it went", went]] : []);
   return {
-    title: r.status === "chat" ? r.other.name : r.sitter,
-    html: '<a class="back" href="/requests">Messages</a><div class="split"><div>' + left +
-      reportButton({ request_id: r.id, account_id: r.other.id }) + "</div>" +
-      '<section class="panel"><h2>Messages</h2><div class="talk block" id="talk">' + (r.messages.length ? r.messages.map((m) =>
-        '<p class="msg' + (m.mine ? " mine" : "") + '"><span class="sr">' + (m.mine ? "You" : esc(who)) + ": </span>" + esc(m.body) + "<small>" + esc(fmtStamp(m.at, true)) + "</small></p>").join("")
-        : '<p class="sub">No messages yet.</p>') + "</div>" +
-      (open ? '<form id="say" class="say" novalidate>' + field("Message", '<textarea name="body" maxlength="2000" required></textarea>') +
-        '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Send</button></div></form>' : "") +
-      "</section></div>",
+    title: r.sitter || r.other.name,
+    html: '<a class="back" href="/requests">Messages</a><div class="head"><div class="who">' + (r.avatar ? avatar(r, "small") : "") + '<div><h1 class="names">' + name + '</h1><p class="lead">' +
+      esc(r.day ? fmtSpan(r) : r.sitter ? r.other.name : "") + "</p></div></div>" + markOf(r) + "</div>" + act + tabs("Request", panes, rates && r.hire_again === null ? "went" : "talk"),
     bind() {
+      bindTabs(main);
       for (const b of $$("[data-do]")) {
         b.addEventListener("click", async () => {
           const what = b.dataset.do;
@@ -1212,9 +1303,9 @@ const STEPS = [
       return f;
     } },
   { key: "kind", label: "Kind of sitter", title: (n) => "How will " + n + " babysit?",
-    html: (v) => choices("", choice("radio", "level", "helper", v.level === "helper", "helper", "peach", "Mother's helper", "An adult is at home the whole time.") +
-      choice("radio", "level", "sitter", v.level === "sitter", "sitter", "mint", "On their own", "They are the one in charge while the parents are out.") +
-      choice("radio", "level", "with_adult", v.level === "with_adult", "with_adult", "lilac", "With their parent", "You go along and stay.")),
+    html: (v) => choices("", choice("radio", "level", "helper", v.level === "helper", "helper", "peach", "Mother's Helper", "An adult is at home the whole time.") +
+      choice("radio", "level", "sitter", v.level === "sitter", "sitter", "mint", "Babysitter", "In charge while the parents are out.") +
+      choice("radio", "level", "with_adult", v.level === "with_adult", "with_adult", "lilac", "Student + Parent", "You go along and stay.")),
     ask: (f) => { if (!f.level) throw new Error("Choose one."); return f; } },
   { key: "kids", label: "Kids", title: (n) => "Which kids can " + n + " watch?",
     html: (v) => choices("", Object.keys(WHO).map((k) => choice("checkbox", "ages", k, v.ages.includes(k), k, AGE_COLOR[k], WHO[k][0], WHO[k][1])).join(""), "small") +

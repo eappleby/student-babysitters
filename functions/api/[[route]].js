@@ -76,6 +76,8 @@ const SAY = {
   travel: "Enter how far they go, from a quarter mile to 25 miles, or name a ZIP code.",
   max_hours: "Enter the longest sit, from 1 to 12 hours.",
   when: "Choose a date, a start and a later end.",
+  ages: "They do not watch kids of every age you chose.",
+  past: "That day has passed.",
   not_free: "They are not free then. Their calendar shows when they are.",
   too_many_kids: "That is more kids than this sitter watches at once.",
   too_many: "An account can have six sitters.",
