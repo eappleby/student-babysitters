@@ -67,20 +67,33 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   // Someone new joins from the homepage with a school that is not listed, and waits.
   await open("/");
   await page.click(".hero-card .btn");
-  await page.waitForSelector("#other-school");
+  await page.waitForSelector("#start input[name=zip]");
   await check("join");
   const codeFor = async (email) => (await (await context.request.get(site + "/dev")).text()).split("<li>").filter((x) => x.includes(email)).map((x) => (x.match(/Code (\d+)/) || [])[1]).filter(Boolean).pop();
   const newcomer = size + "-new@example.com";
   await page.check('#start input[value="sitter"]');
   await page.fill("#start input[name=zip]", "11215");
   await page.fill("#start input[name=email]", newcomer);
+  await page.waitForSelector('#start select[name=school_id] option >> text="Harbor Hill School, Brooklyn"', { state: "attached" });
   await page.selectOption("#start select[name=school_id]", { label: "Harbor Hill School, Brooklyn" });
+  await check("join-filled");
   await page.click("#start button[type=submit]");
   await page.waitForSelector("#code input");
   await page.fill("#code input", await codeFor(newcomer));
   await page.click("#code button[type=submit]");
   await page.waitForSelector("#account");
   await page.fill("#account input[name=name]", "Nina New");
+  await page.waitForSelector("#pick-school option:nth-child(2)", { state: "attached" });
+  await check("welcome-sitter");
+  await page.click("#no-school");
+  await page.waitForSelector("dialog[open]");
+  await page.fill("dialog input[name=school]", size + " Academy");
+  await page.fill("dialog input[name=city]", "Brooklyn");
+  await page.selectOption("dialog select[name=state]", "NY");
+  await check("welcome-add-school");
+  await page.click("dialog button[type=submit]");
+  await page.waitForSelector("#my-schools .mark.wait");
+  await check("welcome-school-added");
   await page.click("#account button[type=submit]");
   await page.waitForSelector("#step");
   await open("/sitters");
@@ -91,6 +104,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.waitForSelector("[data-offer]", { state: "detached" });
   await context.clearCookies();
   await open("/join");
+  await page.fill("#start input[name=zip]", "11215");
   await page.click("#other-school");
   await check("join-school");
 
@@ -99,6 +113,11 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   if (await page.$("#account")) {
     await check("welcome");
     await page.fill("#account input[name=name]", "Sam Patel");
+    await page.check('#account input[name=role][value="family"]');
+    await page.fill("#account input[name=address]", "11215");
+    await page.waitForSelector("#pick-school option:nth-child(2)", { state: "attached" });
+    await page.selectOption("#pick-school", { index: 1 });
+    await check("welcome-family");
     await page.click("#account button[type=submit]");
     await page.waitForSelector("#invite");
     await check("welcome-invites");

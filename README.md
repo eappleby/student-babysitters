@@ -88,7 +88,9 @@ sends. Nothing else needs to be installed. The data resets when it stops.
 * **The top** is a heart for Saved, Messages with the number new, and the
   member's picture, from Gravatar when they have one, which opens their
   menu.
-* **Schools** are labels to filter by. Anyone can ask for one to be added.
+* **Schools** are offered by distance from a parent's ZIP code. One that is
+  not listed can be added. It is on their profile at once, marked pending,
+  and offered to others when the admin approves it.
 * **Admin.** Approve schools, read reports, hide a sitter, suspend an
   account, approve people waiting, name leads.
 
@@ -138,6 +140,7 @@ shows what it is about to change and asks first.
 | `SUPERADMIN_EMAILS` | Your email. Needs no invitation and opens Admin. |
 | `GMAIL_USER`, `GMAIL_APP_PASSWORD` | A Gmail account to send from until CloudMailin is ready, and an app password from https://myaccount.google.com/apppasswords. The account needs 2-Step Verification on. Everyone sees that address. Gmail allows about 500 emails a day. |
 | `CLOUDMAILIN_USERNAME`, `CLOUDMAILIN_API_KEY`, `FROM_EMAIL` | CloudMailin, Outbound. `FROM_EMAIL` has to be on a domain verified there. Once all three are filled in they are used and Gmail is not. With neither, nobody can sign in from the page. |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | The bot check on Join and Log in. In Cloudflare, Turnstile, Add widget, Managed, with `student-babysitters.pages.dev` as the hostname, and studentbabysitters.com when it is connected. Free. Without both there is no check. |
 | `GEOAPIFY_KEY` | Optional. Address suggestions while typing. Without it they come from a free server that promises nothing. Get a free key at geoapify.com before launch. |
 | `GOOGLE_CLIENT_ID` | Optional. Shows "Connect Google contacts" on Invitations. |
 | `CANONICAL_URL` | Optional. `https://studentbabysitters.com`, once that domain opens the site. The pages.dev address then redirects. Change `site_url` in `supabase/config.toml` with it. |
@@ -253,29 +256,27 @@ By the OWASP Top 10:
   dependencies. The packages in `package.json` are for testing and
   deploying only.
 * **Authentication failures.** Supabase Auth, with one time links and
-  codes, at most ten in 15 minutes to one address, the answer never says which
+  codes, at most ten in 15 minutes to one address, behind a Turnstile check, the answer never says which
   addresses exist, and the link needs a press so mail scanners cannot use
   it up or sign anyone in.
-* **Integrity failures.** No third party script except Google's sign-in
-  script when contacts are checked. A change must come from the site's own
+* **Integrity failures.** No third party script except Turnstile's on Join
+  and Log in, and Google's sign-in script when contacts are checked. A change must come from the site's own
   origin as JSON.
 * **Logging.** Admin actions and contact checks are written to
   `audit_log`.
 * **Server side request forgery.** The functions call only Supabase,
-  CloudMailin or Gmail, Gravatar, the Census geocoder, Geoapify and Photon, at
+  CloudMailin or Gmail, Turnstile, Gravatar, the Census geocoder, Geoapify and Photon, at
   fixed addresses. An address a
   member types goes into a query string and is never fetched.
 * **Errors.** A failure answers with a plain sentence and no detail from
   the database.
 
-Still open: no bot check on the Join and Log in forms yet, and
-no terms or privacy page.
+Still open: no terms or privacy page.
 
 ## Not built yet
 
 * The yearly fee for families who hire
 * Terms and a privacy page, to be written with a lawyer
-* A bot check on the Join and Log in forms
 * Changing an email address, and deleting one's own account
 * Limiting a sitter to certain streets. Distance and ZIP codes are built.
 * Notifications beyond the number on Messages

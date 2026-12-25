@@ -42,10 +42,10 @@ begin
     (dana, 'sam.patel@example.com', 'Sam Patel', now() - interval '3 days');
   insert into connections (account_id, other_id) values (priya, marcus);
 
-  insert into schools (name, city, state, district) values ('Maple Street School', 'Brooklyn', 'NY', 'District 15') returning id into maple;
-  insert into schools (name, city, state, district) values ('Lincoln Middle School', 'Brooklyn', 'NY', 'District 15') returning id into lincoln;
-  insert into schools (name, city, state, district) values ('Roosevelt High School', 'Brooklyn', 'NY', 'District 15') returning id into roosevelt;
-  insert into schools (name, city, state, district) values ('Harbor Hill School', 'Brooklyn', 'NY', 'District 13') returning id into harbor;
+  insert into schools (name, city, state, district, zip, lat, lng) values ('Maple Street School', 'Brooklyn', 'NY', 'District 15', '11215', 40.663, -73.983) returning id into maple;
+  insert into schools (name, city, state, district, zip, lat, lng) values ('Lincoln Middle School', 'Brooklyn', 'NY', 'District 15', '11215', 40.663, -73.983) returning id into lincoln;
+  insert into schools (name, city, state, district, zip, lat, lng) values ('Roosevelt High School', 'Brooklyn', 'NY', 'District 15', '11217', 40.682, -73.979) returning id into roosevelt;
+  insert into schools (name, city, state, district, zip, lat, lng) values ('Harbor Hill School', 'Brooklyn', 'NY', 'District 13', '11201', 40.694, -73.99) returning id into harbor;
   insert into account_schools (account_id, school_id) values
     (dana, maple), (dana, lincoln), (priya, maple), (marcus, lincoln), (marcus, roosevelt),
     (hannah, maple), (tomas, harbor), (leah, roosevelt), (evan, maple), (evan, lincoln);
@@ -139,8 +139,10 @@ begin
     (maya, 'Maya', hannah, dana, 9, 1, 10, null)
   ) as x (sitter, name, asker, parent, ago, kids, rate, again);
 
-  insert into school_requests (email, name, school, city, state, district, note, created_at) values
-    ('jordan@example.com', 'Jordan Lee', 'Parkside Elementary', 'Brooklyn', 'NY', 'District 17', 'A few of us in the third grade would use this.', now() - interval '1 day');
+  -- One far away, and one Tomas added that nobody has looked at.
+  insert into schools (name, city, state, zip, lat, lng) values ('Lakeside School', 'Buffalo', 'NY', '14203', 42.861, -78.869);
+  insert into schools (name, city, state, zip, lat, lng, pending, added_by) values ('Parkside Elementary', 'Brooklyn', 'NY', '11225', 40.663, -73.955, true, tomas);
+  insert into account_schools (account_id, school_id) select tomas, id from schools where name = 'Parkside Elementary';
   insert into reports (reporter_id, sitter_id, reason, created_at) values
     (hannah, eli, 'The page says CPR trained, but his dad told me the class is next month.', now() - interval '6 hours');
 end $$;

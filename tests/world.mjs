@@ -56,6 +56,7 @@ export async function makeWorld({ seed = true, origin = "http://localhost:8788",
   const outbox = [];            // every email that left: sign-in codes and CloudMailin's
   const calls = [];             // every database function called, with its arguments
   const looked = [];            // every address sent to the geocoder
+  const spent = new Set();      // every Turnstile token used
   const pictures = [];          // every hash Gravatar was asked for
   const signatures = new Map();
 
@@ -77,7 +78,7 @@ export async function makeWorld({ seed = true, origin = "http://localhost:8788",
     if (!signatures.has(fn)) {
       const r = await db.query("select pg_get_function_arguments(p.oid) a from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = $1", [fn]);
       if (!r.rows.length) return reply({ message: "no such function" }, 404);
-      signatures.set(fn, r.rows[0].a.split(", ").filter(Boolean).map((x) => x.split(" ")));
+      signatures.set(fn, r.rows[0].a.split(", ").filter(Boolean).map((x) => [x.slice(0, x.indexOf(" ")), x.slice(x.indexOf(" ") + 1)]));
     }
     const sig = signatures.get(fn);
     calls.push({ fn, args });
@@ -100,6 +101,12 @@ export async function makeWorld({ seed = true, origin = "http://localhost:8788",
       const otp = hash && otps.get(body.to);
       outbox.push({ to: body.to, subject: body.subject, html: body.html, plain: body.plain, ...(otp ? { code: otp.code, link: origin + "/login?token_hash=" + hash } : {}) });
       return reply({ id: random(8) });
+    }
+    if (url.hostname === "challenges.cloudflare.com") {
+      // A token here is the word person and the form it was made for, good once.
+      const good = body.secret === env.TURNSTILE_SECRET_KEY && /^person-/.test(body.response) && !spent.has(body.response);
+      spent.add(body.response);
+      return reply({ success: good, action: String(body.response).split("-")[1], "error-codes": good ? [] : ["invalid-input-response"] });
     }
     if (url.hostname === "gravatar.com") {
       pictures.push(url.pathname.split("/").pop());

@@ -6,10 +6,10 @@
 //                        the same either way, so it never says which emails
 //                        are here.
 //   GET  /auth/link      the first name and avatar behind a shared link.
-//   POST /auth/join      { email, role, zip, school_id or school, city, state }
+//   POST /auth/join      { email, role, zip, school_id or school, city, state, school_zip }
 //                        the Join page. Anyone may, and what follows is the
 //                        same email and the same answer.
-//   GET  /auth/schools   the schools the Join page lists.
+//   GET  /auth/schools   the schools near a ZIP code, for the Join page.
 //   POST /auth/verify    { email, code } typed, or { token_hash } from the
 //                        link. Sets the session cookies.
 //   POST /auth/logout    ends the session.
@@ -23,15 +23,20 @@
 import { authFetch, clearCookies, configured, forget, isSuperadmin, json, readBody, readCookies, rpc,
   sameOrigin, sessionCookies, whoIs } from "../_auth.js";
 import { deliver, mailOn } from "../_mail.js";
+import { zipPoint } from "../_geo.js";
+import { botCheckOn, isPerson } from "../_turnstile.js";
+
+const NOT_A_PERSON = "The check that you are a person did not pass. Try again.";
 
 // What follows /s/ in a link a family shares.
 const TOKEN = /^[0-9A-Za-z]{16}$/;
 const EMAIL = /^[^@\s\\]+@[^@\s\\]+\.[^@\s\\]+$/;
 
-async function start(env, request, body) {
+async function start(env, request, body, checked = false) {
   const email = String(body.email || "").trim().toLowerCase();
   if (!EMAIL.test(email) || email.length > 320) return json({ error: "Enter your email address." }, 400);
   if (!mailOn(env)) return json({ error: "Email is not set up yet, so nobody can sign in. Try again later." }, 503);
+  if (!checked && !(await isPerson(env, request, body.bot, "login"))) return json({ error: NOT_A_PERSON }, 400);
   const link = TOKEN.test(String(body.link || "")) ? body.link : null;
   const may = (await rpc(env, "sbs_start", { p_email: email, p_token: link, p_admin: isSuperadmin(env, email) })).data === true;
   if (may) {
@@ -86,7 +91,7 @@ async function me(env, request) {
   if (!who.email) {
     if (who.reason === "down") return json({ error: "The site cannot reach its database right now." }, 503, who.setCookies);
     // Not an error: a signed out visitor is the ordinary case, and a 401 would fill their console.
-    return json({ me: null, reason: who.reason }, 200, who.setCookies);
+    return json({ me: null, reason: who.reason, turnstile: botCheckOn(env) ? String(env.TURNSTILE_SITE_KEY) : null }, 200, who.setCookies);
   }
   return json({ me: who.me, admin: who.admin, google: env.GOOGLE_CLIENT_ID ? String(env.GOOGLE_CLIENT_ID) : null }, 200, who.setCookies);
 }
@@ -116,16 +121,20 @@ async function avatar(env, request) {
 }
 
 const JOIN_SAY = { email: "Enter your email address.", role: "Choose what brings you here.", zip: "Enter a 5 digit ZIP code.",
-  school: "Enter the school's name, city and state.", busy: "Too many people joined today. Try again tomorrow." };
+  school: "Enter the school's name, city, state and ZIP code.", busy: "Too many people joined today. Try again tomorrow." };
 
 async function join(env, request, body) {
   // A field people never see. Only a script fills it in.
   if (String(body.website || "").trim()) return json({ ok: true });
   if (!mailOn(env)) return start(env, request, body);
-  const r = await rpc(env, "sbs_join", { p: body });
+  if (!(await isPerson(env, request, body.bot, "join"))) return json({ error: NOT_A_PERSON }, 400);
+  // Where the school is comes from its ZIP code, never from the page.
+  const at = zipPoint(body.school_zip);
+  if (String(body.school || "").trim() && !at) return json({ error: JOIN_SAY.school }, 400);
+  const r = await rpc(env, "sbs_join", { p: { ...body, school_lat: at ? at.lat : null, school_lng: at ? at.lng : null } });
   if (r.error || !r.data) return json({ error: "That could not be saved. Try again later." }, 503);
   if (!r.data.ok) return json({ error: JOIN_SAY[r.data.reason] || JOIN_SAY.email }, 400);
-  return start(env, request, { email: body.email });
+  return start(env, request, { email: body.email }, true);
 }
 
 export async function onRequest({ request, env, params }) {
@@ -134,7 +143,8 @@ export async function onRequest({ request, env, params }) {
   if (route === "me" && request.method === "GET") return me(env, request);
   if (route === "avatar" && request.method === "GET") return avatar(env, request);
   if (route === "schools" && request.method === "GET") {
-    const r = await rpc(env, "sbs_school_list", {});
+    const at = zipPoint(new URL(request.url).searchParams.get("zip"));
+    const r = at ? await rpc(env, "sbs_schools_near", { p_lat: Number(at.lat), p_lng: Number(at.lng) }) : {};
     return json({ schools: r.data || [] });
   }
   if (route === "link" && request.method === "GET") {

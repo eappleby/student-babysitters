@@ -46,6 +46,9 @@ function byZip(address) {
   return { lat, lng, zip };
 }
 
+/** The middle of a ZIP code: { lat, lng, zip }, or null when there is no such code. */
+export const zipPoint = (zip) => (/^\d{5}$/.test(String(zip || "")) ? byZip(String(zip)) : null);
+
 /**
  * Up to five addresses that begin the way text does: [{ text, lat, lng, zip }].
  * near is a point to prefer. Null when the service cannot be reached.

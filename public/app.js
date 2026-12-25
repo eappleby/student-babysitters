@@ -15,7 +15,7 @@ const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
 // q is the search a parent last ran: where, when and who. The sitter's page
 // picks it up. f is the filters over its results.
-const S = { me: null, admin: false, google: null, down: "", signin: null,
+const S = { me: null, admin: false, google: null, turnstile: null, down: "", signin: null,
   q: { where: "", day: "", start: "", end: "", who: { infant: 0, toddler: 0, preschool: 0, school: 0, older: 0 } },
   box: { tab: "", who: "" },
   f: { level: "", grade: "", max: "", training: [], helps: [], school: "", known: false } };
@@ -171,6 +171,7 @@ async function loadMe() {
     S.me = data.me || null;
     S.admin = !!data.admin;
     S.google = data.google || null;
+    S.turnstile = data.turnstile || null;
   } else {
     S.down = (data && data.error) || "The site could not be reached. Try again in a minute.";
   }
@@ -540,6 +541,38 @@ function bindReport(root) {
 const hero = (card) => '<div class="hero"><div class="hero-card">' + card + "</div>" +
   '<img src="/home.jpg" srcset="/home-small.jpg 900w, /home.jpg 1600w" sizes="(max-width: 759px) 100vw, 640px" alt="A sitter and a child laugh over a book in a play tent." width="1600" height="1067"></div>';
 
+let botBox = null;
+/**
+ * Cloudflare's check that a person is sending a form, over its button. It
+ * shows itself only when it wants something. token() waits for it. A token
+ * is good for one try, so again() starts it over after one that failed.
+ */
+function botCheck(form, action) {
+  if (!S.turnstile) return { token: async () => undefined, again: () => {} };
+  const box = document.createElement("div");
+  box.className = "bot";
+  $(".actions", form).before(box);
+  let ready = "";
+  let waiting = null;
+  let broken = "";
+  const settle = () => { if (waiting && (ready || broken)) { const w = waiting; waiting = null; if (ready) { const t = ready; ready = ""; w.yes(t); } else w.no(new Error(broken)); } };
+  const failed = "The check that you are a person did not load. Turn off any blocker for this page, or try another browser.";
+  (window.turnstile ? Promise.resolve() : loadScript("https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit", failed)).then(() => {
+    if (!box.isConnected) return;
+    botBox = window.turnstile.render(box, { sitekey: S.turnstile, action, appearance: "interaction-only", size: "flexible", theme: "light",
+      callback: (t) => { ready = t; broken = ""; settle(); }, "expired-callback": () => { ready = ""; },
+      "error-callback": () => { broken = failed; settle(); return true; } });
+  }).catch((x) => { broken = x.message; settle(); });
+  return {
+    token: () => new Promise((yes, no) => {
+      waiting = { yes, no };
+      settle();
+      setTimeout(() => { if (waiting) { waiting = null; no(new Error("Finish the check that you are a person, then try again.")); } }, 30000);
+    }),
+    again: () => { ready = ""; if (botBox != null && window.turnstile) window.turnstile.reset(botBox); },
+  };
+}
+
 const LOGIN_FORM = '<form id="start" novalidate>' + field("Email", '<input type="email" name="email" autocomplete="email" autocapitalize="none" spellcheck="false" enterkeyhint="send" required>') +
   '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Continue</button></div></form>';
 /**
@@ -547,7 +580,7 @@ const LOGIN_FORM = '<form id="start" novalidate>' + field("Email", '<input type=
  * token of a shared link, and ask is where the form goes. The page never
  * says whether an address is a member's.
  */
-function signInCard(top, { link, form = LOGIN_FORM, ask = (v) => ["/auth/start", { email: v.email, link }], bindForm } = {}) {
+function signInCard(top, { link, form = LOGIN_FORM, ask = (v) => ["/auth/start", { email: v.email, link }], bindForm, action = "login" } = {}) {
   const step = S.signin;
   return {
     html: top + (step
@@ -557,9 +590,13 @@ function signInCard(top, { link, form = LOGIN_FORM, ask = (v) => ["/auth/start",
       : form),
     bind() {
       if (!step) {
+        const check = botCheck($("#start"), action);
         onSubmit($("#start"), async (v) => {
           if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email)) throw new Error("Enter your email address.");
-          const { resp, data } = await send(...ask(v));
+          const [to, body] = ask(v);
+          body.bot = await check.token();
+          const { resp, data } = await send(to, body);
+          if (!resp.ok) check.again();
           if (!resp.ok) throw new Error((data && data.error) || "That did not work. Try again in a minute.");
           if (link) keepAfter("/s/" + link);
           S.signin = { email: v.email };
@@ -607,29 +644,47 @@ function logInPage() {
   return { title: "Log in", html: hero(card.html), bind: card.bind };
 }
 
+const SCHOOL_OF = { family: "Your kids' school", sitter: "Your student's school" };
+const nearOptions = (schools) => '<option value="">' + (schools.length ? "Choose a school" : "None listed near you yet") + "</option>" + options(schools.map((x) => [x.id, x.name + ", " + x.city]));
+
 async function joinPage() {
   if (S.signin) { const card = signInCard("<h1>Check your email</h1>"); return { title: "Join", html: hero(card.html), bind: card.bind }; }
-  const resp = await fetch("/auth/schools", { credentials: "same-origin" }).catch(() => null);
-  const schools = resp && resp.ok ? (await resp.json()).schools : [];
   const form = '<form id="start" novalidate>' +
     choices("I am here because", choice("radio", "role", "family", false, "sitter", "mint", "I need a babysitter", "") + choice("radio", "role", "sitter", false, "known", "peach", "My student babysits", ""), "small two") +
     '<div class="block-s">' + field("ZIP code", '<input type="text" name="zip" inputmode="numeric" autocomplete="postal-code" maxlength="5" required>') +
+    '<div id="school-part" hidden><div id="pick-school"><label class="field"><span><span class="school-of">School</span><small>Optional</small></span><select name="school_id"></select></label></div>' +
+    '<fieldset id="new-school" class="checks" hidden><legend class="sr">Your school</legend>' + schoolFields() + "</fieldset>" +
+    '<button type="button" class="linkish" id="other-school">Add your school</button></div>' +
     field("Email", '<input type="email" name="email" autocomplete="email" autocapitalize="none" spellcheck="false" required>') + "</div>" +
-    '<div id="pick-school">' + field("School", '<select name="school_id"><option value="">Choose a school</option>' + options(schools.map((x) => [x.id, x.name + ", " + x.city])) + "</select>", "Optional") + "</div>" +
-    '<div id="new-school" hidden>' + schoolFields() + "</div>" +
-    '<button type="button" class="linkish" id="other-school">Add your school</button>' +
     '<div class="trap" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>' +
     '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Join</button></div></form>';
-  const card = signInCard("<h1>Join</h1>", { form,
+  const card = signInCard("<h1>Join</h1>", { form, action: "join",
     ask: (v) => {
       if (!v.role) throw new Error("Choose what brings you here.");
       if (!/^\d{5}$/.test(v.zip)) throw new Error("Enter a 5 digit ZIP code.");
       const adding = !$("#new-school").hidden;
       if (adding && v.school && !(v.city && v.state)) throw new Error("Enter the school's city and state.");
-      const { school, city, state, school_id, ...rest } = v;
-      return ["/auth/join", { ...rest, ...(adding ? { school, city, state } : { school_id }) }];
+      if (adding && v.school && !/^\d{5}$/.test(v.school_zip)) throw new Error("Enter the school's ZIP code.");
+      const { school, city, state, school_zip, school_id, ...rest } = v;
+      return ["/auth/join", { ...rest, ...(adding ? { school, city, state, school_zip } : { school_id }) }];
     },
     bindForm: () => {
+      const f = $("#start").elements;
+      for (const x of $$('input[name="role"]')) x.addEventListener("change", () => { $(".school-of").textContent = SCHOOL_OF[x.value]; });
+      // Schools are the ones near the ZIP code, so they come after it.
+      let asked = "";
+      const near = async () => {
+        const zip = f.zip.value.trim();
+        $("#school-part").hidden = !/^\d{5}$/.test(zip);
+        if ($("#school-part").hidden || zip === asked) return;
+        if (!f.school_zip.value || f.school_zip.value === asked) f.school_zip.value = zip;
+        asked = zip;
+        const resp = await fetch("/auth/schools?zip=" + zip, { credentials: "same-origin" }).catch(() => null);
+        const schools = resp && resp.ok ? (await resp.json()).schools : [];
+        if (asked === zip && f.school_id) f.school_id.innerHTML = nearOptions(schools);
+      };
+      f.zip.addEventListener("input", near);
+      near();
       const b = $("#other-school");
       b.addEventListener("click", () => {
         const adding = $("#new-school").hidden;
@@ -700,9 +755,10 @@ function loginPage() {
 }
 
 const STATES = "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split(" ");
-const schoolFields = (name = "school") => field("School", '<input type="text" name="' + name + '" maxlength="120" required>') +
-  '<div class="row">' + field("City", '<input type="text" name="city" maxlength="80" autocomplete="address-level2" required>') +
-  field("State", '<select name="state" autocomplete="address-level1" required><option value=""></option>' + options(STATES.map((s) => [s, s])) + "</select>") + "</div>";
+const schoolFields = (name = "school", zip = "") => field("School name", '<input type="text" name="' + name + '" maxlength="120" required>') +
+  field("City", '<input type="text" name="city" maxlength="80" required>') + '<div class="row">' +
+  field("State", '<select name="state" required><option value=""></option>' + options(STATES.map((s) => [s, s])) + "</select>") +
+  field("School ZIP code", '<input type="text" name="school_zip" inputmode="numeric" maxlength="5" required value="' + esc(zip) + '">') + "</div>";
 
 // ---- finding a sitter: where, when and who ----
 
@@ -859,14 +915,14 @@ const bindOffers = () => { for (const b of $$("[data-offer]")) b.addEventListene
 // What someone sees until a parent who knows them approves them.
 async function waitPage() {
   const [st, d] = await Promise.all([api("standing"), api("sitters", {})]);
-  const line = (x) => "<li>" + (x.lead ? "<span>You lead " + esc(x.name) + "</span>" : x.led ? "<span>The lead at " + esc(x.name) + " has been told</span>"
+  const line = (x) => "<li>" + (x.pending ? "<span>" + esc(x.name) + '</span><span class="mark wait">Pending</span>' : x.lead ? "<span>You lead " + esc(x.name) + "</span>" : x.led ? "<span>The lead at " + esc(x.name) + " has been told</span>"
     : x.offered ? "<span>You offered to lead " + esc(x.name) + "</span>" : "<span>" + esc(x.name) + ' has no lead yet</span><button type="button" class="btn" data-offer="' + esc(x.id) + '">Offer to lead<span class="sr"> ' + esc(x.name) + "</span></button>") + "</li>";
   const sits = S.me.role === "sitter" || S.me.sitters > 0;
   return {
     title: "Waitlist",
     html: '<div class="head"><h1>You are on the waitlist</h1></div><div class="split"><section><h2>How you get in</h2><p class="block-s">A parent here who knows you can invite you at <strong>' + esc(S.me.email) + "</strong>, or a lead at your school can approve you.</p>" +
-      '<ul class="people block-s">' + st.schools.map(line).join("") + st.asked.map((x) => "<li><span>" + esc(x) + " has been sent to the admin</span></li>").join("") + "</ul>" +
-      (st.schools.length || st.asked.length ? "" : '<div class="actions block-s"><a class="btn" href="/account">Add your school</a></div>') + "</section>" +
+      '<ul class="people block-s">' + st.schools.map(line).join("") + "</ul>" +
+      (st.schools.length ? "" : '<div class="actions block-s"><a class="btn" href="/account">Add your school</a></div>') + "</section>" +
       (sits ? '<section><h2>Your student</h2><p class="block-s">You can share their link with families you know now. Other families see them once you are approved.</p><div class="actions block-s"><a class="btn primary" href="' + (S.me.sitters > 0 ? '/family">My family' : '/family/new">Add your student') + "</a></div></section>" : "") + "</div>" +
       (d.sitters.length ? '<section class="block"><h2>Students who shared a link with you</h2><ul class="tiles">' + d.sitters.map((s) => tile(s)).join("") + "</ul></section>" : ""),
     bind: bindOffers,
@@ -1405,43 +1461,94 @@ async function requestPage(id) {
 
 // ---- my family ----
 
-function accountForm(schools, welcome) {
+/** The ZIP code an address ends with, if it has one. */
+const zipIn = (address) => (String(address).match(/\b(\d{5})(?:-\d{4})?\s*$/) || [])[1] || "";
+
+// What Welcome says to someone who wants a sitter, to a student's parent,
+// and to someone here for something else, such as a referral.
+const WELCOME = {
+  family: { h1: "Find a babysitter", first: "First, about you.", schools: "Your kids' schools, if they are in school", go: "Continue" },
+  sitter: { h1: "Add your student", first: "First, about you, their parent. Your student's page is next.", schools: "Your student's schools", go: "Continue to your student" },
+  "": { h1: "Welcome", first: "", schools: "Your kids' schools", go: "Continue" },
+};
+
+function accountForm(welcome) {
   const me = S.me;
+  let zip = zipIn(me.address) || me.zip;
+  let near = [];
+  // Someone invited has not said why they came. Someone who opened a student's link wants a sitter.
+  let role = me.role || (welcome && me.start && !/refer$/.test(me.start) ? "family" : "");
+  const says = () => (welcome || role ? WELCOME[role] : WELCOME[""]);
+  const asks = welcome && !me.role && !me.start;
   const chosen = new Map(me.schools.map((x) => [x.id, x]));
   const draw = () => {
-    $("#my-schools").innerHTML = [...chosen.values()].map((x) => "<li><span>" + esc(x.name) + '<span class="sub">, ' + esc(x.city) + "</span></span>" +
+    $("#my-schools").innerHTML = [...chosen.values()].map((x) => "<li><span>" + esc(x.name) + '<span class="sub">, ' + esc(x.city) + "</span>" + (x.pending ? ' <span class="mark wait">Pending</span>' : "") + "</span>" +
       '<button type="button" class="linkish" data-drop="' + esc(x.id) + '">Remove<span class="sr"> ' + esc(x.name) + "</span></button></li>").join("");
-    $("#add-school").innerHTML = '<option value="">Choose a school</option>' + options(schools.filter((x) => !chosen.has(x.id)).map((x) => [x.id, x.name + ", " + x.city]));
+    $("#my-schools").hidden = !chosen.size;
+    $("#school-part").hidden = !zip && !chosen.size;
+    $("#pick-school").innerHTML = nearOptions(near.filter((x) => !chosen.has(x.id)));
     for (const b of $$("[data-drop]")) b.addEventListener("click", () => { chosen.delete(b.dataset.drop); draw(); });
   };
+  const words = () => {
+    const w = says();
+    if (welcome) { $("#welcome-h").textContent = w.h1; $("#welcome-p").textContent = w.first; $("#go").textContent = w.go; }
+    $("#schools-label").textContent = w.schools;
+  };
+  const load = async () => {
+    const mine = zip;
+    if (mine) near = (await api("schools", { near: mine })).schools;
+    if (mine === zip && $("#pick-school")) draw();
+  };
   return {
-    html: '<form id="account" novalidate><div class="split"><div>' +
+    html: (welcome ? '<div class="head"><div><h1 id="welcome-h"></h1><p class="lead" id="welcome-p"></p></div></div>' : "") + '<form id="account" novalidate>' +
+      (asks ? picks("I am here because", "role", [["family", "I need a babysitter"], ["sitter", "My student babysits"]], "") : "") + '<div class="split"><div>' +
       field("Your name", '<input type="text" name="name" maxlength="80" autocomplete="name" required value="' + esc(me.name) + '">') +
       field("Phone", '<input type="tel" name="phone" maxlength="30" autocomplete="tel" value="' + esc(me.phone) + '">') +
-      field("Home address", '<input type="text" name="address" maxlength="200" autocomplete="street-address" value="' + esc(me.address) + '">') +
       '<div class="field"><span>Email</span><p>' + esc(me.email) + "</p></div>" +
       '<label class="check"><input type="checkbox" name="notify"' + (me.notify ? " checked" : "") + "><span>Email me about requests and messages</span></label></div>" +
-      '<div><div class="field"><span id="schools-label">Your kids\' schools</span><ul class="people" id="my-schools" aria-labelledby="schools-label"></ul></div>' +
-      field("Add a school", '<select id="add-school"></select>') +
-      '<p><button type="button" class="linkish" id="no-school">My school is not listed</button></p></div></div>' +
-      '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">' + (welcome ? "Continue" : "Save") + "</button></div></form>",
+      "<div>" + field("Home address or ZIP code", '<input type="text" name="address" maxlength="200" autocomplete="street-address" value="' + esc(me.address) + '">') +
+      '<div class="field" id="school-part"><label for="pick-school" id="schools-label"></label><select id="pick-school"></select>' +
+      '<ul class="people block-s" id="my-schools" aria-label="Schools chosen"></ul>' +
+      '<button type="button" class="linkish" id="no-school">School not listed</button></div></div></div>' +
+      '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit" id="go">Save</button></div></form>',
     bind() {
+      words();
       draw();
-      suggestAddresses($("#account input[name=address]"));
-      $("#add-school").addEventListener("change", (e) => {
-        const x = schools.find((y) => y.id === e.target.value);
-        if (x) { chosen.set(x.id, x); draw(); $("#add-school").focus(); }
+      const gone = (p) => p.catch((x) => { if (!(x instanceof Halt)) toast(x.message); });
+      gone(load());
+      const address = $("#account input[name=address]");
+      suggestAddresses(address);
+      // The schools offered are the ones near this address.
+      address.addEventListener("input", () => {
+        const now = zipIn(address.value) || (address.value.trim() === me.address ? me.zip : "");
+        if (now === zip) return;
+        zip = now;
+        near = [];
+        draw();
+        gone(load());
+      });
+      for (const x of $$('#account input[name="role"]')) x.addEventListener("change", () => { role = x.value; words(); });
+      $("#pick-school").addEventListener("change", (e) => {
+        const x = near.find((y) => y.id === e.target.value);
+        if (x) { chosen.set(x.id, x); draw(); $("#pick-school").focus(); }
       });
       $("#no-school").addEventListener("click", () => dialog({
-        title: "Ask to add a school",
-        body: schoolFields(),
-        submit: "Send request",
-        work: async (v) => { await api("school_request", v); toast("Sent to the admin"); },
+        title: "Add your school",
+        body: schoolFields("school", zip),
+        submit: "Add school",
+        work: async (v) => {
+          if (!v.school) throw new Error("Enter the school's name.");
+          const { school } = await api("add_school", v);
+          chosen.set(school.id, school);
+          draw();
+          toast(school.name + " added");
+        },
       }));
       onSubmit($("#account"), async (v) => {
+        if (asks && !v.role) throw new Error("Choose what brings you here.");
         if (!v.name) throw new Error("Enter your name.");
         const start = S.me.start;
-        const d = await api("update_account", { ...v, school_ids: [...chosen.keys()] });
+        const d = await api("update_account", { ...v, ...(role ? { role } : {}), school_ids: [...chosen.keys()] });
         S.me = d.me;
         // A new member looks for people they know next.
         if (welcome) {
@@ -1794,14 +1901,8 @@ async function hiredPage(id) {
 }
 
 async function accountPage() {
-  const sch = await api("schools");
-  const acct = accountForm(sch.schools, false);
-  return {
-    title: "Profile",
-    html: '<div class="head"><h1>Profile</h1></div>' + acct.html +
-      (sch.pending.length ? '<div class="block"><h2>Schools you asked for</h2><ul class="people">' + sch.pending.map((q) => "<li>" + esc(q.school) + ", " + esc(q.city) + '<span class="mark wait">Waiting</span></li>').join("") + "</ul></div>" : ""),
-    bind: acct.bind,
-  };
+  const acct = accountForm(false);
+  return { title: "Profile", html: '<div class="head"><h1>Profile</h1></div>' + acct.html, bind: acct.bind };
 }
 
 async function savedPage() {
@@ -1918,9 +2019,8 @@ async function availabilityPage(id) {
 
 async function welcomePage() {
   if (S.me.welcomed) return go("/sitters", true);
-  const sch = await api("schools");
-  const acct = accountForm(sch.schools, true);
-  return { title: "Welcome", html: '<div class="head"><h1>Welcome</h1></div>' + acct.html, bind: acct.bind };
+  const acct = accountForm(true);
+  return { title: "Welcome", html: acct.html, bind: acct.bind };
 }
 
 // ---- people ----
@@ -1949,12 +2049,12 @@ async function checkContacts(contacts) {
   return { total: emails.length, here: d.matches, rest: emails.filter((e, i) => !hit.has(hashes[i])).map((e) => ({ email: e, name: seen.get(e) })) };
 }
 
-function loadScript(src) {
+function loadScript(src, failed = "Google could not be reached.") {
   return new Promise((resolve, reject) => {
     const s = document.createElement("script");
     s.src = src;
     s.onload = resolve;
-    s.onerror = () => reject(new Error("Google could not be reached."));
+    s.onerror = () => reject(new Error(failed));
     document.head.append(s);
   });
 }
@@ -2134,9 +2234,9 @@ async function adminPage() {
       '<section><h2>Offers to lead</h2>' + (d.offers.length ? d.offers.map((f) => '<div class="item"><p class="names"><strong>' + person(f.person) + "</strong>, " + esc(f.school) + (f.person.by_link ? ". Not approved yet." : "") + "</p>" +
         '<div class="actions"><button type="button" class="btn primary" data-lead="' + esc(f.person.id) + '" data-at="' + esc(f.school_id) + '" data-on="1">Make lead</button><button type="button" class="btn" data-lead="' + esc(f.person.id) + '" data-at="' + esc(f.school_id) + '">Decline</button></div></div>').join("") : '<p class="sub">None.</p>') + "</section></div>" +
       '<div class="split block">' +
-      '<section><h2>School requests</h2>' + (d.school_requests.length ? d.school_requests.map((q) => '<div class="item"><p><strong>' + esc(q.school) + "</strong>, " + esc(q.city) + ", " + esc(q.state) + (q.district ? ", " + esc(q.district) : "") + "</p>" +
-        '<p class="sub">' + esc(q.name) + ", " + esc(q.email) + (q.member ? "" : ", not a member") + "</p>" + (q.note ? "<p>" + esc(q.note) + "</p>" : "") +
-        '<div class="actions"><button type="button" class="btn primary" data-school="' + esc(q.id) + '" data-ok="1">' + (q.member ? "Approve" : "Approve and invite") + '</button><button type="button" class="btn" data-school="' + esc(q.id) + '">Decline</button></div></div>').join("")
+      '<section><h2>Schools to look at</h2>' + (d.school_requests.length ? d.school_requests.map((q) => '<div class="item"><p><strong>' + esc(q.school) + "</strong>, " + esc(q.city) + ", " + esc(q.state) + " " + esc(q.zip) + "</p>" +
+        '<p class="sub names">' + (q.by ? "Added by " + person(q.by) + ". " : "") + plural(q.families, "family", "families") + "</p>" +
+        '<div class="actions"><button type="button" class="btn primary" data-school="' + esc(q.id) + '" data-ok="1">Approve<span class="sr"> ' + esc(q.school) + '</span></button><button type="button" class="btn" data-school="' + esc(q.id) + '">Decline<span class="sr"> ' + esc(q.school) + "</span></button></div></div>").join("")
         : '<p class="sub">None waiting.</p>') + "</section>" +
       '<section><h2>Reports</h2>' + (d.reports.length ? d.reports.map((r) => '<div class="item"><p>' + esc(r.reason) + "</p>" +
         '<p class="sub names">From ' + person(r.reporter) + ", " + esc(fmtStamp(r.at, true)) + (r.sitter ? ". About " + esc(r.sitter.first_name) + ", whose parent is " + person(r.sitter.parent) : "") + (r.account ? ". About " + person(r.account) : "") + "</p>" +
@@ -2229,6 +2329,7 @@ document.addEventListener("click", (e) => { const m = $(".menu"); if (m && !e.co
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") shutMenu(true); });
 
 function show(view) {
+  if (botBox != null && window.turnstile) { window.turnstile.remove(botBox); botBox = null; }
   document.title = view.title ? view.title + ", Student Babysitters" : "Student Babysitters";
   main.innerHTML = view.html;
   if (view.bind) view.bind();

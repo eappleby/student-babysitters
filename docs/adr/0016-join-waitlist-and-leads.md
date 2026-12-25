@@ -35,6 +35,6 @@ promising none.
 ## What follows
 
 A school with no lead moves only by invitations and the admin's list. The
-Join form has no bot check yet. It takes at most 300 new addresses a day.
+Join form is behind Turnstile (ADR 17). It takes at most 300 new addresses a day.
 Terms, a privacy page and insurance are for a lawyer and a broker before
 the site is opened beyond people Evan knows.

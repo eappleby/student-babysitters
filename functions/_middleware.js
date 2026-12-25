@@ -7,7 +7,7 @@
 //
 // Then sets the security headers on every answer, pages and functions
 // alike. The policy allows scripts and styles from the site alone, plus
-// Google's sign-in script for checking contacts. There is no inline script
+// Google's sign-in script for checking contacts and Turnstile on Join and Log in. There is no inline script
 // or style anywhere, so keep it that way.
 
 export function canonicalTarget(requestUrl, method, canonical) {
@@ -25,12 +25,12 @@ export function canonicalTarget(requestUrl, method, canonical) {
 export const SECURITY_HEADERS = {
   "Content-Security-Policy": [
     "default-src 'none'",
-    "script-src 'self' https://accounts.google.com/gsi/client",
+    "script-src 'self' https://accounts.google.com/gsi/client https://challenges.cloudflare.com",
     "style-src 'self'",
     "img-src 'self' data:",
     "font-src 'self'",
     "connect-src 'self' https://people.googleapis.com https://oauth2.googleapis.com",
-    "frame-src https://accounts.google.com",
+    "frame-src https://accounts.google.com https://challenges.cloudflare.com",
     "manifest-src 'self'",
     "form-action 'self'",
     "base-uri 'none'",

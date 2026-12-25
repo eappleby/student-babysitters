@@ -180,7 +180,13 @@ Later that day:
   schools. A Log in button at the top right, which says the same thing to
   every address.
 
-See ADR 8 to ADR 16.
+* Turnstile on Join and Log in, the two forms that send an email or write
+  a row before anyone signs in.
+* Welcome speaks to the one reading it, a family or a student's parent.
+  Schools are offered by distance from the ZIP code, under the address. One
+  that is not listed can be added, and is theirs at once, marked pending.
+
+See ADR 8 to ADR 17.
 
 ## Architecture
 
@@ -220,6 +226,10 @@ See ADR 8 to ADR 16.
   the last address they searched, and counts new lookups. See ADR 11.
 * `suggestAddresses()` in `app.js` puts the list under a field, for the
   search and the profile. A search with no address is from home.
+* `functions/_turnstile.js` checks Turnstile's token for `/auth/start` and
+  `/auth/join`, once both keys are set. `botCheck()` in `app.js` draws it.
+  A new form for people signed out goes through both. `/auth/verify` does
+  not: it takes a code that only the email holds.
 * `functions/_mail.js` sends through CloudMailin, or through a Gmail
   account (`_gmail.js`, SMTP over `cloudflare:sockets`) until its three
   settings are filled in. A failure is in the Pages log, not on the page. The sign-in email is
@@ -258,6 +268,11 @@ has a case for each rule. Add a case with any new rule.
   `sbs_sees()` shows that page to nobody else. Confirming a family from
   there sets `link_visits.confirmed_at`, which counts for that sitter
   alone, so strangers cannot let each other in.
+* A school has a ZIP code and its middle as a point, set in the API by
+  `zipPoint()`, never by a page. `sbs_schools_near()` gives those within
+  twenty miles. A `pending` one is in nobody's list, is shown only to those
+  who have it (`sbs_own_schools()`, not `sbs_family_schools()`), and has no
+  lead until the admin approves it. See ADR 17.
 * `school_leads` are named by the admin. `sbs_waiting()` is the people from
   their schools who wait, by name, school and ZIP code, never by email.
 * `referral_asks` is who was asked for a referral. `sbs_asks()` gives a
@@ -390,7 +405,7 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
 
 * `npm test` runs `tests/site.test.mjs`: the real migrations in PGlite and
   the real functions, with `tests/world.mjs` standing in for Supabase Auth,
-  Supabase's database API, CloudMailin, Gravatar and the Census geocoder,
+  Supabase's database API, Turnstile, CloudMailin, Gravatar and the Census geocoder,
   which here knows the addresses in `PLACES` and nothing else. Only the
   admin's address has a picture there, a single green dot. Run it after any change to a
   function or a migration.
@@ -430,8 +445,7 @@ and README.md. Evan runs it. Do not run it for him. See ADR 15.
 
 ## Not built yet
 
-The yearly fee for families who hire (Stripe), terms and a privacy page, a
-bot check on the Join and Log in forms, changing an
+The yearly fee for families who hire (Stripe), terms and a privacy page, changing an
 email, deleting one's own account, paging past 500 sitters, limiting a
 sitter to certain streets, sits that run past midnight, and notifications
 beyond the number on Messages.

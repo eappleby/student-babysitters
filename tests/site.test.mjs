@@ -471,7 +471,11 @@ const join = async (w, email, more = {}) => {
 
 test("anyone may join, and sees no students until someone approves them", async () => {
   const w = await makeWorld();
-  const schools = (await w.browser().get("/auth/schools")).data.schools;
+  const v = w.browser();
+  const schools = (await v.get("/auth/schools?zip=11215")).data.schools;
+  assert.deepEqual(schools.map((s) => s.name), ["Lincoln Middle School", "Maple Street School", "Roosevelt High School", "Harbor Hill School"], "nearest first, none from Buffalo, none pending");
+  assert.deepEqual((await v.get("/auth/schools?zip=14201")).data.schools.map((s) => s.name), ["Lakeside School"]);
+  assert.deepEqual((await v.get("/auth/schools")).data.schools, []);
   const maple = schools.find((s) => s.name === "Maple Street School").id;
   const b = await join(w, "new@example.com", { school_id: maple });
   let me = (await b.get("/auth/me")).data.me;
@@ -522,13 +526,16 @@ test("joining checks what was written and never says who is a member", async () 
 
 test("a new school is added with its first parent, who can offer to lead it", async () => {
   const w = await makeWorld();
-  const rae = await join(w, "rae@example.com", { role: "sitter", school: "Oak Lane School", city: "Queens", state: "ny" });
+  const rae = await join(w, "rae@example.com", { role: "sitter", school: "Oak Lane School", city: "Queens", state: "ny", school_zip: "11427" });
+  assert.deepEqual((await rae.get("/auth/me")).data.me.schools.map((s) => [s.name, s.pending]), [["Oak Lane School", true]]);
   await rae.api("update_account", { name: "Rae Brooks" });
   assert.equal(w.outbox.at(-1).to, ADMIN_EMAIL, "no lead yet, so the admin hears of it");
   const admin = await signedIn(w, ADMIN_EMAIL);
   const seen = (await admin.api("admin_overview")).data;
   const mine = seen.school_requests.find((q) => q.school === "Oak Lane School");
-  assert.equal(mine.name, "Rae Brooks");
+  assert.equal(mine.by.name, "Rae Brooks");
+  assert.equal((await rae.api("offer_lead", { school_id: mine.id })).status, 404, "not while it is pending");
+  assert.ok(!(await rae.api("schools", { near: "11427" })).data.schools.some((s) => s.id === mine.id));
   assert.equal((await admin.api("admin_decide_school", { id: mine.id, approve: true })).status, 200);
   assert.equal((await rae.get("/auth/me")).data.me.by_link, true, "adding a school approves nobody");
   const at = (await rae.api("standing")).data.schools[0];
@@ -1096,4 +1103,54 @@ test("nothing in an email can end the message or add a header", () => {
   const m = mime({ from: "site@gmail.com", to: "a@example.com", subject: "Zoë\r\nBcc: x@example.com " + "ñ".repeat(90), html: "<p>\r\n.\r\nQUIT</p>", plain: "\r\n.\r\n" });
   assert.doesNotMatch(m, /^\.|^Bcc|^QUIT/m);
   assert.ok(m.split("\r\n").every((l) => l.length <= 78 || l.startsWith("Content-Type: multipart")), "no line is too long");
+});
+
+test("a member adds a school that is not listed, and it is theirs at once", async () => {
+  const w = await makeWorld();
+  const dana = await signedIn(w, "dana@example.com");
+  const add = (b, more) => b.api("add_school", { school: "Oak Lane School", city: "Queens", state: "NY", school_zip: "11427", ...more });
+  assert.equal((await add(dana, { school_zip: "00000" })).data.reason, "zip");
+  assert.equal((await add(dana, { school: "" })).data.reason, "school");
+  const { school } = (await add(dana, { lat: 1, lng: 1 })).data;
+  assert.equal(school.pending, true);
+  assert.equal(Math.round((await w.one("select lat from schools where id = $1", [school.id])).lat), 41, "placed by its ZIP code, not by the page");
+  assert.equal(w.outbox.at(-1).subject, "School request: Oak Lane School");
+  // Saving the profile keeps it. Nobody else can pick it by its id, or sees it on her page.
+  const ids = (await dana.get("/auth/me")).data.me.schools.map((s) => s.id);
+  await dana.api("update_account", { name: "Dana Rivera", school_ids: ids });
+  assert.ok((await dana.get("/auth/me")).data.me.schools.some((s) => s.id === school.id && s.pending));
+  const priya = await signedIn(w, "priya@example.com");
+  await priya.api("update_account", { name: "Priya Shah", school_ids: [school.id] });
+  assert.equal((await priya.get("/auth/me")).data.me.schools.length, 0);
+  assert.doesNotMatch(JSON.stringify((await priya.api("member", { id: await accountId(w, "dana@example.com") })).data), /Oak Lane/);
+  // Someone who types the same one joins it, with no second email.
+  const n = w.outbox.length;
+  assert.equal((await add(priya, { school: "oak lane school" })).data.school.id, school.id);
+  assert.equal(w.outbox.length, n);
+  const admin = await signedIn(w, ADMIN_EMAIL);
+  await admin.api("admin_decide_school", { id: school.id, approve: true });
+  assert.ok((await priya.api("schools", { near: "11427" })).data.schools.some((s) => s.id === school.id));
+  for (let i = 0; i < 4; i++) await add(dana, { school: "School " + i });
+  assert.equal((await add(dana, { school: "One more" })).data.reason, "slow_down");
+});
+
+test("Join and Log in take a Turnstile token made for that form, once", async () => {
+  const w = await makeWorld();
+  const b = w.browser();
+  assert.equal((await b.get("/auth/me")).data.turnstile, null);
+  Object.assign(w.env, { TURNSTILE_SITE_KEY: "site", TURNSTILE_SECRET_KEY: "secret" });
+  assert.equal((await b.get("/auth/me")).data.turnstile, "site");
+  const login = (bot) => b.post("/auth/start", { email: "dana@example.com", bot });
+  const joins = (bot) => b.post("/auth/join", { email: "new@example.com", role: "family", zip: "11215", bot });
+  const log = console.error;
+  console.error = () => {};
+  for (const bad of [undefined, "", "robot", "person-join-1", 7]) assert.equal((await login(bad)).status, 400);
+  for (const bad of [undefined, "person-login-1"]) assert.equal((await joins(bad)).status, 400);
+  assert.equal(w.outbox.length, 0);
+  assert.equal(Number((await w.one("select count(*) n from join_requests")).n), 0, "and nothing is written");
+  assert.equal((await login("person-login-2")).status, 200);
+  assert.equal((await login("person-login-2")).status, 400);
+  console.error = log;
+  assert.equal((await joins("person-join-2")).status, 200, "one token is enough for the email that follows");
+  assert.equal(w.outbox.length, 2);
 });

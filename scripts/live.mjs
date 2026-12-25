@@ -24,6 +24,7 @@ const PROJECT = "student-babysitters";
 const CLOUDMAILIN = ["CLOUDMAILIN_USERNAME", "CLOUDMAILIN_API_KEY", "FROM_EMAIL"];
 const GMAIL = ["GMAIL_USER", "GMAIL_APP_PASSWORD"];
 const SITE_NEEDS = ["SUPERADMIN_EMAILS"];
+const BOTS = ["TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY"];
 const SITE_MAY = ["GEOAPIFY_KEY", "GOOGLE_CLIENT_ID", "CANONICAL_URL"];
 
 const stop = (text) => { console.error("\n" + text); process.exit(1); };
@@ -81,6 +82,7 @@ const steps = {
     const gone = SITE_NEEDS.filter((n) => !env[n]);
     console.log("Site        " + (gone.length ? "not filled in: " + gone.join(", ") : "everything it needs is filled in"));
     console.log("Email       " + (sender || "nothing sends it, so nobody can sign in from the page. Fill in the Gmail or the CloudMailin lines"));
+    console.log("Bot check   " + (BOTS.every((n) => env[n]) ? "on, for Join and Log in" : "off. Fill in " + BOTS.join(" and ")));
     const off = SITE_MAY.filter((n) => !env[n]);
     if (off.length) console.log("Optional    not filled in: " + off.join(", "));
     const live = await fetch(site + "/auth/me").catch(() => null);
@@ -99,7 +101,7 @@ const steps = {
   async keys() {
     need("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "SUPABASE_PROJECT_REF", "SUPERADMIN_EMAILS");
     const out = { SUPABASE_URL: "https://" + ref + ".supabase.co", SUPABASE_SERVICE_ROLE_KEY: await serviceKey() };
-    for (const n of [...SITE_NEEDS, ...CLOUDMAILIN, ...GMAIL, ...SITE_MAY]) if (env[n]) out[n] = env[n];
+    for (const n of [...SITE_NEEDS, ...CLOUDMAILIN, ...GMAIL, ...BOTS, ...SITE_MAY]) if (env[n]) out[n] = env[n];
     run("wrangler", ["pages", "secret", "bulk", "--project-name", PROJECT], JSON.stringify(out));
     console.log("They take effect at the next deploy.");
   },

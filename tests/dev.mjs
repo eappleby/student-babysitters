@@ -30,6 +30,8 @@ for (const key of ["GEOAPIFY_KEY", "GOOGLE_CLIENT_ID"]) {
   const value = process.env[key] || (vars.match(new RegExp("^" + key + "[ \\t]*=[ \\t]*[\"']?([^\"'\\r\\n]+)", "m")) || [])[1];
   if (value) w.env[key] = value.trim();
 }
+// The bot check runs here only with keys given on the command line, such as Turnstile's own test keys.
+for (const key of ["TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY"]) if (process.env[key]) w.env[key] = process.env[key];
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 async function devPage() {

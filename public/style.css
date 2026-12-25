@@ -627,6 +627,10 @@ td .btn { padding: 0 14px; }
 .hero-card .choice-pic svg { width: 52px; height: 52px; }
 .choices.two { grid-template-columns: 1fr 1fr; }
 .choices + .row { margin-top: 20px; }
-#pick-school, #new-school { margin-top: 16px; }
 .people .lead-row { flex-basis: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .asks p { margin-top: 2px; }
+.field > label { display: block; font-weight: 600; margin-bottom: 6px; }
+.bot:not(:empty) { margin-top: 16px; }
+.picks + .split { margin-top: 28px; }
+#new-school { margin-top: 16px; }
+#school-part { margin-top: 16px; }

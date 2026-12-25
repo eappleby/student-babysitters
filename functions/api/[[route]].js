@@ -13,12 +13,12 @@
 
 import { configured, json, readBody, rpc, sameOrigin, whoIs, forget } from "../_auth.js";
 import { deliver } from "../_mail.js";
-import { placeFor, suggest } from "../_geo.js";
+import { placeFor, suggest, zipPoint } from "../_geo.js";
 
 const ACTIONS = new Map(Object.entries({
   update_account: "sbs_update_account",
   schools: "sbs_schools",
-  school_request: "sbs_school_request",
+  add_school: "sbs_add_school",
   // Answered by _geo.js, which asks this one first.
   suggest: "sbs_may_suggest",
   sitters: "sbs_sitters",
@@ -105,6 +105,8 @@ const SAY = {
   email: "Enter an email address.",
   self: "That is your own account.",
   reason: "Say what happened.",
+  zip: "That ZIP code was not found.",
+  school: "Enter the school's name, city, state and ZIP code.",
   range: "Choose a first and a last date within the next year.",
   days: "Choose at least one day of the week.",
   hours: "Choose a start and a later end.",
@@ -146,6 +148,13 @@ export async function onRequest(context) {
       return json({ error: SAY[place.reason] || "That could not be done.", reason: place.reason }, STATUS[place.reason] || 400, who.setCookies);
     }
     Object.assign(body, place);
+  }
+  // A school is placed by its ZIP code, and the ones to choose from are near one.
+  const code = action === "schools" ? body.near : action === "add_school" || action === "admin_add_school" ? body.school_zip : "";
+  if (code !== "") {
+    const at = zipPoint(code);
+    if (!at && action !== "schools") return json({ error: SAY.zip, reason: "zip" }, 400, who.setCookies);
+    Object.assign(body, at || {});
   }
   const r = await rpc(env, fn, { p_me: who.accountId, p: body });
   if (r.error || !r.data || typeof r.data !== "object") {
