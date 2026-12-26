@@ -409,7 +409,8 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   Gariev. See README.md, Photos, for what is wrong with it.
 * `lost()` draws every dead end: an address with no page, and a student
   link not in use. A signed out visitor sees it only when no route matches.
-  An address that is a page still asks them to log in.
+  An address that is a page still asks them to log in. No children, toys or
+  anything lost in its photo: Evan took out a teddy bear in the woods.
 * The typeface's zero has a slash through it. That is the typeface, not a
   bug. Evan has not asked for it to change.
 * Every control is at least 48px tall and `tests/a11y.mjs` fails otherwise.

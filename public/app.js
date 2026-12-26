@@ -2343,15 +2343,15 @@ async function adminPage(tab) {
   };
 }
 
-/** A dead end: what is missing, what to do, and the way back. */
+/** A dead end: what is missing, what to do if there is anything, and the way back. */
 function lost(title, say) {
   return {
     title,
-    html: hero("<h1>" + title + '</h1><p class="say">' + say + '</p><a class="btn primary" href="/">' + (S.me ? "Find a sitter" : "Go to the homepage") + "</a>",
-      "lost", "A teddy bear sits alone against a tree in the woods."),
+    html: hero("<h1>" + title + '</h1>' + (say ? '<p class="say">' + say + "</p>" : "") + '<a class="btn primary" href="/">' + (S.me ? "Find a sitter" : "Go to the homepage") + "</a>",
+      "lost", "The front porch of a house, with its number on the steps."),
   };
 }
-const notFound = () => lost("This page is playing hide and seek", "It may have moved, or the address may have a typo.");
+const notFound = () => lost("Wrong address");
 
 // ---- the frame ----
 

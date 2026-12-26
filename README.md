@@ -193,9 +193,9 @@ not the two people in it, whose faces show. No model release comes with
 it. For a site about kids, a photo taken for the site, or a licensed
 stock photo with a release, would be safer before launch.
 
-`public/lost.jpg`, on the not found page, is by akhil s on Unsplash,
-https://images.unsplash.com/photo-1782930221863-ac2280753b4f, under the
-same license. It is a teddy bear in the woods, so nobody needs to agree to it.
+`public/lost.jpg`, on the not found page, is by Avi Werde on Unsplash,
+https://images.unsplash.com/photo-1566393996807-86e0a7b13315, under the
+same license. It is a front porch with nobody in it.
 
 ## Testing
 
