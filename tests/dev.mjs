@@ -55,6 +55,8 @@ async function files(request) {
   }
   // Any path that is not a file is the app, as on Pages.
   let file = path.normalize(path.join(PUBLIC, decodeURIComponent(url.pathname)));
+  // /privacy is privacy.html, as on Pages.
+  if (url.pathname === "/privacy" || url.pathname === "/terms") file += ".html";
   if (!file.startsWith(PUBLIC + path.sep) || !TYPES[path.extname(file)]) file = path.join(PUBLIC, "index.html");
   const body = await readFile(file).catch(() => readFile(path.join(PUBLIC, "index.html")));
   return new Response(body, { headers: { "Content-Type": TYPES[path.extname(file)] || TYPES[".html"], "Cache-Control": "no-store" } });

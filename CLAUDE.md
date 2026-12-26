@@ -188,7 +188,11 @@ Later that day:
   Schools are offered by distance from the ZIP code, under the address. One
   that is not listed can be added, and is theirs at once, marked pending.
 
-See ADR 8 to ADR 17.
+* A privacy policy and terms, with On The Vine Media, LLC as the company,
+  clear that the site is for parents and other adults 18 and over
+  (2026-12-26).
+
+See ADR 8 to ADR 18.
 
 ## Architecture
 
@@ -411,6 +415,16 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   link not in use. A signed out visitor sees it only when no route matches.
   An address that is a page still asks them to log in. No children, toys or
   anything lost in its photo: Evan took out a teddy bear in the woods.
+* `privacy.html` and `terms.html` are plain pages with no script, so they
+  open without JavaScript and Google can read them. Their header and footer
+  are copies of the ones in `index.html`. Change all three together.
+  `/privacy` and `/terms` are not routes in `app.js`, and its click handler
+  lets them load. Anything new that is collected, shown to other members or
+  sent to another company goes in `privacy.html` in the same change. A fee
+  changes Money in `terms.html`. See ADR 18.
+* `agree()` is the line over the button on Join and Welcome that says the
+  reader is 18 or older and accepts both. Every new account passes Welcome.
+  Which version someone accepted is not recorded.
 * The typeface's zero has a slash through it. That is the typeface, not a
   bug. Evan has not asked for it to change.
 * Every control is at least 48px tall and `tests/a11y.mjs` fails otherwise.
@@ -459,8 +473,7 @@ and README.md. Evan runs it. Do not run it for him. See ADR 15.
 
 ## Not built yet
 
-The yearly fee for families who hire (Stripe), terms and a privacy page, changing an
-email, deleting one's own account, paging past 500 sitters, limiting a
+The yearly fee for families who hire (Stripe), changing an email, deleting one's own account, paging past 500 sitters, limiting a
 sitter to certain streets, sits that run past midnight, and notifications
 beyond the number on Messages.
 

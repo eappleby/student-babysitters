@@ -44,6 +44,7 @@
 
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body {
+  display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh;
   margin: 0;
   font: 400 1rem/1.5 "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color: var(--ink);
@@ -94,10 +95,32 @@ main:focus-visible, #found:focus-visible { outline: none; }
 .menu-list button { margin-top: 8px; border-top: 1px solid var(--line); min-height: 56px; }
 .narrow-only { display: none !important; }
 
-main { padding-top: 32px; padding-bottom: 72px; }
+main { width: 100%; flex: 1 0 auto; padding-top: 32px; padding-bottom: 72px; }
 .loading { text-align: center; padding: 64px 16px; color: var(--ink-2); }
 body:not(.is-loading) #loading { display: none; }
-body.is-loading main, body.is-loading .nav { display: none; }
+body.is-loading main, body.is-loading .nav, body.is-loading .foot { display: none; }
+
+.foot { border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+.foot-in { max-width: 1200px; margin: 0 auto; padding: 12px max(20px, env(safe-area-inset-right)) 12px max(20px, env(safe-area-inset-left)); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 24px; color: var(--ink-2); }
+.foot nav { display: flex; gap: 24px; }
+.foot a { display: inline-flex; align-items: center; min-height: 48px; }
+.agree { margin-top: 20px; }
+
+/* The privacy policy and the terms: sections beside a list of them. */
+.legal h1 { font-size: clamp(2rem, 4.4vw, 3rem); line-height: 1.08; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 8px; }
+.legal section { margin-top: 40px; scroll-margin-top: 24px; }
+.legal article p, .legal article ul { margin-top: 12px; line-height: 1.6; }
+.legal article ul { padding-left: 22px; list-style: disc; }
+#start #school-part[hidden] + .field { margin-top: 16px; }
+.legal article li + li { margin-top: 8px; }
+.toc { display: none; }
+.toc ul { list-style: none; }
+.toc a { display: flex; align-items: center; min-height: 48px; text-decoration: none; }
+.toc a:hover { text-decoration: underline; }
+@media (min-width: 900px) {
+  .legal { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 64px; align-items: start; }
+  .toc { display: block; position: sticky; top: 24px; max-height: calc(100vh - 48px); overflow-y: auto; }
+}
 
 .head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
 .back { display: inline-flex; align-items: center; min-height: 48px; font-weight: 600; margin-top: -12px; }
@@ -573,7 +596,7 @@ td .btn { padding: 0 14px; }
   .btn, .top-link { transition: background-color 0.12s; }
 }
 @media print {
-  .top, .nav, .toast, .actions, .say, .bar, .chips { display: none; }
+  .top, .nav, .toast, .foot, .toc, .actions, .say, .bar, .chips { display: none; }
 }
 
 /* The homepage under the sign-in */

@@ -573,6 +573,10 @@ function botCheck(form, action) {
   };
 }
 
+// What someone agrees to by pressing the button under it. The two pages open
+// in a new tab, so a form half filled in is not lost.
+const agree = (doing) => '<p class="agree">By ' + doing + ', you confirm that you are 18 or older and agree to the <a href="/terms" target="_blank">Terms of Service<span class="sr">, opens in a new tab</span></a> and <a href="/privacy" target="_blank">Privacy Policy<span class="sr">, opens in a new tab</span></a>.</p>';
+
 const LOGIN_FORM = '<form id="start" novalidate>' + field("Email", '<input type="email" name="email" autocomplete="email" autocapitalize="none" spellcheck="false" enterkeyhint="send" required>') +
   '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Continue</button></div></form>';
 /**
@@ -626,7 +630,7 @@ const homeMore = () => {
     card("ask", "butter", "3. Ask", "The student's parent answers. You pay the student directly.") + "</ol></section>" +
     '<section class="about"><h2>Questions</h2><div class="asked">' +
     ask("Who are the babysitters?", "Students in 6th through 12th grade. Some watch kids on their own, some help while an adult is home, and some bring a parent along.") +
-    ask("Who can join?", "Parents. You see students once a member who knows you approves you, a student's parent confirms you, or a lead at your school does.") +
+    ask("Who can join?", "Parents and other adults who are 18 or older. You see students once a member who knows you approves you, a student's parent confirms you, or a lead at your school does.") +
     ask("My student babysits. What do we do?", "You make the page, set the price and hours, and answer every request. You also get a link to share with families you know.") +
     ask("What do other parents see about a student?", "A first name, a grade and what you write. There are no photos or last names, and your home address is never shown.") +
     ask("Are babysitters or parents background checked?", "No. You see who approved each parent, how often a student has sat here, and referrals by name. Talk with the student's parent before you decide.") + "</div></section>";
@@ -656,7 +660,7 @@ async function joinPage() {
     '<fieldset id="new-school" class="checks" hidden><legend class="sr">Your school</legend>' + schoolFields() + "</fieldset>" +
     '<button type="button" class="linkish" id="other-school">Add your school</button></div>' +
     field("Email", '<input type="email" name="email" autocomplete="email" autocapitalize="none" spellcheck="false" required>') + "</div>" +
-    '<div class="trap" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>' +
+    '<div class="trap" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>' + agree("joining") +
     '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Join</button></div></form>';
   const card = signInCard("<h1>Join</h1>", { form, action: "join",
     ask: (v) => {
@@ -1498,7 +1502,7 @@ function accountForm(welcome) {
       "<div>" + field("Home address or ZIP code", '<input type="text" name="address" maxlength="200" autocomplete="street-address" value="' + esc(me.address) + '">') +
       '<div class="field" id="school-part"><label for="pick-school" id="schools-label"></label><select id="pick-school"></select>' +
       '<ul class="people block-s" id="my-schools" aria-label="Schools chosen"></ul>' +
-      '<button type="button" class="linkish" id="no-school">School not listed</button></div></div></div>' +
+      '<button type="button" class="linkish" id="no-school">School not listed</button></div></div></div>' + (welcome ? agree("continuing") : "") +
       '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit" id="go">Save</button></div></form>',
     bind() {
       words();
@@ -2466,7 +2470,7 @@ document.addEventListener("click", (e) => {
   const a = e.target.closest && e.target.closest("a[href]");
   if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target) return;
   const href = a.getAttribute("href");
-  if (!href.startsWith("/") || href.startsWith("//")) return;
+  if (!href.startsWith("/") || href.startsWith("//") || href === "/privacy" || href === "/terms") return;
   e.preventDefault();
   go(href);
 });

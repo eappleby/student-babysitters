@@ -24,6 +24,7 @@ sends. Nothing else needs to be installed. The data resets when it stops.
 | Path | What it is |
 | --- | --- |
 | `public/` | The site: `index.html`, `style.css`, `app.js`, the font and icons. The only folder that is published. |
+| `public/privacy.html`, `public/terms.html` | The Privacy Policy and Terms of Service, as plain pages. |
 | `functions/` | Cloudflare Pages Functions: the login, the API, the emails, looking up an address, the security headers. |
 | `supabase/migrations/` | The tables and the database functions that enforce who sees what. |
 | `supabase/config.toml`, `wrangler.toml` | The live projects' settings that are not secret. |
@@ -197,6 +198,23 @@ stock photo with a release, would be safer before launch.
 https://images.unsplash.com/photo-1566393996807-86e0a7b13315, under the
 same license. It is a front porch with nobody in it.
 
+## Privacy Policy and Terms
+
+On The Vine Media, LLC is the company in both. They were written on
+2026-12-26 from what the code does, and no lawyer has read them yet.
+
+* **privacy@studentbabysitters.com has to work.** It is the only way
+  anyone can reach the company, and it is in both pages. Cloudflare's Email
+  Routing forwards it to any inbox for free, once the domain is there.
+* The policy promises an answer within 30 days to anyone who asks for their
+  information, or to have it corrected or deleted. There is no button for
+  it. To delete an account, delete its row in `accounts` in Supabase, which
+  takes everything tied to it, then the user under Authentication. Delete
+  the address from `invitations`, `join_requests`, `school_requests`,
+  `referral_asks` and `link_visits` too.
+* Change the date at the top of a page when you change it, and tell members
+  when it matters.
+
 ## Testing
 
 ```
@@ -276,12 +294,9 @@ By the OWASP Top 10:
 * **Errors.** A failure answers with a plain sentence and no detail from
   the database.
 
-Still open: no terms or privacy page.
-
 ## Not built yet
 
 * The yearly fee for families who hire
-* Terms and a privacy page, to be written with a lawyer
 * Changing an email address, and deleting one's own account
 * Limiting a sitter to certain streets. Distance and ZIP codes are built.
 * Notifications beyond the number on Messages

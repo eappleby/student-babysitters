@@ -41,7 +41,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     for (const v of found.violations) {
       problems.push(size + " " + name + ": " + v.id + ": " + v.help + " (" + v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join("; ") + ")");
     }
-    const small = await page.evaluate(() => [...document.querySelectorAll("button, input, select, textarea, a.btn, .nav a")]
+    const small = await page.evaluate(() => [...document.querySelectorAll("button, input, select, textarea, a.btn, .nav a, .foot a, .toc a")]
       .filter((el) => el.getClientRects().length && !el.closest("[aria-hidden=true]") && el.type !== "checkbox" && el.type !== "radio")
       .filter((el) => el.getBoundingClientRect().height < 48)
       .map((el) => (el.textContent || el.name || el.tagName).trim().slice(0, 30) + " " + Math.round(el.getBoundingClientRect().height) + "px"));
@@ -59,6 +59,11 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await check("home");
   await open("/no/such/page");
   await check("not-found");
+  for (const doc of ["privacy", "terms"]) {
+    await page.click('.foot a[href="/' + doc + '"]');
+    await page.waitForSelector(".legal h1");
+    await check(doc);
+  }
   await open("/");
   await page.click(".nav a");
   await page.waitForSelector("#start");
