@@ -634,3 +634,36 @@ td .btn { padding: 0 14px; }
 .picks + .split { margin-top: 28px; }
 #new-school { margin-top: 16px; }
 #school-part { margin-top: 16px; }
+
+/* The admin's tables, which DataTables builds. Its own stylesheet is not used. */
+.offers { margin-bottom: 36px; }
+.dt-layout-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.dt-layout-row:empty { display: none; }
+.dt-layout-table { display: block; position: relative; overflow-x: auto; }
+.dt-layout-full { min-width: 100%; }
+.dt-search { display: flex; flex-direction: column; gap: 6px; width: min(340px, 100%); }
+.dt-search label { font-weight: 600; }
+.dt-input { width: 100%; min-height: 48px; padding: 10px 14px; border: 1px solid var(--edge); border-radius: 12px; background: #fff; font-size: 1rem; }
+.dt-layout-start:has(.dt-search) { flex: 1 1 260px; }
+.table-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.table-filters .field { margin: 0; min-width: 160px; }
+.admin-table td, .admin-table th { padding: 12px 16px 12px 0; vertical-align: middle; }
+.admin-table td:last-child, .admin-table th:last-child { padding-right: 0; }
+.admin-table tbody th { font-size: 1rem; color: var(--ink); }
+.admin-table td .actions { flex-wrap: nowrap; justify-content: flex-end; margin: 0; }
+.admin-table td .btn { white-space: nowrap; }
+.admin-table .lead-row { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
+.admin-table th.dt-orderable-asc, .admin-table th.dt-orderable-desc { cursor: pointer; }
+.dt-column-header { display: flex; align-items: center; gap: 6px; }
+.dt-column-order { display: inline-block; width: 8px; height: 12px; flex: none; color: var(--ink-2); }
+.dt-column-order::before { content: ""; display: block; border: 4px solid transparent; }
+.dt-ordering-asc .dt-column-order::before { border-bottom-color: currentColor; }
+.dt-ordering-desc .dt-column-order::before { border-top-color: currentColor; margin-top: 4px; }
+.dt-ordering-asc, .dt-ordering-desc { color: var(--ink) !important; }
+.dt-empty { padding: 32px 0 !important; color: var(--ink-2); text-align: left; }
+.dt-info { color: var(--ink-2); }
+.dt-paging nav { display: flex; gap: 4px; }
+.dt-paging-button { min-width: 48px; min-height: 48px; padding: 0 14px; border: 1px solid transparent; border-radius: 12px; background: none; font-weight: 600; cursor: pointer; }
+.dt-paging-button:hover:not(.disabled) { background: var(--wash); }
+.dt-paging-button.current { border-color: var(--ink); }
+.dt-paging-button.disabled { color: #77858f; cursor: default; }

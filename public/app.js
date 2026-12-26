@@ -2218,6 +2218,52 @@ async function memberPage(id) {
 
 // ---- admin ----
 
+const DATATABLES = "/vendor/datatables-3.1.8.min.js";
+/**
+ * A table for the admin, searched, sorted and paged by DataTables. A row is
+ * { cells, does, is }: a cell is HTML, or [HTML, what to sort by], does is
+ * its buttons, and is holds what the filters go by. A filter is
+ * [key, label, [value, name] pairs], left out when there is nothing to choose
+ * between. What was searched, sorted and filtered is kept while the page is
+ * drawn again after a button.
+ */
+const adminTables = {};
+const adminKept = {};
+function adminTable(key, heads, rows, { order, none, filters, top = "" }) {
+  adminTables[key] = { rows, order, none };
+  const kept = (adminKept[key] || {}).filters || {};
+  return '<div class="admin-table" data-table="' + key + '"><div class="table-filters">' + filters.filter(([, , pairs]) => pairs.length > 1).map(([k, label, pairs]) =>
+    '<label class="field"><span>' + label + '</span><select data-filter="' + k + '"><option value="">All</option>' + options(pairs, kept[k]) + "</select></label>").join("") + top + "</div>" +
+    "<table><thead><tr>" + heads.map((h) => '<th scope="col">' + h + "</th>").join("") + '<th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>' +
+    rows.map((x) => "<tr>" + x.cells.map((c, i) => { const [html, by] = [].concat(c); const tag = i ? "td" : 'th scope="row"';
+      return "<" + tag + ' class="names"' + (by === undefined ? "" : ' data-order="' + esc(by) + '"') + ">" + html + "</" + (i ? "td" : "th") + ">"; }).join("") + '<td><div class="actions">' + x.does + "</div></td></tr>").join("") + "</tbody></table></div>";
+}
+function bindAdminTables() {
+  if (!window.DataTable) return;
+  window.DataTable.ext.errMode = "throw";
+  for (const box of $$(".admin-table")) {
+    const { rows, order, none } = adminTables[box.dataset.table];
+    const kept = adminKept[box.dataset.table] || (adminKept[box.dataset.table] = { search: "", order, page: 0, filters: {} });
+    const last = $$("th", $("thead", box)).length - 1;
+    const table = new window.DataTable($("table", box), {
+      autoWidth: false, pageLength: 25, order: kept.order, search: { search: kept.search }, displayStart: kept.page * 25,
+      columnDefs: [{ targets: last, orderable: false, searchable: false }],
+      layout: { topStart: "search", topEnd: () => $(".table-filters", box), bottomStart: "info", bottomEnd: { paging: { type: "simple_numbers" } } },
+      language: { search: "Search", info: "_START_ to _END_ of _TOTAL_", infoEmpty: "", infoFiltered: "", emptyTable: none, zeroRecords: "Nothing matches.",
+        paginate: { previous: "Previous", next: "Next" } },
+    });
+    for (const f of $$("[data-filter]", box)) {
+      const k = f.dataset.filter;
+      const apply = () => table.search.fixed(k, f.value ? (text, data, i) => [].concat(rows[i].is[k]).includes(f.value) : null);
+      apply();
+      f.addEventListener("change", () => { kept.filters[k] = f.value; apply(); table.draw(); });
+    }
+    const pages = () => { $(".dt-paging", box).hidden = table.page.info().pages < 2; };
+    table.on("draw", () => { pages(); kept.search = table.search(); kept.order = table.order(); kept.page = table.page(); });
+    table.draw(false);
+  }
+}
+
 // One tab to an address, such as /admin/schools, so an email opens the right one and a reload stays there.
 async function adminPage(tab) {
   if (!S.admin) return notFound();
@@ -2226,29 +2272,38 @@ async function adminPage(tab) {
     try { await api(action, body); toast(done); } catch (x) { if (!(x instanceof Halt)) toast(x.message); }
     render();
   };
-  const waitlist = '<div class="split"><section><h2>Waitlist</h2>' + (d.waiting.length ? d.waiting.map((w) => '<div class="item"><p class="names"><strong>' + person(w) + "</strong>, " + esc(w.email) + "</p>" +
-        '<p class="sub">' + esc([w.schools || "No school", w.zip, CAME_FOR[w.role], w.links ? "Came by " + w.links + "'s link" : ""].filter(Boolean).join(". ")) + "</p>" +
-        '<div class="actions"><button type="button" class="btn primary" data-let-in="' + esc(w.id) + '">Approve<span class="sr"> ' + esc(w.name) + "</span></button></div></div>").join("") : '<p class="sub">Nobody waiting.</p>') + "</section>" +
-      '<section><h2>Offers to lead</h2>' + (d.offers.length ? d.offers.map((f) => '<div class="item"><p class="names"><strong>' + person(f.person) + "</strong>, " + esc(f.school) + (f.person.by_link ? ". Not approved yet." : "") + "</p>" +
-        '<div class="actions"><button type="button" class="btn primary" data-lead="' + esc(f.person.id) + '" data-at="' + esc(f.school_id) + '" data-on="1">Make lead</button><button type="button" class="btn" data-lead="' + esc(f.person.id) + '" data-at="' + esc(f.school_id) + '">Decline</button></div></div>').join("") : '<p class="sub">None.</p>') + "</section></div>";
-  const schools = '<div class="split"><div><section><h2>Schools to look at</h2>' + (d.school_requests.length ? d.school_requests.map((q) => '<div class="item"><p><strong>' + esc(q.school) + "</strong>, " + esc(q.city) + ", " + esc(q.state) + " " + esc(q.zip) + "</p>" +
-        '<p class="sub names">' + (q.by ? "Added by " + person(q.by) + ". " : "") + plural(q.families, "family", "families") + "</p>" +
-        '<div class="actions"><button type="button" class="btn primary" data-school="' + esc(q.id) + '" data-ok="1">Approve<span class="sr"> ' + esc(q.school) + '</span></button><button type="button" class="btn" data-school="' + esc(q.id) + '">Decline<span class="sr"> ' + esc(q.school) + "</span></button></div></div>").join("")
-        : '<p class="sub">None waiting.</p>') + "</section>" + 
-      '<section class="block"><h2>Schools</h2>' + (d.schools.length ? '<ul class="people">' + d.schools.map((x) => "<li><span>" + esc(x.name) + '<span class="sub">, ' + esc(x.city) + ", " + esc(x.state) + (x.district ? ", " + esc(x.district) : "") + "</span></span>" +
-        '<span class="sub">' + plural(x.families, "family", "families") + "</span>" + (x.leads.some((l) => l.id === S.me.id) ? "" : '<button type="button" class="btn" data-lead="' + esc(S.me.id) + '" data-at="' + esc(x.id) + '" data-on="1">Lead it myself<span class="sr">, ' + esc(x.name) + "</span></button>") +
-        x.leads.map((l) => '<span class="lead-row"><span class="names">Lead: ' + person(l) + '</span><button type="button" class="linkish" data-lead="' + esc(l.id) + '" data-at="' + esc(x.id) + '">Remove<span class="sr"> ' + esc(l.name) + " as lead</span></button></span>").join("") + "</li>").join("") + "</ul>" : '<p class="sub">None yet.</p>') + "</section></div>" +
-      '<form id="school" class="panel" novalidate><h2>Add a school</h2><div class="block">' + schoolFields("name") + field("District", '<input type="text" name="district" maxlength="120">', "Optional") +
-      '</div><p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Add school</button></div></form></div>';
-  const reports = (d.reports.length ? d.reports.map((r) => '<div class="item"><p>' + esc(r.reason) + "</p>" +
-        '<p class="sub names">From ' + person(r.reporter) + ", " + esc(fmtStamp(r.at, true)) + (r.sitter ? ". About " + esc(r.sitter.first_name) + ", whose parent is " + person(r.sitter.parent) : "") + (r.account ? ". About " + person(r.account) : "") + "</p>" +
-        '<div class="actions">' + (r.sitter ? '<button type="button" class="btn" data-hide="' + esc(r.sitter.id) + '" data-on="' + (r.sitter.hidden ? "" : "1") + '">' + (r.sitter.hidden ? "Show " : "Hide ") + esc(r.sitter.first_name) + "</button>" : "") +
-        '<button type="button" class="btn" data-close-report="' + esc(r.id) + '">Close</button></div></div>').join("") : '<p class="empty">No open reports.</p>');
-  const people = '<div class="table-wrap"><table><thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Invited by</th><th scope="col">Sitters</th><th scope="col">Joined</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>' +
-      d.people.map((p) => '<tr><th scope="row" class="names">' + person(p) + (p.status === "suspended" ? ' <span class="mark off">Suspended</span>' : "") + (p.waiting ? ' <span class="mark wait">Waiting</span>' : "") + "</th><td>" + esc(p.email) + "</td><td>" +
-        esc(p.invited_by.map((x) => x.name).join(", ")) + "</td><td>" + esc(p.sitters) + "</td><td>" + esc(fmtStamp(p.at)) + '</td><td><div class="actions">' +
-        (p.id === S.me.id ? "" : '<button type="button" class="btn" data-account="' + esc(p.id) + '" data-status="' + (p.status === "active" ? "suspended" : "active") + '">' + (p.status === "active" ? "Suspend" : "Restore") + '<span class="sr"> ' + esc(p.name) + "</span></button>") +
-        "</div></td></tr>").join("") + "</tbody></table></div>";
+  await loadScript(DATATABLES, "The tables could not be loaded.").catch((x) => toast(x.message));
+  const button = (label, name, data, cls = "") => '<button type="button" class="btn' + cls + '" ' + data + ">" + label + '<span class="sr"> ' + esc(name) + "</span></button>";
+  const when = (at) => [at ? esc(fmtStamp(at)) : "", at || ""];
+  const uniq = (list) => [...new Set(list.filter(Boolean))].sort().map((x) => [x, x]);
+  const waiting = adminTable("waiting", ["Name", "Email", "School", "ZIP code", "Here for", "Joined"], d.waiting.map((w) => ({
+    cells: [person(w), esc(w.email), esc(w.schools) + (w.links ? '<span class="sub block-line">Came by ' + esc(w.links) + "'s link</span>" : ""), esc(w.zip), esc(CAME_FOR[w.role] || ""), when(w.at)],
+    does: button("Approve", w.name, 'data-let-in="' + esc(w.id) + '"', " primary"), is: { role: w.role, school: w.schools.split(", ") } })),
+  { order: [[5, "asc"]], none: "Nobody is waiting.", filters: [["role", "Here for", Object.entries(CAME_FOR)], ["school", "School", uniq(d.waiting.flatMap((w) => w.schools.split(", ")))]] });
+  const waitlist = (d.offers.length ? '<section class="offers"><h2>Offers to lead</h2>' + d.offers.map((f) => '<div class="item"><p class="names"><strong>' + person(f.person) + "</strong>, " + esc(f.school) + (f.person.by_link ? ". Not approved yet." : "") + "</p>" +
+    '<div class="actions">' + button("Make lead", f.person.name, 'data-lead="' + esc(f.person.id) + '" data-at="' + esc(f.school_id) + '" data-on="1"', " primary") +
+    button("Decline", f.person.name, 'data-lead="' + esc(f.person.id) + '" data-at="' + esc(f.school_id) + '"') + "</div></div>").join("") + "</section>" : "") + waiting;
+  const schools = adminTable("schools", ["School", "City", "State", "Families", "Lead", "Status"], d.school_requests.map((q) => ({
+      cells: [esc(q.school), esc(q.city), esc(q.state), esc(q.families), "", ['<span class="mark wait">Pending</span>' + (q.by ? '<span class="sub block-line names">Added by ' + person(q.by) + "</span>" : ""), "0"]],
+      does: button("Approve", q.school, 'data-school="' + esc(q.id) + '" data-ok="1"', " primary") + button("Decline", q.school, 'data-school="' + esc(q.id) + '"'), is: { status: "pending", lead: "no", state: q.state } }))
+      .concat(d.schools.map((x) => ({
+        cells: [esc(x.name) + (x.district ? '<span class="sub block-line">' + esc(x.district) + "</span>" : ""), esc(x.city), esc(x.state), esc(x.families),
+          x.leads.map((l) => '<span class="lead-row"><span class="names">' + person(l) + '</span><button type="button" class="linkish" data-lead="' + esc(l.id) + '" data-at="' + esc(x.id) + '">Remove<span class="sr"> ' + esc(l.name) + " as lead</span></button></span>").join(""), ["Listed", "1"]],
+        does: x.leads.some((l) => l.id === S.me.id) ? "" : button("Lead it myself", x.name, 'data-lead="' + esc(S.me.id) + '" data-at="' + esc(x.id) + '" data-on="1"'), is: { status: "listed", lead: x.leads.length ? "yes" : "no", state: x.state } }))),
+    { top: '<button type="button" class="btn" id="new-school">Add a school</button>', order: [[5, "asc"], [0, "asc"]], none: "No schools yet.", filters: [["status", "Status", [["pending", "Pending"], ["listed", "Listed"]]], ["lead", "Lead", [["yes", "Has a lead"], ["no", "No lead"]]], ["state", "State", uniq(d.schools.concat(d.school_requests).map((x) => x.state))]] });
+  const STANDS = { active: "Active", waiting: "Waiting", suspended: "Suspended" };
+  const stands = (p) => (p.status === "suspended" ? "suspended" : p.waiting ? "waiting" : "active");
+  const people = adminTable("people", ["Name", "Email", "Invited or approved by", "Sitters", "Joined", "Last here", "Status"], d.people.map((p) => ({
+    cells: [person(p), esc(p.email), esc(p.invited_by.map((x) => x.name).join(", ")), esc(p.sitters), when(p.at), when(p.seen_at),
+      stands(p) === "active" ? "Active" : '<span class="mark ' + (stands(p) === "waiting" ? "wait" : "off") + '">' + STANDS[stands(p)] + "</span>"],
+    does: p.id === S.me.id ? "" : button(p.status === "active" ? "Suspend" : "Restore", p.name || p.email, 'data-account="' + esc(p.id) + '" data-status="' + (p.status === "active" ? "suspended" : "active") + '"'),
+    is: { status: stands(p), sitters: p.sitters ? "yes" : "no" } })),
+  { order: [[4, "desc"]], none: "Nobody yet.", filters: [["status", "Status", Object.entries(STANDS)], ["sitters", "Sitters", [["yes", "Has sitters"], ["no", "No sitters"]]]] });
+  const reports = adminTable("reports", ["Report", "From", "About", "Sent"], d.reports.map((r) => ({
+    cells: [esc(r.reason), person(r.reporter), r.sitter ? esc(r.sitter.first_name) + '<span class="sub block-line names">Parent: ' + person(r.sitter.parent) + "</span>" : person(r.account), when(r.at)],
+    does: (r.sitter ? button(r.sitter.hidden ? "Show" : "Hide", r.sitter.first_name, 'data-hide="' + esc(r.sitter.id) + '" data-on="' + (r.sitter.hidden ? "" : "1") + '"') : "") + button("Close", "report", 'data-close-report="' + esc(r.id) + '"'),
+    is: { about: r.sitter ? "sitter" : "parent" } })),
+  { order: [[3, "asc"]], none: "No open reports.", filters: [["about", "About", [["sitter", "A sitter"], ["parent", "A parent"]]]] });
   const PANES = [["waitlist", "Waitlist", waitlist, d.waiting.length + d.offers.length], ["schools", "Schools", schools, d.school_requests.length],
     ["people", "People", people, 0], ["reports", "Reports", reports, d.reports.length]];
   // With no tab in the address, the first with something to do.
@@ -2277,7 +2332,14 @@ async function adminPage(tab) {
           work: async (v) => { await api("admin_close_report", { id: b.dataset.closeReport, note: v.note }); toast("Closed"); render(); },
         }));
       }
-      onSubmit($("#school"), async (v) => { await api("admin_add_school", v); toast("Added"); render(); });
+      $("#new-school").addEventListener("click", () => dialog({
+        title: "Add a school",
+        body: schoolFields("name") + field("District", '<input type="text" name="district" maxlength="120">', "Optional"),
+        submit: "Add school",
+        work: async (v) => { await api("admin_add_school", v); toast("Added"); render(); },
+      }));
+      // Last, so that every row's buttons work on whichever page of the table it lands.
+      bindAdminTables();
     },
   };
 }

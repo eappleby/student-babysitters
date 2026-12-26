@@ -191,7 +191,7 @@ See ADR 8 to ADR 17.
 ## Architecture
 
 * `public/index.html`, `style.css`, `app.js` are the whole front end.
-  Vanilla JS, one typeface served from `public/fonts/`, and one photograph,
+  Vanilla JS, DataTables for the admin alone, one typeface served from `public/fonts/`, and one photograph,
   `home.jpg` with `home-small.jpg` for phones. Only `public/` is
   published, so the migrations and tests are not on the internet. The Pages
   project's build output directory must be `public`.
@@ -385,6 +385,10 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
 * `adminPage()` has four tabs, each with its own address, such as
   `/admin/schools`: Waitlist with offers to lead, Schools, People, Reports.
   The number on a tab is what waits there. Emails link to the right one.
+  Each list is `adminTable()`, run by DataTables 3 from `public/vendor/`,
+  unchanged and loaded on this page alone. Evan asked for it by name. It
+  needs no jQuery, and its look is ours, at the end of `style.css`. A new
+  version is a new file with its number in the name.
 * `hiredPage()` is Sitters hired. `calendar()` takes `from`, `faces` and
   `onMonth` for it.
 * A sitter's page opens with a small avatar, the name and Save, then four

@@ -91,7 +91,8 @@ sends. Nothing else needs to be installed. The data resets when it stops.
 * **Schools** are offered by distance from a parent's ZIP code. One that is
   not listed can be added. It is on their profile at once, marked pending,
   and offered to others when the admin approves it.
-* **Admin** comes in tabs: waitlist, schools, people and reports. Approve schools, read reports, hide a sitter, suspend an
+* **Admin** comes in tabs: waitlist, schools, people and reports. Each is a
+  table to search, filter and sort. Approve schools, read reports, hide a sitter, suspend an
   account, approve people waiting, name leads.
 
 ## Setup
@@ -252,8 +253,8 @@ By the OWASP Top 10:
 * **Security misconfiguration.** Only `public/` is published. Row level
   security is on for every table with no policy, and the public keys hold
   no rights. The site refuses everything when its settings are missing.
-* **Vulnerable components.** Nothing from a CDN and no runtime
-  dependencies. The packages in `package.json` are for testing and
+* **Vulnerable components.** Nothing from a CDN. The one library, DataTables
+  3.1.8 (MIT), is in `public/vendor/` and loads only on Admin. The packages in `package.json` are for testing and
   deploying only.
 * **Authentication failures.** Supabase Auth, with one time links and
   codes, at most ten in 15 minutes to one address, behind a Turnstile check, the answer never says which

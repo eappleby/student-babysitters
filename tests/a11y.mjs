@@ -386,6 +386,29 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await page.click("#tab-" + k);
     await check("admin-" + k);
   }
+  // Search, filter and sort, and a filter that outlasts a button.
+  await page.click("#tab-people");
+  const names = () => page.$$eval("#pane-people tbody th", (all) => all.map((x) => x.textContent.trim()));
+  await page.fill("#pane-people input[type=search]", "leah");
+  if ((await names()).join() !== "Leah Kim") problems.push(size + ": search found " + (await names()).join());
+  await page.fill("#pane-people input[type=search]", "");
+  await page.click("#pane-people thead th >> nth=0");
+  await page.waitForSelector('#pane-people thead th[aria-sort="ascending"] >> text=Name');
+  const sorted = await names();
+  if (sorted.join() !== sorted.slice().sort((a, b) => a.localeCompare(b)).join()) problems.push(size + ": sorted as " + sorted.join());
+  await page.selectOption('#pane-people [data-filter="status"]', "suspended");
+  await page.waitForSelector("#pane-people .dt-empty");
+  await check("admin-people-none");
+  await page.selectOption('#pane-people [data-filter="status"]', "active");
+  const before = (await names()).length;
+  await page.click("#pane-people tbody tr:has-text('Tomas') button");
+  await page.click("dialog button[type=submit]");
+  await page.waitForFunction((n) => document.querySelectorAll("#pane-people tbody th").length === n - 1, before);
+  if ((await page.inputValue('#pane-people [data-filter="status"]')) !== "active") problems.push(size + ": the filter was lost");
+  await page.selectOption('#pane-people [data-filter="status"]', "suspended");
+  await page.click("#pane-people tbody button");
+  await page.waitForSelector("#pane-people .dt-empty");
+  await page.click("#tab-reports");
   await page.reload();
   await page.waitForSelector("#pane-reports:not([hidden])");
 
