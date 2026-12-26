@@ -1111,8 +1111,7 @@ async function shareDialog(s) {
   const send = !!navigator.share && window.matchMedia("(pointer: coarse)").matches;
   const d = dialog({
     title: "Share " + s.first_name + "'s page",
-    body: field("Link", '<input type="text" readonly id="link" value="' + esc(location.origin + "/s/" + token) + '">') +
-      '<p class="sub block-s">Anyone with this link can join and ask about ' + esc(s.first_name) + ". You confirm each parent before you can accept a request from them.</p>",
+    body: field("Link", '<input type="text" readonly id="link" value="' + esc(location.origin + "/s/" + token) + '">'),
     submit: send ? "Share" : "Copy link",
     work: async () => {
       const url = $("#link", d).value;
@@ -1173,7 +1172,7 @@ async function sitterPage(id, then) {
   return {
     title: s.first_name,
     html: '<a class="back" href="/sitters' + queryString(q) + '">Find a sitter</a><div class="profile"><div class="profile-head">' +
-      '<div class="head"><div class="who">' + avatar(s, "small") + "<div><h1>" + esc(s.first_name) + '</h1><p class="lead">' + gradeLine(s) + "</p></div></div>" + '<div class="head-side">' + (s.sits ? "" : "<strong>New</strong>") + heart(s, true) + "</div></div>" +
+      '<div class="head"><div class="who">' + avatar(s, "small") + "<div><h1>" + esc(s.first_name) + '</h1><p class="lead">' + gradeLine(s) + "</p></div></div>" + '<div class="head-side">' + (s.sits ? "" : '<span class="mark known">New</span>') + heart(s, true) + "</div></div>" +
       marks(s) + "</div>" +
       '<div class="profile-side"><div class="sticky"><div class="book">' + book + "</div></div></div>" +
       '<div class="profile-body">' + (s.sits ? '<dl class="record">' + num(s.sits, s.sits === 1 ? "sit here" : "sits here") + num(s.families, s.families === 1 ? "family" : "families") +

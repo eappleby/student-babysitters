@@ -52,9 +52,8 @@ emails, and replies in chat:
 The sentences that are in the interface on purpose, because each says
 something a parent could not otherwise know: "Your name stays on the page
 of everyone you invite", who sees a hire again answer, that contacts stay
-in the browser, who answers messages about a sitter, and what a shared
-link lets someone do. Evan has cut the
-others, on the profile and in the sitter form, so do not bring them back.
+in the browser, and who answers messages about a sitter. Evan has cut the
+others, on the profile, in the sitter form and when sharing a link, so do not bring them back.
 
 ## What Evan decided on 2026-12-24
 
@@ -160,7 +159,7 @@ Later that day:
 * No "Has sat here before" filter.
 * No New link or Turn off when sharing a sitter's link. Pausing the page
   stops it.
-* A sitter with no sits says "New" in plain text at the top right of the
+* A sitter with no sits says "New" in a pill at the top right of the
   page, with no tiles of numbers. The tiles come with the first sit.
 * Referrals, and asking people for one.
 * Ranges of dates a sitter is free.
