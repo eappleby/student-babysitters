@@ -70,7 +70,7 @@ others, on the profile and in the sitter form, so do not bring them back.
 * No identity or background checks. Never write verified, vetted or safe.
   Say who approved someone. See ADR 16.
 * The school is not a hard boundary. Anyone can contact anyone, with
-  filters by school and district.
+  filters by school. He dropped the district on 2026-12-25.
 * Seeing who you already know from Google contacts.
 * WCAG AA, the OWASP Top 10, Apple's and Google's mobile guidance.
 * UrbanSitter and Students Who Sit as the general design to follow.
@@ -272,7 +272,8 @@ has a case for each rule. Add a case with any new rule.
   `zipPoint()`, never by a page. `sbs_schools_near()` gives those within
   twenty miles. A `pending` one is in nobody's list, is shown only to those
   who have it (`sbs_own_schools()`, not `sbs_family_schools()`), and has no
-  lead until the admin approves it. See ADR 17.
+  lead until the admin approves it. `sbs_admin_edit_school()` corrects
+  either kind. See ADR 17.
 * `school_leads` are named by the admin. `sbs_waiting()` is the people from
   their schools who wait, by name, school and ZIP code, never by email.
 * `referral_asks` is who was asked for a referral. `sbs_asks()` gives a

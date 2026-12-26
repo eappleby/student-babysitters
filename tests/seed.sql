@@ -42,10 +42,10 @@ begin
     (dana, 'sam.patel@example.com', 'Sam Patel', now() - interval '3 days');
   insert into connections (account_id, other_id) values (priya, marcus);
 
-  insert into schools (name, city, state, district, zip, lat, lng) values ('Maple Street School', 'Brooklyn', 'NY', 'District 15', '11215', 40.663, -73.983) returning id into maple;
-  insert into schools (name, city, state, district, zip, lat, lng) values ('Lincoln Middle School', 'Brooklyn', 'NY', 'District 15', '11215', 40.663, -73.983) returning id into lincoln;
-  insert into schools (name, city, state, district, zip, lat, lng) values ('Roosevelt High School', 'Brooklyn', 'NY', 'District 15', '11217', 40.682, -73.979) returning id into roosevelt;
-  insert into schools (name, city, state, district, zip, lat, lng) values ('Harbor Hill School', 'Brooklyn', 'NY', 'District 13', '11201', 40.694, -73.99) returning id into harbor;
+  insert into schools (name, city, state, zip, lat, lng) values ('Maple Street School', 'Brooklyn', 'NY', '11215', 40.663, -73.983) returning id into maple;
+  insert into schools (name, city, state, zip, lat, lng) values ('Lincoln Middle School', 'Brooklyn', 'NY', '11215', 40.663, -73.983) returning id into lincoln;
+  insert into schools (name, city, state, zip, lat, lng) values ('Roosevelt High School', 'Brooklyn', 'NY', '11217', 40.682, -73.979) returning id into roosevelt;
+  insert into schools (name, city, state, zip, lat, lng) values ('Harbor Hill School', 'Brooklyn', 'NY', '11201', 40.694, -73.99) returning id into harbor;
   insert into account_schools (account_id, school_id) values
     (dana, maple), (dana, lincoln), (priya, maple), (marcus, lincoln), (marcus, roosevelt),
     (hannah, maple), (tomas, harbor), (leah, roosevelt), (evan, maple), (evan, lincoln);

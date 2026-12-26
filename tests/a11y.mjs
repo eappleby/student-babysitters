@@ -386,6 +386,18 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await page.click("#tab-" + k);
     await check("admin-" + k);
   }
+  await page.click("#tab-schools");
+  await page.click("#pane-schools tr:has-text('Lakeside') [data-edit-school]");
+  await page.waitForSelector("dialog[open]");
+  if ((await page.inputValue("dialog select[name=state]")) !== "NY" || (await page.inputValue("dialog input[name=school_zip]")) !== "14203") problems.push(size + ": the school was not filled in to edit");
+  await check("admin-school-edit");
+  await page.fill("dialog input[name=city]", "West Seneca");
+  await page.click("dialog button[type=submit]");
+  await page.waitForSelector("#pane-schools td >> text=West Seneca");
+  await page.click("#pane-schools tr:has-text('Lakeside') [data-edit-school]");
+  await page.fill("dialog input[name=city]", "Buffalo");
+  await page.click("dialog button[type=submit]");
+  await page.waitForSelector("#pane-schools td >> text=Buffalo");
   // Search, filter and sort, and a filter that outlasts a button.
   await page.click("#tab-people");
   const names = () => page.$$eval("#pane-people tbody th", (all) => all.map((x) => x.textContent.trim()));

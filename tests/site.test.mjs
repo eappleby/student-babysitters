@@ -1154,3 +1154,21 @@ test("Join and Log in take a Turnstile token made for that form, once", async ()
   assert.equal((await joins("person-join-2")).status, 200, "one token is enough for the email that follows");
   assert.equal(w.outbox.length, 2);
 });
+
+test("the admin corrects a school, and everyone who has it keeps it", async () => {
+  const w = await makeWorld();
+  const admin = await signedIn(w, ADMIN_EMAIL);
+  const dana = await signedIn(w, "dana@example.com");
+  const { id } = (await admin.api("admin_overview")).data.schools.find((s) => s.name === "Maple Street School");
+  const edit = (b, more) => b.api("admin_edit_school", { id, name: "Maple Street Elementary", city: "Brooklyn", state: "NY", school_zip: "11201", ...more });
+  assert.equal((await edit(dana)).status, 404, "the admin alone");
+  assert.equal((await edit(admin, { school_zip: "00000" })).data.reason, "zip");
+  assert.equal((await edit(admin, { name: "" })).data.reason, "school");
+  assert.equal((await edit(admin, { name: "lincoln middle school" })).data.reason, "same_school");
+  assert.equal((await edit(admin)).status, 200);
+  assert.ok((await dana.get("/auth/me")).data.me.schools.some((s) => s.id === id && s.name === "Maple Street Elementary"));
+  assert.equal(Math.round((await w.one("select lat from schools where id = $1", [id])).lat * 100), 4069, "and it moves with its ZIP code");
+  const pending = (await admin.api("admin_overview")).data.school_requests[0];
+  assert.equal((await edit(admin, { id: pending.id, name: "Parkside School" })).status, 200);
+  assert.equal((await admin.api("admin_overview")).data.school_requests[0].school, "Parkside School", "still pending");
+});

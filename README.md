@@ -92,7 +92,7 @@ sends. Nothing else needs to be installed. The data resets when it stops.
   not listed can be added. It is on their profile at once, marked pending,
   and offered to others when the admin approves it.
 * **Admin** comes in tabs: waitlist, schools, people and reports. Each is a
-  table to search, filter and sort. Approve schools, read reports, hide a sitter, suspend an
+  table to search, filter and sort. School details can be corrected there. Approve schools, read reports, hide a sitter, suspend an
   account, approve people waiting, name leads.
 
 ## Setup

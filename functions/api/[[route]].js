@@ -61,6 +61,7 @@ const ACTIONS = new Map(Object.entries({
 const ADMIN = new Map(Object.entries({
   admin_overview: "sbs_admin_overview",
   admin_add_school: "sbs_admin_add_school",
+  admin_edit_school: "sbs_admin_edit_school",
   admin_decide_school: "sbs_admin_decide_school",
   admin_approve: "sbs_admin_approve",
   admin_set_lead: "sbs_admin_set_lead",
@@ -106,6 +107,7 @@ const SAY = {
   self: "That is your own account.",
   reason: "Say what happened.",
   zip: "That ZIP code was not found.",
+  same_school: "There is already a school with that name in that city.",
   school: "Enter the school's name, city, state and ZIP code.",
   range: "Choose a first and a last date within the next year.",
   days: "Choose at least one day of the week.",
@@ -150,7 +152,7 @@ export async function onRequest(context) {
     Object.assign(body, place);
   }
   // A school is placed by its ZIP code, and the ones to choose from are near one.
-  const code = action === "schools" ? body.near : action === "add_school" || action === "admin_add_school" ? body.school_zip : "";
+  const code = action === "schools" ? body.near : ["add_school", "admin_add_school", "admin_edit_school"].includes(action) ? body.school_zip : "";
   if (code !== "") {
     const at = zipPoint(code);
     if (!at && action !== "schools") return json({ error: SAY.zip, reason: "zip" }, 400, who.setCookies);

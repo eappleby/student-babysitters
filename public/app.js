@@ -755,9 +755,9 @@ function loginPage() {
 }
 
 const STATES = "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split(" ");
-const schoolFields = (name = "school", zip = "") => field("School name", '<input type="text" name="' + name + '" maxlength="120" required>') +
-  field("City", '<input type="text" name="city" maxlength="80" required>') + '<div class="row">' +
-  field("State", '<select name="state" required><option value=""></option>' + options(STATES.map((s) => [s, s])) + "</select>") +
+const schoolFields = (name = "school", zip = "", is = {}) => field("School name", '<input type="text" name="' + name + '" maxlength="120" required value="' + esc(is.name) + '">') +
+  field("City", '<input type="text" name="city" maxlength="80" required value="' + esc(is.city) + '">') + '<div class="row">' +
+  field("State", '<select name="state" required><option value=""></option>' + options(STATES.map((s) => [s, s]), is.state) + "</select>") +
   field("School ZIP code", '<input type="text" name="school_zip" inputmode="numeric" maxlength="5" required value="' + esc(zip) + '">') + "</div>";
 
 // ---- finding a sitter: where, when and who ----
@@ -2283,14 +2283,14 @@ async function adminPage(tab) {
   const waitlist = (d.offers.length ? '<section class="offers"><h2>Offers to lead</h2>' + d.offers.map((f) => '<div class="item"><p class="names"><strong>' + person(f.person) + "</strong>, " + esc(f.school) + (f.person.by_link ? ". Not approved yet." : "") + "</p>" +
     '<div class="actions">' + button("Make lead", f.person.name, 'data-lead="' + esc(f.person.id) + '" data-at="' + esc(f.school_id) + '" data-on="1"', " primary") +
     button("Decline", f.person.name, 'data-lead="' + esc(f.person.id) + '" data-at="' + esc(f.school_id) + '"') + "</div></div>").join("") + "</section>" : "") + waiting;
-  const schools = adminTable("schools", ["School", "City", "State", "Families", "Lead", "Status"], d.school_requests.map((q) => ({
-      cells: [esc(q.school), esc(q.city), esc(q.state), esc(q.families), "", ['<span class="mark wait">Pending</span>' + (q.by ? '<span class="sub block-line names">Added by ' + person(q.by) + "</span>" : ""), "0"]],
-      does: button("Approve", q.school, 'data-school="' + esc(q.id) + '" data-ok="1"', " primary") + button("Decline", q.school, 'data-school="' + esc(q.id) + '"'), is: { status: "pending", lead: "no", state: q.state } }))
+  const schools = adminTable("schools", ["School", "City", "State", "ZIP code", "Families", "Lead", "Status"], d.school_requests.map((q) => ({
+      cells: [esc(q.school), esc(q.city), esc(q.state), esc(q.zip), esc(q.families), "", ['<span class="mark wait">Pending</span>' + (q.by ? '<span class="sub block-line names">Added by ' + person(q.by) + "</span>" : ""), "0"]],
+      does: button("Approve", q.school, 'data-school="' + esc(q.id) + '" data-ok="1"', " primary") + button("Decline", q.school, 'data-school="' + esc(q.id) + '"') + button("Edit", q.school, 'data-edit-school="' + esc(q.id) + '"'), is: { status: "pending", lead: "no", state: q.state } }))
       .concat(d.schools.map((x) => ({
-        cells: [esc(x.name) + (x.district ? '<span class="sub block-line">' + esc(x.district) + "</span>" : ""), esc(x.city), esc(x.state), esc(x.families),
+        cells: [esc(x.name), esc(x.city), esc(x.state), esc(x.zip), esc(x.families),
           x.leads.map((l) => '<span class="lead-row"><span class="names">' + person(l) + '</span><button type="button" class="linkish" data-lead="' + esc(l.id) + '" data-at="' + esc(x.id) + '">Remove<span class="sr"> ' + esc(l.name) + " as lead</span></button></span>").join(""), ["Listed", "1"]],
-        does: x.leads.some((l) => l.id === S.me.id) ? "" : button("Lead it myself", x.name, 'data-lead="' + esc(S.me.id) + '" data-at="' + esc(x.id) + '" data-on="1"'), is: { status: "listed", lead: x.leads.length ? "yes" : "no", state: x.state } }))),
-    { top: '<button type="button" class="btn" id="new-school">Add a school</button>', order: [[5, "asc"], [0, "asc"]], none: "No schools yet.", filters: [["status", "Status", [["pending", "Pending"], ["listed", "Listed"]]], ["lead", "Lead", [["yes", "Has a lead"], ["no", "No lead"]]], ["state", "State", uniq(d.schools.concat(d.school_requests).map((x) => x.state))]] });
+        does: (x.leads.some((l) => l.id === S.me.id) ? "" : button("Lead it myself", x.name, 'data-lead="' + esc(S.me.id) + '" data-at="' + esc(x.id) + '" data-on="1"')) + button("Edit", x.name, 'data-edit-school="' + esc(x.id) + '"'), is: { status: "listed", lead: x.leads.length ? "yes" : "no", state: x.state } }))),
+    { top: '<button type="button" class="btn" id="new-school">Add a school</button>', order: [[6, "asc"], [0, "asc"]], none: "No schools yet.", filters: [["status", "Status", [["pending", "Pending"], ["listed", "Listed"]]], ["lead", "Lead", [["yes", "Has a lead"], ["no", "No lead"]]], ["state", "State", uniq(d.schools.concat(d.school_requests).map((x) => x.state))]] });
   const STANDS = { active: "Active", waiting: "Waiting", suspended: "Suspended" };
   const stands = (p) => (p.status === "suspended" ? "suspended" : p.waiting ? "waiting" : "active");
   const people = adminTable("people", ["Name", "Email", "Invited or approved by", "Sitters", "Joined", "Last here", "Status"], d.people.map((p) => ({
@@ -2332,9 +2332,19 @@ async function adminPage(tab) {
           work: async (v) => { await api("admin_close_report", { id: b.dataset.closeReport, note: v.note }); toast("Closed"); render(); },
         }));
       }
+      for (const b of $$("[data-edit-school]")) b.addEventListener("click", () => {
+        const id = b.dataset.editSchool;
+        const x = d.schools.concat(d.school_requests.map((q) => ({ ...q, name: q.school }))).find((y) => y.id === id);
+        dialog({
+          title: "Edit " + x.name,
+          body: schoolFields("name", x.zip, x),
+          submit: "Save",
+          work: async (v) => { await api("admin_edit_school", { id, ...v }); toast("Saved"); render(); },
+        });
+      });
       $("#new-school").addEventListener("click", () => dialog({
         title: "Add a school",
-        body: schoolFields("name") + field("District", '<input type="text" name="district" maxlength="120">', "Optional"),
+        body: schoolFields("name"),
         submit: "Add school",
         work: async (v) => { await api("admin_add_school", v); toast("Added"); render(); },
       }));

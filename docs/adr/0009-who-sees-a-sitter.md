@@ -31,6 +31,5 @@ Only the parent is told the setting.
 * The default is every member. For a site that lists minors, starting
   each new sitter at schools and known parents is the more careful
   choice, at the cost of fewer sitters showing while the site is small.
-* There is no school district choice. The schools table has the district,
-  so it is one more value if wanted.
+* There is no school district choice. Schools have no district.
 * Narrowing the choice does not close conversations already open.
