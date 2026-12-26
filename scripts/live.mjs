@@ -3,10 +3,11 @@
 //
 //   npm run live               check, then db, auth, keys and deploy in order
 //   npm run live check         what is filled in, and which accounts answer
-//   npm run live db            apply new files in supabase/migrations
+//   npm run live db            apply new files in supabase/migrations, and set the daily reminders
 //   npm run live auth          send the settings in supabase/config.toml
 //   npm run live keys          send the site's settings to Cloudflare
 //   npm run live deploy        deploy main again, so new keys take effect
+//   npm run live prune         delete earlier deployments, which stay up at addresses of their own
 //   npm run live link EMAIL    print a sign-in link, for before email works
 //
 // It reads .env. The two access tokens there decide which Supabase and
@@ -57,6 +58,12 @@ async function serviceKey() {
   if (!key) stop("The project has no secret key. Make one under Project Settings, API Keys.");
   return key.api_key;
 }
+/** The key Supabase means for browsers. The site never uses it, and it is asked for only to see that it opens nothing. */
+async function publicKey() {
+  const resp = await fetch("https://api.supabase.com/v1/projects/" + ref + "/api-keys?reveal=true", { headers: { Authorization: "Bearer " + env.SUPABASE_ACCESS_TOKEN } });
+  const keys = resp.ok ? await resp.json() : [];
+  return (keys.find((k) => k.type === "publishable" && k.api_key) || keys.find((k) => k.name === "anon" && k.api_key) || {}).api_key;
+}
 /** Cloudflare's own API, for the Pages project. */
 async function pages(at = "", init = {}) {
   need("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID");
@@ -77,6 +84,13 @@ const steps = {
     console.log("Supabase    the token opens " + ref);
     const r = await supabase(key, "/rest/v1/rpc/sbs_link_card", { p_token: "" });
     console.log("Database    " + (r.ok ? "the tables and functions are there" : r.status === 404 ? "empty. npm run live db fills it" : "answered " + r.status));
+    // The key anyone may hold has to open nothing.
+    const open = await publicKey();
+    if (open) {
+      const table = await fetch("https://" + ref + ".supabase.co/rest/v1/accounts?select=id&limit=1", { headers: asService(open) });
+      const fn = await supabase(open, "/rest/v1/rpc/sbs_link_card", { p_token: "" });
+      console.log("Public key  " + (table.ok || fn.ok ? "OPENS THE DATABASE. Take the site down and run npm run live db" : "opens nothing, as it should"));
+    }
     const repo = repoOf(await pages());
     console.log("Cloudflare  " + (repo ? "deploys " + repo + " on every push" : "the project is not connected to GitHub, so a push does nothing. See README.md, Setup"));
     const gone = SITE_NEEDS.filter((n) => !env[n]);
@@ -93,6 +107,12 @@ const steps = {
   async db() {
     need("SUPABASE_ACCESS_TOKEN", "SUPABASE_PROJECT_REF");
     run("supabase", ["db", "push", "--remote=" + ref]);
+    // Supabase's scheduler calls the site through the morning. Each reminder goes once, so more calls only catch what one missed.
+    const query = "create extension if not exists pg_cron; create extension if not exists pg_net; " +
+      "select cron.schedule('sbs-daily', '*/10 15-18 * * *', $job$select net.http_post(url := '" + site.replace(/[^\w:/.-]/g, "") + "/tasks/daily', body := '{}'::jsonb)$job$);";
+    const r = await fetch("https://api.supabase.com/v1/projects/" + ref + "/database/query", { method: "POST", headers: { Authorization: "Bearer " + env.SUPABASE_ACCESS_TOKEN, "Content-Type": "application/json" }, body: JSON.stringify({ query }) }).catch(() => null);
+    if (r && r.ok) console.log("\nReminders go out each morning from " + site + ".");
+    else console.log("\nThe database is up to date, but the daily reminders were not set" + (r ? " (" + r.status + "). " + (await r.text()).slice(0, 300) : ".") + "\nIn Supabase, turn on pg_cron and pg_net under Database, Extensions, then run npm run live db again.");
   },
   async auth() {
     need("SUPABASE_ACCESS_TOKEN", "SUPABASE_PROJECT_REF");
@@ -112,6 +132,18 @@ const steps = {
     body.set("branch", project.production_branch);
     await pages("/deployments", { method: "POST", body });
     console.log("\nDeploying " + project.production_branch + " from " + repoOf(project) + ". It takes a minute or two.");
+  },
+  async prune() {
+    const now = (await pages()).canonical_deployment;
+    if (!now) stop("Cloudflare did not say which deployment is live, so nothing was deleted.");
+    let gone = 0;
+    // Each pass takes the first page, since deleting moves the rest up.
+    for (let pass = 0; pass < 40; pass++) {
+      const old = (await pages("/deployments?per_page=25")).filter((d) => d.id !== now.id && d.created_on < now.created_on);
+      if (!old.length) break;
+      for (const d of old) { await pages("/deployments/" + d.id + "?force=true", { method: "DELETE" }); gone++; }
+    }
+    console.log("Deleted " + gone + " earlier deployments. The live one, " + now.short_id + ", stays.");
   },
   async link() {
     const email = String(process.argv[3] || "").trim().toLowerCase();

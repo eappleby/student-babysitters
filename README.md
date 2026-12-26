@@ -25,6 +25,7 @@ sends. Nothing else needs to be installed. The data resets when it stops.
 | --- | --- |
 | `public/` | The site: `index.html`, `style.css`, `app.js`, the font and icons. The only folder that is published. |
 | `public/privacy.html`, `public/terms.html` | The Privacy Policy and Terms of Service, as plain pages. |
+| `public/demo.js` | The demo at `/demo`, linked from the homepage. |
 | `functions/` | Cloudflare Pages Functions: the login, the API, the emails, looking up an address, the security headers. |
 | `supabase/migrations/` | The tables and the database functions that enforce who sees what. |
 | `supabase/config.toml`, `wrangler.toml` | The live projects' settings that are not secret. |
@@ -207,13 +208,47 @@ On The Vine Media, LLC is the company in both. They were written on
   anyone can reach the company, and it is in both pages. Cloudflare's Email
   Routing forwards it to any inbox for free, once the domain is there.
 * The policy promises an answer within 30 days to anyone who asks for their
-  information, or to have it corrected or deleted. There is no button for
-  it. To delete an account, delete its row in `accounts` in Supabase, which
-  takes everything tied to it, then the user under Authentication. Delete
-  the address from `invitations`, `join_requests`, `school_requests`,
-  `referral_asks` and `link_visits` too.
+  information, or to have it corrected or deleted. Members delete their own
+  account in Profile. Someone who was invited or joined and never signed in
+  has no account: delete their address from `invitations`, `join_requests`,
+  `referral_asks` and `link_visits`.
 * Change the date at the top of a page when you change it, and tell members
   when it matters.
+
+## Security
+
+[docs/security.md](docs/security.md) has what the site protects, what was found
+and fixed, what code cannot fix, and what to do when something goes wrong.
+Run `npm run live prune` after a push that fixes something, and
+`npm run live check` to see that Supabase's public key opens nothing.
+
+## Sits
+
+* **Times.** An end by 4 in the morning that is not after its start is the
+  next day's. A date with a sit on it stays open for the rest of its hours.
+* **Repeats.** Up to 12 weeks in one request: one conversation and one
+  answer, then each date can be changed or canceled alone.
+* **Changes.** Free until a request is accepted. After that the other parent
+  has to agree.
+* **For the sit.** The address, an emergency contact, allergies and bedtime.
+  The sitter's parent sees them from accepting until the day after.
+* **Reminders.** `npm run live db` has Supabase's scheduler call
+  `/tasks/daily` every 10 minutes from 15:00 to 18:59 UTC. Both parents hear
+  the day before a sit, and the one who hired is asked how it went after.
+  Each goes out once. In Supabase, Integrations, Cron shows whether it ran.
+  Run `npm run live db` again after setting `CANONICAL_URL`.
+* **Two parents.** The second signs in with an email of their own to the same
+  account. Only the first can delete it or change who the second is.
+* **Blocking.** Works both ways. Only the one who did it is told.
+
+## The demo
+
+`/demo` is the real site on made up families, with nobody signed in. It
+runs in the visitor's browser. Nothing is sent or kept, and a reload starts
+it over. The visitor is Alex, who hires sitters and has one of her own. A
+request is accepted after five seconds, since nobody is there to answer it.
+Inviting, sharing, reporting and saving the profile are refused. The
+families are at the top of `public/demo.js`.
 
 ## Testing
 
@@ -269,7 +304,8 @@ By the OWASP Top 10:
   No student photos or last names. Joining shows no students until someone
   who knows the parent approves them. Email addresses are never shown, and a
   phone number only after a request is accepted. A home address is seen
-  by its owner alone, and how far a sitter goes by their parent alone.
+  by its owner alone, the address of a sit by the sitter's parent once they
+  accept, and how far a sitter goes by their parent alone.
   A link opens one sitter, never the rest. Daily limits on invitations, requests, messages, reports, contact
   checks and address lookups.
 * **Security misconfiguration.** Only `public/` is published. Row level
@@ -297,9 +333,6 @@ By the OWASP Top 10:
 ## Not built yet
 
 * The yearly fee for families who hire
-* Changing an email address, and deleting one's own account
+* Changing an email address
 * Limiting a sitter to certain streets. Distance and ZIP codes are built.
-* Notifications beyond the number on Messages
-* Requesting the free part of a date that is partly taken. The search finds
-  the sitter, but their calendar strikes out the whole date.
-* Sits that run past midnight
+* Notifications on a phone. Email and the number on Messages are what there is

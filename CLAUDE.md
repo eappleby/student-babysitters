@@ -191,8 +191,16 @@ Later that day:
 * A privacy policy and terms, with On The Vine Media, LLC as the company,
   clear that the site is for parents and other adults 18 and over
   (2026-12-26).
+* A demo linked from the homepage, to get a feel for the site before
+  joining (2026-12-26).
+* All ten things found missing: blocking a parent, details for the sit,
+  reminders, deleting an account, sits past midnight, dates partly taken,
+  changing a request, repeat sits, a calendar file, and a second parent
+  (2026-12-26).
+* Very secure, since there is information about minors, after an
+  adversarial review (2026-12-26).
 
-See ADR 8 to ADR 18.
+See ADR 8 to ADR 21.
 
 ## Architecture
 
@@ -243,6 +251,10 @@ See ADR 8 to ADR 18.
   Supabase sends none itself: a new free project cannot change its email. A database function asks
   for an email by returning `_mail`. The API sends it and strips it, so it
   never reaches the browser. An email never contains what a parent wrote.
+  It says plainly who would like what and when, with no more than two or
+  three short sentences, and its button names what to do. An email to
+  someone who may not be a member links to `/login#email=`, which fills in
+  the form and is taken out of the address bar.
 * `supabase/migrations/` holds the tables and every `sbs_` function. See
   ADR 2 for why the functions are the only way in.
 * Every id is `sbs_id('sitr')`: a 4 letter prefix, an underscore and 16
@@ -422,6 +434,36 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   lets them load. Anything new that is collected, shown to other members or
   sent to another company goes in `privacy.html` in the same change. A fee
   changes Money in `terms.html`. See ADR 18.
+* A time span is two clock times. Never compare them as text or subtract
+  them: use `endOf()` and `hoursBetween()` on the page, `sbs_span_ok()`,
+  `sbs_mins()` and `sbs_stretch()` in the database, since a sit may end the
+  next morning. `sbs_free()` says what is open on a date.
+* Sits asked for together share `requests.series`, the id of the first,
+  which holds the conversation and who has read it. Use `sbs_touch()` to
+  mark it new and `sbs_tell()` for the email.
+* An account may have two parents. `p_me` is the account. Which parent it is
+  arrives in `p ->> '_by'`, which only the API sets. Ask `sbs_owner()`
+  before anything that could take the account away.
+* `requests.address` and `requests.info` are where a child is and what they
+  are allergic to. They go to the sitter's parent after accepting, never in
+  an email, and `sbs_daily()` empties them. Keep it so.
+* Emails go through `deliverAll()`, which adds the second parent.
+* A plpgsql function is not checked until it runs, so a dropped table shows
+  only when it is called. Test every branch.
+* **Read docs/security.md before touching who sees what.** Measure distance
+  only through `sbs_in_area()`, never from `lat` and `lng`. Who opens a page
+  kept for parents someone knows is `sbs_trusts()`, not `sbs_knows()`. A new
+  list or page of students calls `sbs_look()`. A new field on a student's
+  page goes through `sbs_reach()`. A name in an email goes through
+  `oneLine()`. Every new action goes in `tests/attack.test.mjs`.
+* `/demo` is `app.js` with `BASE` set to `/demo` and `demo.js` answering
+  `send()`. Read the address with `here()`, move with `go()`, and put `BASE`
+  in front of anything given to `history` directly, or the demo breaks out.
+  Call the site only through `api()` or `send()`. When an answer from a
+  function gains or loses a field, change `demo.js` too:
+  `tests/demo.test.mjs` fails until they match. Its people, schools and town
+  are invented and its phone numbers start 555. Keep them so. What would
+  reach a real person is refused there, not pretended. See ADR 19.
 * `agree()` is the line over the button on Join and Welcome that says the
   reader is 18 or older and accepts both. Every new account passes Welcome.
   Which version someone accepted is not recorded.
@@ -473,9 +515,8 @@ and README.md. Evan runs it. Do not run it for him. See ADR 15.
 
 ## Not built yet
 
-The yearly fee for families who hire (Stripe), changing an email, deleting one's own account, paging past 500 sitters, limiting a
-sitter to certain streets, sits that run past midnight, and notifications
-beyond the number on Messages.
+The yearly fee for families who hire (Stripe), changing an email, paging past 500 sitters, limiting a sitter to certain
+streets, and notifications on a phone.
 
 ## Keep documentation current
 

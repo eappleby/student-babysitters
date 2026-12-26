@@ -11,8 +11,8 @@
 // A function may ask for an email, or a list of them, by returning _mail.
 // They are sent from here and never reach the browser.
 
-import { configured, json, readBody, rpc, sameOrigin, whoIs, forget } from "../_auth.js";
-import { deliver } from "../_mail.js";
+import { configured, json, readBody, rpc, sameOrigin, whoIs, forget, clearCookies, authFetch } from "../_auth.js";
+import { deliverAll } from "../_mail.js";
 import { placeFor, suggest, zipPoint } from "../_geo.js";
 
 const ACTIONS = new Map(Object.entries({
@@ -55,6 +55,16 @@ const ACTIONS = new Map(Object.entries({
   match_contacts: "sbs_match_contacts",
   member: "sbs_member",
   report: "sbs_report",
+  change_request: "sbs_change_request",
+  answer_change: "sbs_answer_change",
+  set_sit: "sbs_set_sit",
+  block: "sbs_block",
+  know: "sbs_know",
+  drop_referral: "sbs_drop_referral",
+  add_partner: "sbs_add_partner",
+  partner_agree: "sbs_partner_agree",
+  remove_partner: "sbs_remove_partner",
+  delete_account: "sbs_delete_account",
 }));
 
 // Only for an address in SUPERADMIN_EMAILS.
@@ -112,9 +122,17 @@ const SAY = {
   range: "Choose a first and a last date within the next year.",
   days: "Choose at least one day of the week.",
   hours: "Choose a start and a later end.",
-  link: "This link is no longer in use. Ask the family for a new one.",
+  link: "This link is not in use. Check with the family who sent it.",
   by_link: "You can do that once someone who knows you has approved you.",
   unconfirmed: "Confirm this parent first.",
+  reach: "Leave out phone numbers, email addresses and links. Parents write to each other here.",
+  last_name: "Use a first name only.",
+  schools: "An account can have 5 schools and add 3 new ones in a month.",
+  taken: "There is already a sit then.",
+  same: "That is when it is now.",
+  blocked: "You cannot message this parent.",
+  owner: "Only the parent who made this account can do that.",
+  has_account: "That email already has an account of its own here.",
 };
 
 const STATUS = { signed_out: 401, not_found: 404, link: 404, slow_down: 429, busy: 429, geocoder: 503 };
@@ -158,6 +176,9 @@ export async function onRequest(context) {
     if (!at && action !== "schools") return json({ error: SAY.zip, reason: "zip" }, 400, who.setCookies);
     Object.assign(body, at || {});
   }
+  // Two parents may share an account, and some functions care which of them it is. Only this says so.
+  for (const k of Object.keys(body)) if (k.startsWith("_")) delete body[k];
+  body._by = who.email;
   const r = await rpc(env, fn, { p_me: who.accountId, p: body });
   if (r.error || !r.data || typeof r.data !== "object") {
     return json({ error: "That could not be done. Try again later." }, 503, who.setCookies);
@@ -170,8 +191,20 @@ export async function onRequest(context) {
     return json({ error: SAY[out.reason] || "That could not be done.", reason: out.reason }, STATUS[out.reason] || 400, who.setCookies);
   }
   if (mail.length) {
-    const sending = Promise.all(mail.map((m) => deliver(env, request, m)));
+    const sending = deliverAll(env, request, mail);
     if (context.waitUntil) context.waitUntil(sending); else await sending;
   }
+  if (action === "remove_partner" || action === "delete_account") forget();
+  if (action === "delete_account") {
+    for (const email of out._gone || []) await dropLogin(env, email);
+    return json({ ok: true }, 200, clearCookies());
+  }
   return json(out, 200, who.setCookies);
+}
+
+/** Deletes someone's sign-in from Supabase Auth, which names a user only by an id. Making a link says which. */
+async function dropLogin(env, email) {
+  const user = await authFetch(env, "admin/generate_link", { method: "POST", body: { type: "magiclink", email } }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (user && /^[0-9a-f-]{36}$/.test(user.id || "")) await authFetch(env, "admin/users/" + user.id, { method: "DELETE" }).catch(() => {});
+  else console.error("A deleted member's sign-in is still in Supabase Auth.");
 }

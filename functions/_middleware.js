@@ -22,6 +22,17 @@ export function canonicalTarget(requestUrl, method, canonical) {
   return site.origin + url.pathname + url.search;
 }
 
+/**
+ * Whether this is an earlier or a preview deployment, which Pages keeps up
+ * for good at an address with one more label. Old code should not go on
+ * reaching the live database, so nothing there answers.
+ */
+export function retired(requestUrl) {
+  const url = new URL(requestUrl);
+  const host = url.hostname.toLowerCase();
+  return host.endsWith(".pages.dev") && host.split(".").length > 3 && /^\/(api|auth|tasks)\//.test(url.pathname);
+}
+
 export const SECURITY_HEADERS = {
   "Content-Security-Policy": [
     "default-src 'none'",
@@ -38,6 +49,7 @@ export const SECURITY_HEADERS = {
   ].join("; "),
   "Strict-Transport-Security": "max-age=63072000; includeSubDomains",
   "X-Content-Type-Options": "nosniff",
+  "Cross-Origin-Resource-Policy": "same-origin",
   "X-Frame-Options": "DENY",
   "Referrer-Policy": "same-origin",
   "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
@@ -48,11 +60,11 @@ export const SECURITY_HEADERS = {
 export async function onRequest({ request, env, next }) {
   const target = canonicalTarget(request.url, request.method, env.CANONICAL_URL);
   if (target) return Response.redirect(target, 301);
-  const got = await next();
+  const got = retired(request.url) ? new Response('{"error":"Not found."}', { status: 404, headers: { "Content-Type": "application/json" } }) : await next();
   const resp = new Response(got.body, got);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) resp.headers.set(k, v);
   // Signed in pages hold other families' details. Nothing outside the static files is kept.
   const path = new URL(request.url).pathname;
-  if (path.startsWith("/api/") || path.startsWith("/auth/") || path.startsWith("/s/")) resp.headers.set("X-Robots-Tag", "noindex");
+  if (path.startsWith("/api/") || path.startsWith("/auth/") || path.startsWith("/s/") || /^\/demo(\/|$)/.test(path)) resp.headers.set("X-Robots-Tag", "noindex");
   return resp;
 }

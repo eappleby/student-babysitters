@@ -57,6 +57,37 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await open("/");
   await page.click(".asked summary >> nth=2");
   await check("home");
+  // The demo, from the homepage's link: find a sitter, ask, and be answered. Nothing may reach the site.
+  const reached = [];
+  const hear = (r) => { if (/\/(api|auth)\//.test(r.url())) reached.push(r.url()); };
+  page.on("request", hear);
+  await page.click(".hero-card a[href='/demo']");
+  await page.waitForSelector(".tile");
+  await check("demo-sitters");
+  await page.click(".tile h2 a >> text=Theo");
+  await page.waitForSelector("#cal button:not([disabled])");
+  await check("demo-sitter");
+  await page.click("#b-day");
+  await page.click("dialog .day:not([disabled]) >> nth=1");
+  await page.selectOption("#b-start", { index: 2 });
+  await page.selectOption("#b-end", { index: 3 });
+  await page.click("#b-kids");
+  await page.click("#b-who button:not([disabled]) >> nth=0");
+  await page.click("#ask");
+  await page.click("dialog label:has(input[name=animals][value=no])");
+  await page.click("dialog button[type=submit]");
+  await page.waitForSelector(".status.accepted", { timeout: 15000 });
+  await check("demo-accepted");
+  await page.click("#tab-sit");
+  await check("demo-for-the-sit");
+  await page.click("#tab-details");
+  await check("demo-details");
+  await page.click("#move");
+  await check("demo-move");
+  await page.click("dialog [data-close]");
+  for (const [to, name] of [["requests", "demo-messages"], ["family", "demo-family"], ["invites", "demo-invites"], ["hired", "demo-hired"], ["account", "demo-account"]]) { await open("/demo/" + to); await check(name); }
+  page.off("request", hear);
+  for (const url of reached) problems.push(size + " demo: reached the site: " + url);
   await open("/no/such/page");
   await check("not-found");
   for (const doc of ["privacy", "terms"]) {

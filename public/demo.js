@@ -1,0 +1,351 @@
+// Student Babysitters. The demo at /demo: the real pages, answered by this
+// file in place of the server. app.js loads it only there, and sends it
+// everything it would have sent the site.
+//
+// Every family here is made up, in a town that does not exist. Nothing
+// leaves the browser and nothing is kept: a reload starts it over. Each
+// answer has the shape the real one has, which tests/demo.test.mjs checks
+// against the real functions.
+
+(() => {
+"use strict";
+
+const pad = (n) => String(n).padStart(2, "0");
+const ymd = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+const dayFrom = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return ymd(d); };
+const dow = (day) => { const [y, m, d] = day.split("-").map(Number); return new Date(y, m - 1, d).getDay(); };
+const ago = (days, hours = 0) => new Date(Date.now() - days * 864e5 - hours * 36e5).toISOString();
+const mins = (t) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+const clock = (m) => pad(Math.floor(m / 60) % 24) + ":" + pad(m % 60);
+// An end by 4 in the morning that is not after its start is the next day's.
+const endOf = (start, end) => mins(end) + (end <= start && end <= "04:00" && start >= "06:00" ? 1440 : 0);
+const copy = (x) => JSON.parse(JSON.stringify(x));
+const sum = (who) => Object.values(who || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+
+// An id is a 4 letter prefix and 16 letters or digits, as on the site.
+let made = 0;
+const id = (kind, name) => kind + "_" + (name || "New" + (++made)).padEnd(16, "0");
+class No extends Error { constructor(says, status = 400) { super(says); this.status = status; } }
+
+const HOME = "24 Cedar Lane, Fairview";
+const school = (name) => ({ id: id("schl", name.replace(/ /g, "").slice(0, 16)), city: "Fairview", name, state: "NY" });
+const ELEMENTARY = school("Fairview Elementary");
+const MIDDLE = school("Cedar Hill Middle School");
+const HIGH = school("Lakeview High School");
+
+const people = {};
+const adult = (key, name, joined, schools, by) => { people[key] = { id: id("acct", key), name, phone: "555 555 01" + (10 + Object.keys(people).length), since: ago(joined), schools, by }; };
+adult("Alex", "Alex Morgan", 120, [ELEMENTARY, MIDDLE], "Priya");
+adult("Priya", "Priya Raman", 200, [ELEMENTARY], "Marcus");
+adult("Marcus", "Marcus Bell", 240, [MIDDLE, HIGH], "Leah");
+adult("Leah", "Leah Novak", 260, [HIGH], "Marcus");
+adult("Tomas", "Tomas Rivera", 150, [MIDDLE], "Leah");
+adult("Hannah", "Hannah Cole", 90, [ELEMENTARY, HIGH], "Alex");
+adult("Joan", "Joan Whitaker", 75, [HIGH], "Hannah");
+adult("Wei", "Wei Zhang", 14, [MIDDLE, HIGH], "Priya");
+const ME = people.Alex;
+const KNOWN = new Set([people.Priya.id, people.Hannah.id]);
+const personOf = (a) => ({ id: a.id, name: a.name, by_link: false });
+const byId = (key) => Object.values(people).find((a) => a.id === key);
+
+const me = { zip: "", role: "family", email: "alex@example.com", phone: ME.phone, start: null, notify: true, address: HOME, by_link: false, located: true, welcomed: true, owner: true, agreed: true, partner: null };
+const blocked = new Set();
+// What Alex last told a sitter, which starts off the next request.
+let info = { contact: "Ruth next door, 555 555 0150", health: "Sam is allergic to peanuts. The epinephrine pen is on top of the fridge.", routine: "Pasta at 6. Teeth, two books, lights out at 8.", other: "" };
+
+const week = (school, friday, weekend) => ({ 0: weekend, 1: school, 2: school, 3: school, 4: school, 5: friday, 6: weekend });
+const ALL_STEPS = ["name", "kind", "kids", "price", "area", "hours", "training", "about", "seen"];
+const BLANK = { pronouns: "", avatar: "bear", color: "sky", parent_is: "parent", rate: null, rate_extra: 0, ages: [], max_kids: 2, max_hours: 4, training: [], training_on: {}, training_other: [],
+  helps: [], skills: "", needs_ride: false, about: "", hours: {}, days: [], travel_miles: 1, zips: [], visible_to: "everyone", paused: false, hidden: false, draft: false, steps: ALL_STEPS, sits: 0, families: 0, repeat: 0, recs: [] };
+const rec = (author, relation, days, note) => ({ id: id("reco"), author: people[author], relation, note, at: ago(days) });
+const sitters = [
+  { first_name: "Nora", parent: people.Leah, parent_is: "mom", pronouns: "she", grade: 11, level: "sitter", avatar: "rabbit", color: "butter", rate: 20, rate_extra: 4, max_kids: 3, max_hours: 8,
+    ages: ["infant", "toddler", "preschool", "school", "older"], training: ["course", "cpr", "first_aid", "epinephrine"], training_on: { cpr: "2026-05-16", course: "2025-06-28" }, helps: ["bedtime", "dinner"], skills: "Drives, infant care",
+    about: "Nora wants to be a pediatric nurse. She helps in the baby room at the community center and drives herself.", hours: week(["17:00", "22:00"], ["17:00", "23:30"], ["12:00", "23:30"]), sits: 14, families: 5, repeat: 5,
+    recs: [rec("Hannah", "hired", 8, "Nora handled our baby's bottle and nap without a single text to me."), rec("Tomas", "hired", 40, "Three kids, one dog, and everyone was asleep when we got home.")] },
+  { first_name: "Theo", parent: people.Joan, parent_is: "grandmother", pronouns: "he", grade: 12, level: "sitter", avatar: "bear", color: "sky", rate: 22, rate_extra: 3, max_kids: 4, max_hours: 6,
+    ages: ["toddler", "preschool", "school", "older"], training: ["course", "cpr", "first_aid"], training_other: [{ name: "Lifeguard", on: "2026-06-20" }], helps: ["homework", "bedtime", "dinner"], skills: "Lifeguard, swim team, good at math",
+    about: "Theo has sat for the families on our street since 9th grade. He is a lifeguard in the summer and very hard to rattle.", hours: week(["17:30", "22:00"], ["17:00", "23:00"], ["10:00", "23:00"]), sits: 9, families: 4, repeat: 3,
+    recs: [rec("Hannah", "neighbor", 20, "He grew up next door. Kind, on time, and my boys think he is a superhero.")] },
+  { first_name: "Zoe", parent: people.Marcus, parent_is: "dad", pronouns: "she", grade: 9, level: "sitter", avatar: "owl", color: "lilac", rate: 16, rate_extra: 2, max_kids: 2, max_hours: 5, needs_ride: true,
+    ages: ["preschool", "school", "older"], training: ["course", "cpr"], helps: ["homework", "bedtime"], skills: "Violin, speaks Spanish",
+    about: "Zoe plays violin and is happy to help with homework and practice. She has watched her little brother since she was twelve.", hours: week(["17:00", "21:30"], ["17:00", "23:00"], ["12:00", "23:00"]), sits: 6, families: 3, repeat: 2,
+    recs: [rec("Priya", "hired", 25, "Calm at bedtime, and she left the kitchen cleaner than she found it.")] },
+  { first_name: "Eli", parent: people.Tomas, parent_is: "dad", pronouns: "he", grade: 8, level: "with_adult", avatar: "frog", color: "mint", rate: 12, rate_extra: 2, max_kids: 2, max_hours: 4,
+    ages: ["toddler", "preschool", "school", "older"], training: ["cpr"], helps: ["homework"], skills: "Soccer, building sets",
+    about: "Eli is the oldest of four and used to a busy house. For now I come along and stay in the next room.", hours: week(["15:30", "19:00"], ["15:30", "20:00"], ["09:00", "18:00"]), sits: 2, families: 2, repeat: 1, recs: [] },
+  { first_name: "Asha", parent: people.Priya, parent_is: "mom", pronouns: "she", grade: 10, level: "sitter", avatar: "koala", color: "pink", rate: 18, rate_extra: 3, max_kids: 3, max_hours: 6, needs_ride: true,
+    ages: ["infant", "toddler", "preschool", "school"], training: ["course", "first_aid"], helps: ["bedtime", "dinner"], skills: "Baking, art",
+    about: "Asha runs the craft table at the elementary school fair every year. She is patient with little ones and strict about teeth.", hours: week(["16:30", "21:30"], ["16:30", "23:00"], ["11:00", "23:00"]), sits: 5, families: 2, repeat: 2,
+    recs: [rec("Alex", "friend", 60, "We have known Asha since she was in kindergarten. My kids adore her.")] },
+  { first_name: "June", parent: people.Wei, parent_is: "mom", pronouns: "", grade: 7, level: "helper", avatar: "penguin", color: "aqua", rate: 9, rate_extra: 1, max_kids: 2, max_hours: 3, needs_ride: true,
+    ages: ["preschool", "school"], training: ["course"], helps: ["homework"], skills: "Piano, speaks Mandarin",
+    about: "June just finished a babysitting course and would love to help while a parent works from home.", hours: week(["15:30", "18:00"], ["15:30", "18:00"], ["10:00", "16:00"]), recs: [] },
+  { first_name: "Maya", parent: ME, parent_is: "mom", pronouns: "she", grade: 8, level: "helper", avatar: "fox", color: "peach", rate: 10, rate_extra: 2, max_kids: 2, max_hours: 3, travel_miles: 0.5, needs_ride: true,
+    ages: ["preschool", "school"], training: ["course"], helps: ["homework"], skills: "Drawing and crafts",
+    about: "Maya helps at the after-school art club and looks after her two younger cousins at family dinners. She likes board games and drawing.", hours: week(["15:30", "18:00"], ["15:30", "18:00"], ["10:00", "16:00"]), sits: 3, families: 2, repeat: 1,
+    recs: [rec("Priya", "hired", 12, "Maya kept both of mine busy with a craft project while I worked upstairs. They asked when she is coming back.")] },
+].map((s) => ({ ...copy(BLANK), ...s, id: id("sitr", s.first_name) }));
+const find = (key) => { const s = sitters.find((x) => x.id === key); if (!s) throw new No("That is no longer here.", 404); return s; };
+const mine = (key) => { const s = find(key); if (s.parent !== ME) throw new No("That is no longer here.", 404); return s; };
+const named = (name) => sitters.find((s) => s.first_name === name);
+const saved = new Set([named("Nora").id]);
+
+// Each request is from one parent to a sitter's parent. seen is whether the visitor has read it.
+const requests = [];
+function ask(name, from, day, start, end, who, status, days, messages, more = {}) {
+  const s = named(name);
+  const r = { id: id("rqst"), sitter: s, from: people[from], to: s.parent, day, start, end, who, kids: sum(who), pets: {}, rate: s.rate + s.rate_extra * (sum(who) - 1), status, at: ago(days), parent_home: s.level === "helper",
+    hire_again: null, feedback_note: "", seen: true, change: null, series: null, address: from === "Alex" ? HOME : "61 Orchard Street, Fairview",
+    info: from === "Alex" ? copy(info) : { contact: "", health: "", routine: "A snack at 4 is fine.", other: "Our cat hides. That is normal." }, messages: messages.map(([by, when, body]) => ({ id: id("mesg"), by: people[by], at: ago(when), body })), ...more };
+  r.last = r.messages.length ? r.messages[r.messages.length - 1].at : r.at;
+  requests.push(r);
+}
+const saturday = (after) => { let n = after; while (dow(dayFrom(n)) !== 6) n++; return dayFrom(n); };
+const weekday = (after) => { let n = after; while ([0, 5, 6].includes(dow(dayFrom(n)))) n++; return dayFrom(n); };
+ask("Maya", "Hannah", weekday(3), "15:30", "17:30", { school: 1 }, "sent", 0.1, [["Hannah", 0.1, "Hi Alex! Could Maya come play with Sam after school while I finish some work? I will be home the whole time."]], { seen: false });
+ask("Zoe", "Alex", saturday(4), "18:00", "21:30", { preschool: 1, school: 1 }, "accepted", 3, [["Alex", 3, "Hi Marcus, we have a dinner on Saturday. Is Zoe free?"], ["Marcus", 2.9, "She is, and she is excited. I will drop her off a little before 6."], ["Alex", 2.8, "Great. I will drive her home."]], { pets: { dog: 1 } });
+ask("Nora", "Alex", dayFrom(-6), "18:00", "22:00", { preschool: 1, school: 1 }, "accepted", 12, [["Alex", 12, "Could Nora do bedtime for our two?"], ["Leah", 11, "Yes! She will drive herself over."]]);
+ask("Asha", "Alex", dayFrom(-27), "17:30", "21:00", { preschool: 1, school: 1 }, "accepted", 33, [["Alex", 33, "Is Asha around for our anniversary dinner?"], ["Priya", 32, "She would love to."]], { hire_again: true, feedback_note: "The kids want her back." });
+ask("Maya", "Priya", dayFrom(-13), "15:30", "17:30", { preschool: 1, school: 1 }, "accepted", 18, [["Priya", 18, "Would Maya like to come over after school next week?"], ["Alex", 17, "Yes. She can walk over with yours."]], { hire_again: true, feedback_note: "Maya was great with both of them." });
+
+// ---- what the pages are told ----
+
+const byNew = (a, b) => b.at.localeCompare(a.at);
+function card(s) {
+  const recs = [...s.recs].sort(byNew);
+  const q = recs.find((r) => r.relation === "hired" && r.note);
+  return copy({ id: s.id, ages: s.ages, mine: s.parent === ME, rate: s.rate, recs: recs.length, sits: s.sits, about: s.about, color: s.color, draft: s.draft, grade: s.grade, helps: s.helps, known: KNOWN.has(s.parent.id), level: s.level,
+    quote: q ? { name: q.author.name, note: q.note, relation: q.relation } : null, saved: saved.has(s.id), avatar: s.avatar, hidden: s.hidden, parent: personOf(s.parent), paused: s.paused, repeat: s.repeat, skills: s.skills,
+    schools: s.parent.schools, families: s.families, max_kids: s.max_kids, pronouns: s.pronouns, training: s.training, max_hours: s.max_hours, parent_is: s.parent_is, first_name: s.first_name, needs_ride: s.needs_ride,
+    rate_extra: s.rate_extra, training_on: s.training_on, training_other: s.training_other });
+}
+/** The stretches of a date a sitter is free, with accepted sits taken out. but is a request to leave in. */
+function spans(s, day, but) {
+  const x = s.days.find((d) => d.day === day);
+  const w = x ? (x.off ? null : [x.start, x.end]) : s.hours[dow(day)];
+  let open = w ? [[mins(w[0]), endOf(w[0], w[1])]] : [];
+  for (const r of requests) if (r !== but && r.sitter === s && r.status === "accepted" && r.day === day) {
+    const [a, b] = [mins(r.start), endOf(r.start, r.end)];
+    open = open.flatMap(([x, y]) => (b <= x || a >= y ? [[x, y]] : [[x, a], [b, y]])).filter(([x, y]) => y - x >= 30);
+  }
+  return open.map(([x, y]) => [clock(x), clock(y)]);
+}
+/** The stretch that holds these times, or the first when none were given. */
+const free = (s, day, start, end, but) => spans(s, day, but).find(([a, b]) => !start || !end || (start >= a && endOf(start, end) <= endOf(a, b))) || null;
+// Sits asked for together have one conversation, on the first of them.
+const talk = (r) => (r.series ? requests.find((x) => x.id === r.series) : r);
+const together = (r) => (r.series ? requests.filter((x) => x.series === r.series).sort((a, b) => a.day.localeCompare(b.day)) : [r]);
+/** The list of requests, where sits asked for together are one line until each is past. */
+function lines() {
+  const seen = new Map();
+  for (const r of [...requests].sort((a, b) => talk(b).last.localeCompare(talk(a).last) || String(a.day).localeCompare(String(b.day)))) {
+    const key = r.series && !(r.status === "accepted" && r.day < dayFrom(0)) ? r.series + r.status : r.id;
+    if (seen.has(key)) seen.get(key).more++; else seen.set(key, { ...r, series: r.series, more: 0 });
+  }
+  return [...seen.values()];
+}
+const unread = () => requests.filter((r) => !r.seen).length;
+const parties = (r) => ({ asked: r.from === ME, other: personOf(r.from === ME ? r.to : r.from) });
+const faceOf = (r) => (r.sitter ? { sitter: r.sitter.first_name, sitter_id: r.sitter.id, avatar: r.sitter.avatar, color: r.sitter.color } : { sitter: "", sitter_id: null, avatar: null, color: null });
+const mineRequest = (key) => { const r = requests.find((x) => x.id === key); if (!r) throw new No("That is no longer here.", 404); return r; };
+function say(r, by, body) {
+  const m = { id: id("mesg"), by, at: new Date().toISOString(), body };
+  r.messages.push(m);
+  r.last = m.at;
+  r.seen = by === ME;
+}
+
+const notHere = () => { throw new No("Nothing is sent from the demo. Join to use this."); };
+const HANDLE = {
+  sitters(p) {
+    const kids = Math.max(1, Number(p.kids) || 1);
+    const hours = p.start && p.end ? (endOf(p.start, p.end) - mins(p.start)) / 60 : null;
+    if (hours !== null && hours <= 0) throw new No("Choose a date, a start and a later end.");
+    const rows = sitters.filter((s) => {
+      if (s.draft || s.paused || blocked.has(s.parent.id)) return false;
+      if (p.saved) return saved.has(s.id);
+      if (s.parent === ME || kids > s.max_kids || (p.ages || []).some((a) => !s.ages.includes(a))) return false;
+      if (hours !== null && hours > s.max_hours) return false;
+      return !p.day || !!free(s, p.day, p.start, p.end);
+    });
+    return { kids, hours, sitters: rows.map((s) => {
+      const price = s.rate + s.rate_extra * (kids - 1);
+      return { ...card(s), free: p.day ? free(s, p.day, p.start, p.end) : null, price, total: hours === null ? null : Math.round(price * hours) };
+    }) };
+  },
+  sitter(p) {
+    const s = find(p.id);
+    if (blocked.has(s.parent.id)) throw new No("That is no longer here.", 404);
+    const calendar = [];
+    for (let n = 0; n <= 92; n++) { const day = dayFrom(n); const w = spans(s, day); if (w.length) calendar.push({ day, start: w[0][0], end: w[w.length - 1][1], spans: w }); }
+    const asked = requests.filter((r) => r.sitter === s && r.from === ME);
+    const ahead = asked.filter((r) => r.status === "sent" || (r.status === "accepted" && r.day >= dayFrom(0))).pop();
+    const hired = asked.filter((r) => r.status === "accepted" && r.day <= dayFrom(0)).length;
+    return { sitter: { ...card(s), since: s.parent.since, hired, in_area: p.where ? true : null, calendar, may_refer: s.parent !== ME && (hired > 0 || KNOWN.has(s.parent.id)), my_request: ahead ? ahead.id : null,
+      recommendations: [...s.recs].sort(byNew).map((r) => ({ id: r.id, author: personOf(r.author), relation: r.relation, note: r.note, at: r.at, mine: r.author === ME })) } };
+  },
+  save(p) { find(p.sitter_id); saved[p.on ? "add" : "delete"](p.sitter_id); return { saved: !!p.on }; },
+  requests: () => ({ asks: [], joined: [], waiting: [], requests: lines().map((r) => ({ id: r.id, ...faceOf(r), ...parties(r), day: r.day, start: r.start, end: r.end, status: r.status, last_at: talk(r).last, more: r.more,
+    change: r.change ? (r.change.by === ME ? "mine" : "theirs") : null, preview: talk(r).messages.length ? talk(r).messages[talk(r).messages.length - 1].body.slice(0, 90) : null, unread: !talk(r).seen })) }),
+  request(p) {
+    const r = mineRequest(p.id);
+    const t = talk(r);
+    t.seen = true;
+    const who = parties(r);
+    return { unread: unread(), request: { id: r.id, ...faceOf(r), ...who, at: r.at, day: r.day, start: r.start, end: r.end, who: r.who, kids: r.kids, pets: r.pets, rate: r.rate, status: r.status, phone: r.status === "accepted" ? byId(who.other.id).phone : null,
+      messages: t.messages.map((m) => ({ id: m.id, at: m.at, body: m.body, mine: m.by === ME, signed: "" })),
+      blocked: blocked.has(who.other.id), change: r.change ? { mine: r.change.by === ME, day: r.change.day, start: r.change.start, end: r.change.end } : null,
+      sit: r.day && (r.from === ME || r.status === "accepted") ? { ...r.info, address: r.address } : null, dates: r.series ? together(r).map((x) => ({ id: x.id, day: x.day, start: x.start, end: x.end, status: x.status })) : [], confirmed: false, parent_is: r.sitter && who.asked ? r.sitter.parent_is : null, hire_again: r.hire_again, parent_home: r.parent_home, feedback_note: r.feedback_note } };
+  },
+  send_request(p) {
+    const s = find(p.sitter_id);
+    const kids = sum(p.who);
+    if (!free(s, p.day, p.start, p.end)) throw new No("They are not free then. Their calendar shows when they are.");
+    const now = new Date().toISOString();
+    const skipped = [];
+    const all = [];
+    const [y, m, d] = p.day.split("-").map(Number);
+    for (let n = 0; n < Math.max(1, Number(p.repeat) || 1); n++) {
+      const day = ymd(new Date(y, m - 1, d + 7 * n));
+      if (free(s, day, p.start, p.end)) all.push({ id: id("rqst"), sitter: s, from: ME, to: s.parent, day, start: p.start, end: p.end, who: copy(p.who), kids, pets: copy(p.pets || {}), rate: s.rate + s.rate_extra * (kids - 1), status: "sent", at: now, last: now,
+      parent_home: s.level === "helper" || !!p.parent_home, hire_again: null, feedback_note: "", seen: true, address: p.address || HOME, info: copy(info), change: null, series: null, messages: [] });
+      else skipped.push(day);
+    }
+    const r = all[0];
+    if (all.length > 1) for (const x of all) x.series = r.id;
+    requests.push(...all);
+    if (p.note) say(r, ME, p.note);
+    // Nobody is there to answer, so the made up parent says yes after a moment.
+    setTimeout(() => {
+      if (r.status !== "sent") return;
+      for (const x of all) if (x.status === "sent") x.status = "accepted";
+      say(r, s.parent, "Yes, " + s.first_name + " can do it. See you then!");
+      document.dispatchEvent(new CustomEvent("demo", { detail: r.id }));
+    }, 5000);
+    return { id: r.id, skipped };
+  },
+  message_parent(p) {
+    const s = p.sitter_id ? find(p.sitter_id) : null;
+    const to = s ? s.parent : byId(p.account_id);
+    if (!to || to === ME) throw new No("That is no longer here.", 404);
+    let r = requests.find((x) => x.status === "chat" && x.to === to && x.sitter === s);
+    if (!r) {
+      r = { id: id("rqst"), sitter: s, from: ME, to, day: null, start: null, end: null, who: {}, kids: 0, pets: null, rate: null, status: "chat", change: null, series: null, info: null, address: "", at: new Date().toISOString(), parent_home: null, hire_again: null, feedback_note: "", messages: [] };
+      requests.push(r);
+    }
+    say(r, ME, p.body);
+    return { id: r.id };
+  },
+  send_message(p) { say(talk(mineRequest(p.id)), ME, p.body); return {}; },
+  decide_request(p) { const r = mineRequest(p.id); r.status = p.accept ? "accepted" : "declined"; return {}; },
+  cancel_request(p) {
+    const r = mineRequest(p.id);
+    const was = r.status;
+    for (const x of p.all || was === "sent" ? together(r) : [r]) if (x === r || (x.status === was && x.day >= dayFrom(0))) Object.assign(x, { status: "canceled", change: null });
+    return {};
+  },
+  change_request(p) {
+    const r = mineRequest(p.id);
+    if (endOf(p.start, p.end) <= mins(p.start)) throw new No("Choose a date, a start and a later end.");
+    if (p.day === r.day && p.start === r.start && p.end === r.end) throw new No("That is when it is now.");
+    if (r.from === ME && !free(r.sitter, p.day, p.start, p.end, r)) throw new No("They are not free then. Their calendar shows when they are.");
+    if (r.status === "sent") { Object.assign(r, { day: p.day, start: p.start, end: p.end }); return { asked: false }; }
+    r.change = { by: ME, day: p.day, start: p.start, end: p.end };
+    return { asked: true };
+  },
+  answer_change(p) {
+    const r = mineRequest(p.id);
+    if (p.accept) Object.assign(r, { day: r.change.day, start: r.change.start, end: r.change.end });
+    r.change = null;
+    return {};
+  },
+  set_sit(p) {
+    info = Object.fromEntries(["contact", "health", "routine", "other"].map((k) => [k, p[k] || ""]));
+    for (const x of together(mineRequest(p.id))) Object.assign(x, { info: copy(info), address: p.address || "" });
+    return {};
+  },
+  block(p) {
+    blocked[p.on ? "add" : "delete"](p.id);
+    if (p.on) {
+      KNOWN.delete(p.id);
+      for (const s of sitters) if (s.parent.id === p.id) saved.delete(s.id);
+      for (const r of requests) if (parties(r).other.id === p.id && ["sent", "accepted"].includes(r.status) && r.day >= dayFrom(0)) r.status = "canceled";
+    }
+    return { me: whoAmI() };
+  },
+  feedback(p) { const r = mineRequest(p.id); if (r.hire_again !== true && p.hire_again) r.sitter.repeat++; r.hire_again = p.hire_again; r.feedback_note = p.note || ""; return {}; },
+  recommend(p) {
+    const s = find(p.sitter_id);
+    s.recs = s.recs.filter((r) => r.author !== ME);
+    s.recs.push({ id: id("reco"), author: ME, relation: p.relation, note: p.note || "", at: new Date().toISOString() });
+    return {};
+  },
+  unrecommend(p) { const s = find(p.sitter_id); s.recs = s.recs.filter((r) => r.author !== ME); return {}; },
+  hired: () => ({ sits: requests.filter((r) => r.from === ME && r.status === "accepted").sort((a, b) => b.day.localeCompare(a.day)).map((r) => ({ id: r.id, ...faceOf(r), day: r.day, start: r.start, end: r.end, kids: r.kids, rate: r.rate, open: true })) }),
+  member(p) {
+    const a = byId(p.id);
+    if (!a) throw new No("That is no longer here.", 404);
+    return { member: { ...personOf(a), me: a === ME, known: KNOWN.has(a.id), blocked: blocked.has(a.id), trusted: KNOWN.has(a.id), since: a.since, schools: copy(a.schools), invited_by: [{ id: people[a.by].id, name: people[a.by].name, approved: false }],
+      sitters: sitters.filter((s) => s.parent === a && !s.draft && !s.paused && !blocked.has(a.id)).map(card) } };
+  },
+  people: () => ({ left: 20, known: [...KNOWN].map((k) => ({ id: k, name: byId(k).name, sitters: sitters.filter((s) => s.parent.id === k).length })),
+    invited: [{ id: id("invt", "Hannah"), at: ago(92), name: people.Hannah.name, email: "hannah@example.com", account_id: people.Hannah.id }], invited_by: [{ id: people.Priya.id, name: people.Priya.name, approved: false }] }),
+  family: () => ({ sitters: sitters.filter((s) => s.parent === ME).map((s) => ({ ...card(s), ...copy({ days: [...s.days].sort((a, b) => a.day.localeCompare(b.day)), zips: s.zips, hours: s.hours, steps: s.steps, visible_to: s.visible_to, travel_miles: s.travel_miles }),
+    booked: requests.filter((r) => r.sitter === s && r.status === "accepted" && r.day >= dayFrom(0)).map((r) => r.day) })) }),
+  save_sitter(p) {
+    let s;
+    if (p.id) s = mine(p.id);
+    else {
+      if (sitters.filter((x) => x.parent === ME).length >= 6) throw new No("An account can have six sitters.");
+      s = { ...copy(BLANK), id: id("sitr"), parent: ME, first_name: "", grade: null, level: "sitter", draft: true, steps: [], visible_to: "school" };
+      sitters.push(s);
+    }
+    for (const k of ["first_name", "parent_is", "pronouns", "level", "ages", "skills", "needs_ride", "about", "avatar", "color", "visible_to", "paused", "draft", "training", "training_on", "training_other", "helps", "zips"]) if (p[k] !== undefined) s[k] = copy(p[k]);
+    for (const k of ["grade", "max_kids", "rate", "rate_extra"]) if (p[k] !== undefined) s[k] = Number(p[k]);
+    if (p.travel_miles !== undefined) s.travel_miles = p.travel_miles === null ? null : Number(p.travel_miles);
+    if (p.step && !s.steps.includes(p.step)) s.steps = s.steps.concat(p.step);
+    return { id: s.id };
+  },
+  remove_sitter(p) { sitters.splice(sitters.indexOf(mine(p.id)), 1); return {}; },
+  set_hours(p) { const s = mine(p.id); s.hours = copy(p.hours); s.max_hours = Number(p.max_hours); if (!s.steps.includes("hours")) s.steps = s.steps.concat("hours"); return {}; },
+  set_day(p) { return HANDLE.set_days({ ...p, from: p.day, to: p.day, days: null }); },
+  set_days(p) {
+    const s = mine(p.id);
+    if (!p.from || !p.to || p.to < p.from) throw new No("Choose a first and a last date within the next year.");
+    if (p.mode === "hours" && !(p.start < p.end)) throw new No("Choose a start and a later end.");
+    const on = p.days && p.days.map(Number);
+    if (on && !on.length) throw new No("Choose at least one day of the week.");
+    for (let n = 0; n <= 366; n++) {
+      const day = dayFrom(n);
+      if (day < p.from || day > p.to || (on && !on.includes(dow(day)))) continue;
+      s.days = s.days.filter((d) => d.day !== day);
+      if (p.mode === "off") s.days.push({ day, off: true, start: null, end: null });
+      if (p.mode === "hours") s.days.push({ day, off: false, start: p.start, end: p.end });
+    }
+    return {};
+  },
+  schools: () => ({ schools: copy([MIDDLE, ELEMENTARY, HIGH]) }),
+  standing: () => ({ schools: [] }),
+  suggest: (p) => ({ suggestions: ["24 Cedar Lane, Fairview", "8 Orchard Street, Fairview", "310 Lake Avenue, Fairview"].filter((x) => x.toLowerCase().includes(String(p.text || "").toLowerCase())), from: "demo" }),
+  know(p) { KNOWN[p.on ? "add" : "delete"](p.id); return {}; },
+  drop_referral(p) { for (const s of sitters) if (s.parent === ME) s.recs = s.recs.filter((r) => r.id !== p.id); return {}; },
+  add_partner: notHere, remove_partner: notHere, delete_account: notHere, invite: notHere, ask_referral: notHere, referral_people: notHere, sitter_link: notHere, report: notHere, match_contacts: notHere, add_school: notHere, update_account: notHere,
+};
+
+const whoAmI = () => copy({ ...me, id: ME.id, name: ME.name, login: me.email, called: ME.name, blocked: [...blocked].map((k) => ({ id: k, name: byId(k).name })), unread: unread(),
+  schools: ME.schools.map((x) => ({ ...x, pending: false })), sitters: sitters.filter((s) => s.parent === ME).length });
+
+/** Answers what app.js would have sent to the site, as { status, data }. */
+window.studentBabysittersDemo = async (path, body) => {
+  if (path === "/auth/me") return { status: 200, data: { me: whoAmI(), admin: false, google: null } };
+  const action = path.replace(/^\/api\//, "");
+  try {
+    if (!Object.hasOwn(HANDLE, action)) notHere();
+    return { status: 200, data: { ok: true, ...HANDLE[action](body || {}) } };
+  } catch (x) {
+    if (!(x instanceof No)) throw x;
+    return { status: x.status, data: { error: x.message } };
+  }
+};
+})();

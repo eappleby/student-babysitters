@@ -169,6 +169,8 @@ export async function whoIs(request, env, fresh = false) {
 /** A request that changes something must come from the site's own pages. */
 export function sameOrigin(request) {
   const origin = request.headers.get("Origin");
+  // A browser says where a request came from in one of these two, and a page cannot change either.
+  if (!["same-origin", null].includes(request.headers.get("Sec-Fetch-Site"))) return false;
   return !origin || origin === new URL(request.url).origin;
 }
 

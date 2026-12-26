@@ -32,14 +32,15 @@ const NOT_A_PERSON = "The check that you are a person did not pass. Try again.";
 const TOKEN = /^[0-9A-Za-z]{16}$/;
 const EMAIL = /^[^@\s\\]+@[^@\s\\]+\.[^@\s\\]+$/;
 
-async function start(env, request, body, checked = false) {
+/** later keeps work going after the answer, so how long the answer takes does not say whether an address is a member's. */
+async function start(env, request, body, later, checked = false) {
   const email = String(body.email || "").trim().toLowerCase();
   if (!EMAIL.test(email) || email.length > 320) return json({ error: "Enter your email address." }, 400);
   if (!mailOn(env)) return json({ error: "Email is not set up yet, so nobody can sign in. Try again later." }, 503);
   if (!checked && !(await isPerson(env, request, body.bot, "login"))) return json({ error: NOT_A_PERSON }, 400);
   const link = TOKEN.test(String(body.link || "")) ? body.link : null;
   const may = (await rpc(env, "sbs_start", { p_email: email, p_token: link, p_admin: isSuperadmin(env, email) })).data === true;
-  if (may) {
+  if (may) later((async () => {
     // Public sign-ups stay off in Supabase, so the user is made here. An existing one is left as is.
     await authFetch(env, "admin/users", { method: "POST", body: { email, email_confirm: true } }).catch(() => {});
     const made = await authFetch(env, "admin/generate_link", { method: "POST", body: { type: "magiclink", email } })
@@ -47,7 +48,7 @@ async function start(env, request, body, checked = false) {
     // When either step fails the page is not told, since that would say the address is a member's. The Pages log is.
     if (made && made.hashed_token && made.email_otp) await deliver(env, request, { kind: "signin", to: email, code: made.email_otp, hash: made.hashed_token });
     else console.error("Supabase Auth would not make a sign-in link.");
-  }
+  })());
   return json({ ok: true });
 }
 
@@ -61,6 +62,8 @@ async function verify(env, body) {
     payload = { type: "email", token_hash: hash };
   } else {
     if (!EMAIL.test(email) || !/^\d{6,10}$/.test(code)) return json({ error: "Enter the code from the email." }, 400);
+    // A code is short enough to guess at, so an address gets a few tries. The link is not.
+    if ((await rpc(env, "sbs_try", { p_email: email })).data !== true) return json({ error: "Too many tries. Use the link in the email, or wait 15 minutes." }, 429);
     payload = { type: "email", email, token: code };
   }
   const resp = await authFetch(env, "verify", { method: "POST", body: payload });
@@ -123,10 +126,10 @@ async function avatar(env, request) {
 const JOIN_SAY = { email: "Enter your email address.", role: "Choose what brings you here.", zip: "Enter a 5 digit ZIP code.",
   school: "Enter the school's name, city, state and ZIP code.", busy: "Too many people joined today. Try again tomorrow." };
 
-async function join(env, request, body) {
+async function join(env, request, body, later) {
   // A field people never see. Only a script fills it in.
   if (String(body.website || "").trim()) return json({ ok: true });
-  if (!mailOn(env)) return start(env, request, body);
+  if (!mailOn(env)) return start(env, request, body, later);
   if (!(await isPerson(env, request, body.bot, "join"))) return json({ error: NOT_A_PERSON }, 400);
   // Where the school is comes from its ZIP code, never from the page.
   const at = zipPoint(body.school_zip);
@@ -134,10 +137,12 @@ async function join(env, request, body) {
   const r = await rpc(env, "sbs_join", { p: { ...body, school_lat: at ? at.lat : null, school_lng: at ? at.lng : null } });
   if (r.error || !r.data) return json({ error: "That could not be saved. Try again later." }, 503);
   if (!r.data.ok) return json({ error: JOIN_SAY[r.data.reason] || JOIN_SAY.email }, 400);
-  return start(env, request, { email: body.email }, true);
+  return start(env, request, { email: body.email }, later, true);
 }
 
-export async function onRequest({ request, env, params }) {
+export async function onRequest(context) {
+  const { request, env, params } = context;
+  const later = (work) => context.waitUntil(work.catch((e) => console.error(String((e && e.message) || e))));
   if (!configured(env)) return json({ error: "The login is not set up. See README.md, Setup." }, 503);
   const route = [].concat(params.route || []).join("/");
   if (route === "me" && request.method === "GET") return me(env, request);
@@ -157,9 +162,9 @@ export async function onRequest({ request, env, params }) {
   if (!sameOrigin(request)) return json({ error: "That request did not come from this site." }, 403);
   const body = await readBody(request);
   if (!body) return json({ error: "That request could not be read." }, 400);
-  if (route === "start") return start(env, request, body);
+  if (route === "start") return start(env, request, body, later);
   if (route === "verify") return verify(env, body);
   if (route === "logout") return logout(env, request);
-  if (route === "join") return join(env, request, body);
+  if (route === "join") return join(env, request, body, later);
   return json({ error: "Not found." }, 404);
 }

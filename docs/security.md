@@ -1,0 +1,65 @@
+# Security
+
+What the site protects, from whom, and what a review on 2026-12-26 found.
+`tests/attack.test.mjs` tries each attack here again on every `npm test`.
+
+## What matters most
+
+A student's page says a first name, a grade, a parent's name, schools, and
+when they are free. The worst outcome is an adult using it to find or reach
+a student. Next is a family's address, and what their kids are allergic to.
+
+## Who might try
+
+* **A member who should not be one.** Somebody approved them, so they are
+  past the door. Most of what was found is about them.
+* **A stranger**, with no account.
+* **Someone with a member's email account**, who can sign in as them.
+
+## Found and fixed
+
+| What could be done | How bad | Now |
+| --- | --- | --- |
+| Find a student's home, to about a block, from 37 yes or no answers to "comes to your home" | High | Measured from a random point up to a third of a mile away that nobody is shown |
+| Take every student in the country in one search with no address | High | Such a search is from home, or finds only families at the same schools and ones they know |
+| Open hundreds of pages in a day | Medium | 200 a day, and the admin is emailed |
+| Guess a sign-in code, with no limit on tries of the site's own | High | 10 tries in 15 minutes for each address. The link still works |
+| Tell from how long Log in took whether an email is a member's | Medium | The answer goes out before the work is done |
+| Claim every school, to open pages kept for each | Medium | 5 schools, and 3 new ones in a month |
+| Invite a parent before she joins, and so be someone she "knows" | Medium | Only her own invitation, contacts or saying so counts |
+| Write something cruel on a student's page that their parent could not remove | Medium | The parent removes it, and its writer cannot post there again |
+| Put a student's phone number, email or last name on their page | Medium | Refused |
+| Have the site email a link of the attacker's, by using it as a name | Medium | Links are taken out of names |
+| Add someone as a second parent, so that she signs in to the attacker's account | Medium | She is told whose account it is and can say it is not her family |
+| Reach the live database through old deployments, which Pages never takes down | Medium | New ones refuse. `npm run live prune` deletes the old |
+| Be accepted for two sits by two answers at one moment | Low | One waits for the other |
+| Keep a parent's phone number for good after one sit | Low | 30 days |
+
+## Tried, and held
+
+* HTML in every text field, on 152 pages as five kinds of member.
+* Every action as a stranger, and every action on another family's things.
+* A request sent from another website.
+* Supabase's public key, against every table and function, with the grants
+  Supabase gives by default.
+* Known faults in the packages used: none.
+
+## What code cannot fix
+
+* **Nobody is checked.** An adult can lie about who they are, and a school
+  is a member's own word. Approval by someone who knows them is the only
+  door. The names and schools of the people let in are worth reading.
+* **A member's email is their key.** Whoever is in it is in the account.
+* **The admin's most of all.** It opens everything. So do the Supabase,
+  Cloudflare and GitHub accounts. Turn on two-step sign-in for all four,
+  and for the Gmail account that sends.
+* **People take screenshots.**
+
+## When something goes wrong
+
+1. Suspend the account in Admin. It works at once.
+2. In People, sort by who invited them, and look at who they brought in.
+3. If a key may be out, make a new one in Supabase, run `npm run live keys`
+   and `npm run live deploy`, then delete the old one.
+4. New York and most states have a law on telling people whose private
+   information was taken. Ask a lawyer the same day.

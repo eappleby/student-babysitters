@@ -44,10 +44,13 @@ const photon = (text) => ({ type: "FeatureCollection", features: PLACES.filter((
 export async function makeWorld({ seed = true, origin = "http://localhost:8788", live = false } = {}) {
   const db = new PGlite();
   // Supabase's three roles, which the migrations grant to and revoke from.
-  await db.exec("create role anon; create role authenticated; create role service_role;");
+  // Supabase also lets the first two at everything made in public unless a migration takes it back.
+  await db.exec("create role anon; create role authenticated; create role service_role; alter default privileges in schema public grant all on tables to anon, authenticated, service_role; alter default privileges in schema public grant all on functions to anon, authenticated, service_role; alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;");
   const dir = path.join(ROOT, "supabase", "migrations");
   for (const f of readdirSync(dir).filter((x) => x.endsWith(".sql")).sort()) await db.exec(readFileSync(path.join(dir, f), "utf8"));
   if (seed) await db.exec(readFileSync(path.join(ROOT, "tests", "seed.sql"), "utf8"));
+  // The sample families are measured from their homes, so that the tests come out the same each time.
+  await db.exec("update accounts set area_lat = lat, area_lng = lng");
 
   const users = new Set();      // emails Supabase Auth knows
   const otps = new Map();       // email -> { code, hash }
@@ -64,7 +67,8 @@ export async function makeWorld({ seed = true, origin = "http://localhost:8788",
     CLOUDMAILIN_USERNAME: "test", CLOUDMAILIN_API_KEY: "test", FROM_EMAIL: "hello@example.com" };
 
   const reply = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-  const user = (email) => ({ email, email_confirmed_at: "2026-01-01T00:00:00Z" });
+  const ids = new Map();
+  const user = (email) => ({ id: ids.get(email) || ids.set(email, crypto.randomUUID()).get(email), email, email_confirmed_at: "2026-01-01T00:00:00Z" });
 
   function session(email, life = 3600) {
     const at = b64url('{"alg":"none"}') + "." + b64url(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + life, email, jti: random(12) })) + ".x";
@@ -78,7 +82,7 @@ export async function makeWorld({ seed = true, origin = "http://localhost:8788",
     if (!signatures.has(fn)) {
       const r = await db.query("select pg_get_function_arguments(p.oid) a from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = $1", [fn]);
       if (!r.rows.length) return reply({ message: "no such function" }, 404);
-      signatures.set(fn, r.rows[0].a.split(", ").filter(Boolean).map((x) => [x.slice(0, x.indexOf(" ")), x.slice(x.indexOf(" ") + 1)]));
+      signatures.set(fn, r.rows[0].a.replace(/ DEFAULT [^,]+/g, "").split(", ").filter(Boolean).map((x) => [x.slice(0, x.indexOf(" ")), x.slice(x.indexOf(" ") + 1)]));
     }
     const sig = signatures.get(fn);
     calls.push({ fn, args });
@@ -136,6 +140,10 @@ export async function makeWorld({ seed = true, origin = "http://localhost:8788",
     const p = url.pathname;
     const rpc = p.match(/^\/rest\/v1\/rpc\/([a-z_]+)$/);
     if (rpc) return bearer === SERVICE_KEY || (!newer && bearer === env.SUPABASE_SERVICE_ROLE_KEY) ? database(rpc[1], body) : reply({ message: "permission denied" }, 403);
+    if (p.startsWith("/auth/v1/admin/users/") && init.method === "DELETE") {
+      for (const [email, id] of ids) if (id === p.split("/").pop()) { users.delete(email); ids.delete(email); }
+      return reply({});
+    }
     if (p === "/auth/v1/admin/users") { users.add(body.email); return reply(user(body.email)); }
     if (p === "/auth/v1/admin/generate_link") {
       const otp = { code: String(Math.floor(10000000 + Math.random() * 89999999)), hash: random(32) };
@@ -169,6 +177,7 @@ export async function makeWorld({ seed = true, origin = "http://localhost:8788",
   const mods = {
     auth: await import("../functions/auth/[[route]].js"),
     api: await import("../functions/api/[[route]].js"),
+    tasks: await import("../functions/tasks/daily.js"),
     middleware: await import("../functions/_middleware.js"),
     shared: await import("../functions/_auth.js"),
   };
@@ -188,7 +197,7 @@ export async function makeWorld({ seed = true, origin = "http://localhost:8788",
       const seg = url.pathname.split("/").filter(Boolean);
       const waiting = [];
       const next = async () => {
-        const mod = seg[0] === "auth" ? mods.auth : seg[0] === "api" ? mods.api : null;
+        const mod = seg[0] === "auth" ? mods.auth : seg[0] === "api" ? mods.api : url.pathname === "/tasks/daily" ? mods.tasks : null;
         if (!mod || seg.length < 2) return fallback(request);
         return mod.onRequest({ request, env, params: { route: seg.slice(1) }, waitUntil: (p) => waiting.push(p) });
       };
@@ -240,5 +249,5 @@ export async function makeWorld({ seed = true, origin = "http://localhost:8788",
 
   const one = async (sql, params = []) => (await db.query(sql, params)).rows[0];
 
-  return { db, env, handle, browser, cookiesFor, outbox, otps, calls, looked, pictures, one, origin, forget: mods.shared.forget };
+  return { db, env, handle, browser, cookiesFor, users, outbox, otps, calls, looked, pictures, one, origin, forget: mods.shared.forget };
 }

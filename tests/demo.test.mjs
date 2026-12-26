@@ -1,0 +1,105 @@
+// The demo answers in place of the site, so its answers must have the same
+// shape as the real ones. Each is compared with what the real functions
+// say to Dana, who hires sitters and has two of her own.
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import vm from "node:vm";
+import { makeWorld } from "./world.mjs";
+
+const source = await readFile(new URL("../public/demo.js", import.meta.url), "utf8");
+/** A fresh demo. fetch is missing from its world, so reaching for the network would throw. */
+function demo() {
+  const heard = [];
+  const timers = [];
+  const window = {};
+  vm.runInNewContext(source, { window, document: { dispatchEvent: (e) => heard.push(e.detail) }, CustomEvent: class { constructor(kind, more) { this.detail = more.detail; } }, setTimeout: (f) => timers.push(f) });
+  const api = async (action, body) => JSON.parse(JSON.stringify(await window.studentBabysittersDemo("/api/" + action, body)));
+  return { api, me: async () => JSON.parse(JSON.stringify((await window.studentBabysittersDemo("/auth/me")).data)), heard, wait: () => timers.splice(0).forEach((f) => f()) };
+}
+const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+const keys = (x) => Object.keys(x).sort();
+
+test("the demo's answers have the shape of the real ones", async () => {
+  const w = await makeWorld();
+  const b = w.browser();
+  await b.signIn("dana@example.com");
+  const real = async (action, body = {}) => { const r = await b.api(action, body); assert.equal(r.status, 200, action); return r.data; };
+  const d = demo();
+  const fake = async (action, body = {}) => { const r = await d.api(action, body); assert.equal(r.status, 200, action); return r.data; };
+  const same = (what, one, two) => { assert.ok(one && two, what + " has something to compare"); assert.deepEqual(keys(two), keys(one), what); };
+
+  const me = (await b.get("/auth/me")).data;
+  same("me", me, await d.me());
+  same("me.me", me.me, (await d.me()).me);
+
+  const [all, some] = [await real("sitters"), await fake("sitters")];
+  same("sitters", all, some);
+  const quoted = (x) => x.sitters.find((s) => s.quote);
+  same("a tile", quoted(all), quoted(some));
+  same("a quote", quoted(all).quote, quoted(some).quote);
+  same("a school", quoted(all).schools[0], quoted(some).schools[0]);
+
+  const [s, t] = [(await real("sitter", { id: quoted(all).id })).sitter, (await fake("sitter", { id: quoted(some).id })).sitter];
+  same("a sitter", s, t);
+  same("a calendar day", s.calendar[0], t.calendar[0]);
+  same("a referral", s.recommendations[0], t.recommendations[0]);
+
+  const [m, n] = [await real("requests"), await fake("requests")];
+  same("requests", m, n);
+  same("a request in the list", m.requests[0], n.requests[0]);
+  const [q, r] = [await real("request", { id: m.requests[0].id }), await fake("request", { id: n.requests[0].id })];
+  same("an opened request", q, r);
+  same("a request", q.request, r.request);
+  same("a message", q.request.messages[0], r.request.messages[0]);
+
+  const [f, g] = [await real("family"), await fake("family")];
+  same("family", f.sitters[0], g.sitters[0]);
+  same("hired", (await real("hired")).sits[0], (await fake("hired")).sits[0]);
+  const [k, l] = [(await real("member", { id: s.parent.id })).member, (await fake("member", { id: t.parent.id })).member];
+  same("a member", k, l);
+  same("who invited them", k.invited_by[0], l.invited_by[0]);
+  const [p, o] = [await real("people"), await fake("people")];
+  same("people", p, o);
+  same("someone invited", p.invited[0], o.invited[0]);
+});
+
+test("a request in the demo is priced, answered and shown on the calendar", async () => {
+  const d = demo();
+  const nora = (await d.api("sitters")).data.sitters.find((s) => s.first_name === "Nora");
+  const free = (await d.api("sitter", { id: nora.id })).data.sitter.calendar.find((c) => c.day > day(1));
+  const found = (await d.api("sitters", { day: free.day, start: "18:00", end: "21:00", kids: 2, ages: ["school"] })).data;
+  assert.equal(found.sitters.find((s) => s.id === nora.id).total, 72);
+  const sent = await d.api("send_request", { sitter_id: nora.id, day: free.day, start: "18:00", end: "21:00", who: { school: 2 }, pets: {}, note: "Hello" });
+  assert.equal((await d.api("request", { id: sent.data.id })).data.request.phone, null, "no phone number before it is accepted");
+  d.wait();
+  assert.deepEqual(d.heard, [sent.data.id]);
+  const r = (await d.api("request", { id: sent.data.id })).data.request;
+  assert.equal(r.status, "accepted");
+  assert.match(r.phone, /^555 555 01\d\d$/);
+  const left = (await d.api("sitter", { id: nora.id })).data.sitter.calendar.find((c) => c.day === free.day);
+  assert.ok(left && !left.spans.some(([a, b]) => a < "21:00" && b > "18:00"), "the rest of the day stays open");
+});
+
+test("a sitter can be added in the demo, and seen only once published", async () => {
+  const d = demo();
+  const { id } = (await d.api("save_sitter", { draft: true, step: "name", first_name: "Sam", grade: "9", parent_is: "mom" })).data;
+  for (const step of [{ step: "kind", level: "sitter" }, { step: "kids", ages: ["school"], max_kids: "3" }, { step: "price", rate: "15", rate_extra: "2" }]) assert.equal((await d.api("save_sitter", { id, ...step })).status, 200);
+  await d.api("set_hours", { id, hours: { 6: ["10:00", "20:00"] }, max_hours: "5" });
+  await d.api("set_days", { id, from: day(0), to: day(30), days: ["6"], mode: "off" });
+  await d.api("save_sitter", { id, step: "seen", visible_to: "everyone", draft: false });
+  const sam = (await d.api("family")).data.sitters.find((s) => s.id === id);
+  assert.deepEqual([sam.grade, sam.rate, sam.max_hours, sam.draft], [9, 15, 5, false]);
+  assert.ok(sam.days.length >= 4 && sam.days.every((x) => x.off));
+});
+
+test("the demo sends nothing: what would reach a real person is refused", async () => {
+  const d = demo();
+  for (const action of ["invite", "ask_referral", "sitter_link", "report", "match_contacts", "add_partner", "delete_account", "update_account", "admin_overview"]) {
+    const r = await d.api(action, { email: "real@example.com" });
+    assert.equal(r.status, 400, action);
+    assert.match(r.data.error, /Nothing is sent from the demo/);
+  }
+  assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon|localStorage|sessionStorage/.test(source));
+});

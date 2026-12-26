@@ -1,0 +1,236 @@
+// Attacks, each tried the way someone would who means harm: a member who
+// wants more than they should have, a stranger, or an outsider with
+// Supabase's public key. See docs/security.md. Every one of these worked,
+// or was worth making sure of, on 2026-12-26.
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { makeWorld, ADMIN_EMAIL } from "./world.mjs";
+import { retired } from "../functions/_middleware.js";
+import { sameOrigin } from "../functions/_auth.js";
+import { letter } from "../functions/_mail.js";
+
+const at = (n) => { const d = new Date(Date.now() + n * 864e5); while (d.getDay() !== 6) d.setDate(d.getDate() + 1); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+async function scene(...names) {
+  const w = await makeWorld();
+  const out = { w, sitter: async (n) => (await w.one("select id from sitters where first_name = $1", [n])).id, id: async (n) => (await w.one("select id from accounts where email = $1", [n + "@example.com"])).id };
+  for (const n of names) { out[n] = w.browser(); assert.equal((await out[n].signIn(n + "@example.com")).status, 200); }
+  return out;
+}
+
+test("yes and no answers about addresses do not lead to a student's home", async () => {
+  const { w, id, sitter } = await scene();
+  await w.db.exec("update accounts set area_lat = null, lat = lat where lat is not null");
+  const [spy, dana, leo] = [await id("tomas"), await id("dana"), await sitter("Leo")];
+  const home = await w.one("select lat, lng, area_lat, area_lng from accounts where id = $1", [dana]);
+  const miles = async (a, b, c, d) => (await w.one("select sbs_miles($1, $2, $3, $4) m", [a, b, c, d])).m;
+  const inside = async (lat, lng) => (await w.one("select sbs_in_area(s, $2, $3, null) y from sitters s where id = $1", [leo, lat, lng])).y;
+  const from = [40.69, -73.985];
+  const edge = async (y, x) => { let [a, b] = [0, 0.12]; for (let i = 0; i < 14; i++) { const m = (a + b) / 2; if (await inside(from[0] + y * m, from[1] + x * m)) a = m; else b = m; } return a; };
+  const lat = from[0] + ((await edge(1, 0)) - (await edge(-1, 0))) / 2;
+  const lng = from[1] + ((await edge(0, 1)) - (await edge(0, -1))) / 2;
+  // The best anyone can do is the point it is measured from, which is not the home.
+  assert.ok(await miles(lat, lng, home.area_lat, home.area_lng) < 0.05);
+  // It stays put while the address does, so asking again on another day adds nothing, and it is never sent to anyone.
+  await w.db.query("update accounts set lat = lat, phone = '1' where id = $1", [dana]);
+  assert.equal((await w.one("select area_lat a from accounts where id = $1", [dana])).a, home.area_lat);
+  assert.doesNotMatch(JSON.stringify((await w.one("select sbs_sitter($1, $2) r", [spy, { id: leo }])).r) + JSON.stringify((await w.one("select sbs_family($1, '{}') r", [dana])).r), /area_l/);
+  // Over many families the point is spread out, never past a third of a mile or so.
+  await w.db.exec("insert into accounts (email, name, lat, lng) select 'x' || g || '@example.com', 'X', 40.7, -73.9 from generate_series(1, 400) g");
+  const s = await w.one("select max(sbs_miles(lat, lng, area_lat, area_lng)) far, avg(sbs_miles(lat, lng, area_lat, area_lng)) mid, count(distinct area_lat) n from accounts where email like 'x%'");
+  assert.ok(s.far < 0.36 && s.mid > 0.18 && s.n > 390, JSON.stringify(s));
+});
+
+test("nobody can list the students, or go on looking all day", async () => {
+  const { w, tomas, sitter, id } = await scene("tomas");
+  // Off in Buffalo with no home saved, an empty search finds only families he has something to do with.
+  await w.db.query("update accounts set lat = null, address = '' where id = $1", [await id("tomas")]);
+  await w.db.query("delete from invitations where account_id = $1", [await id("tomas")]);
+  assert.deepEqual((await tomas.api("sitters", {})).data.sitters, []);
+  assert.deepEqual((await tomas.api("sitters", { where: "" })).data.sitters, []);
+  const leo = await sitter("Leo");
+  await w.db.query("update accounts set looks = 199, looks_day = current_date where id = $1", [await id("tomas")]);
+  w.outbox.length = 0;
+  assert.equal((await tomas.api("sitter", { id: leo })).status, 200);
+  assert.deepEqual(w.outbox.map((m) => m.to), [ADMIN_EMAIL], "and Evan hears of it");
+  for (const [action, body] of [["sitter", { id: leo }], ["sitters", { where: "11215" }], ["member", { id: await id("dana") }]]) assert.equal((await tomas.api(action, body)).status, 429, action);
+});
+
+test("a sign-in code cannot be guessed, and sign-in emails cannot be piled on", async () => {
+  const { w } = await scene();
+  const spy = w.browser();
+  await spy.post("/auth/start", { email: "dana@example.com" });
+  const code = w.otps.get("dana@example.com");
+  const wrong = [];
+  for (let i = 0; i < 14; i++) wrong.push((await spy.post("/auth/verify", { email: "Dana@example.com ", code: String(10000000 + i) })).status);
+  assert.deepEqual([wrong.filter((s) => s === 401).length, wrong.at(-1)], [10, 429]);
+  assert.equal((await spy.post("/auth/verify", { email: "dana@example.com", code: code.code })).status, 429, "not even the right one");
+  // Dana is not locked out: the link in her email still works.
+  const dana = w.browser();
+  assert.equal((await dana.post("/auth/verify", { token_hash: code.hash })).status, 200);
+  for (let i = 0; i < 20; i++) await spy.post("/auth/start", { email: "priya@example.com" });
+  assert.equal(w.outbox.filter((m) => m.to === "priya@example.com").length, 5);
+});
+
+test("neither the answer nor its timing says who is a member", async () => {
+  const { w } = await scene();
+  const { onRequest } = await import("../functions/auth/[[route]].js");
+  const real = globalThis.fetch;
+  for (const email of ["dana@example.com", "stranger@example.com"]) {
+    // Everything but the first question to the database hangs. The answer has to come anyway.
+    let asked = 0;
+    globalThis.fetch = async () => (++asked === 1 ? new Response(email.startsWith("dana") ? "true" : "false") : new Promise(() => {}));
+    const later = [];
+    const r = await Promise.race([onRequest({ request: new Request("https://x.test/auth/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) }), env: w.env, params: { route: ["start"] }, waitUntil: (p) => later.push(p) }), new Promise((ok) => setTimeout(() => ok("waited"), 500))]);
+    globalThis.fetch = real;
+    assert.deepEqual([r.status, await r.json()], [200, { ok: true }], email);
+  }
+});
+
+test("a school cannot be claimed to see its students, one after another", async () => {
+  const { w, tomas, id } = await scene("tomas");
+  await w.db.exec("insert into schools (name, city, state, zip, lat, lng) select 'School ' || g, 'Brooklyn', 'NY', '11215', 40.66, -73.98 from generate_series(1, 12) g");
+  const all = (await w.db.query("select id from schools where name like 'School %' order by name")).rows.map((x) => x.id);
+  const claim = async (ids) => (await tomas.api("update_account", { name: "Tomas Okafor", address: "11201", school_ids: ids })).data;
+  assert.equal((await claim(all)).reason, "schools");
+  assert.ok((await claim(all.slice(0, 2))).ok);
+  assert.ok((await claim(all.slice(2, 3))).ok);
+  assert.equal((await claim(all.slice(3, 4))).reason, "schools", "the fourth new one in a month");
+  assert.ok((await claim(all.slice(2, 3))).ok, "but the one he has stays");
+  assert.equal((await w.one("select count(*)::int n from account_schools where account_id = $1", [await id("tomas")])).n, 1);
+});
+
+test("inviting a parent does not open the page she keeps for parents she knows", async () => {
+  const { w, tomas, id } = await scene("tomas");
+  await tomas.api("invite", { email: "vic@example.com", name: "Vic" });
+  const vic = w.browser();
+  await vic.signIn("vic@example.com");
+  await vic.api("update_account", { name: "Vic Tim", address: "11215" });
+  const kid = (await vic.api("save_sitter", { first_name: "Kid", grade: 7, rate: 10, visible_to: "known" })).data.id;
+  const sees = async () => (await tomas.api("sitter", { id: kid })).status;
+  assert.equal(await sees(), 404);
+  // Nor does anything else he can do alone.
+  await tomas.api("know", { id: await id("vic"), on: true });
+  await tomas.api("invite", { email: "vic@example.com", name: "Vic" });
+  assert.equal(await sees(), 404);
+  assert.equal((await vic.api("member", { id: await id("tomas") })).data.member.trusted, false);
+  await vic.api("know", { id: await id("tomas"), on: true });
+  assert.equal(await sees(), 200, "only she lets him in");
+  await vic.api("know", { id: await id("tomas"), on: false });
+  assert.equal(await sees(), 404);
+});
+
+test("a parent takes unkind words off their student's page for good, and nobody else can", async () => {
+  const { w, dana, tomas, hannah, sitter } = await scene("dana", "tomas", "hannah");
+  const leo = await sitter("Leo");
+  const post = () => tomas.api("recommend", { sitter_id: leo, relation: "other", note: "Unkind" });
+  await post();
+  const rec = (await w.one("select id from recommendations where note = 'Unkind'")).id;
+  assert.equal((await hannah.api("drop_referral", { id: rec })).status, 404);
+  assert.equal((await dana.api("drop_referral", { id: rec })).status, 200);
+  assert.equal((await post()).status, 404);
+  assert.equal((await w.one("select count(*)::int n from recommendations where note = 'Unkind'")).n, 0);
+});
+
+test("a student's page holds no way to reach them and no last name", async () => {
+  const { dana, priya, sitter } = await scene("dana", "priya");
+  const leo = await sitter("Leo");
+  const save = async (more) => (await dana.api("save_sitter", { id: leo, ...more })).data.reason;
+  for (const about of ["Text 718 555 0199", "(718)555-0199", "+1 718.555.0199", "leo@kid.test", "see leo.example.com", "www.leo.test", "https://x.test"]) assert.equal(await save({ about }), "reach", about);
+  assert.equal(await save({ skills: "insta.com/leo" }), "reach");
+  assert.equal(await save({ training_other: [{ name: "Call 7185550199" }] }), "reach");
+  assert.equal(await save({ first_name: "Leo Rivera" }), "last_name");
+  for (const more of [{ about: "He is 15, in Troop 471, and has sat since 2024. Free 3:30 to 6. Loves St. Ann's." }, { first_name: "Leo James" }]) assert.equal(await save(more), undefined, JSON.stringify(more));
+  assert.equal((await priya.api("recommend", { sitter_id: leo, relation: "hired", note: "Call me at 347 555 0117" })).data.reason, "reach");
+});
+
+test("a second parent is not taken in by someone else's invitation", async () => {
+  const { w, dana, tomas, id } = await scene("dana", "tomas");
+  await tomas.api("add_partner", { name: "Zed", email: "zed@example.com" });
+  await dana.api("invite", { email: "zed@example.com", name: "Zed" });
+  const zed = w.browser();
+  await zed.signIn("zed@example.com");
+  let me = (await zed.get("/auth/me")).data.me;
+  assert.deepEqual([me.id, me.agreed], [await id("tomas"), false], "she is asked first");
+  await zed.api("remove_partner");
+  me = (await zed.get("/auth/me")).data.me;
+  assert.deepEqual([me.owner, me.id === await id("tomas"), me.email], [true, false, "zed@example.com"]);
+});
+
+test("no name can put a link in an email the site sends", () => {
+  const env = { SUPERADMIN_EMAILS: "a@example.com" };
+  for (const from of ["Win http://evil.test/x", "evil.com", "Go www.evil.test now", "Login: evil.co/x", "A\u202e\nBcc: x@y.test", "<a href=//evil.test>x</a>"]) {
+    for (const kind of ["invite", "request", "message", "joined", "partner", "accepted", "looks"]) {
+      const l = letter(env, "https://site.test", { kind, to: "p@example.com", from, sitter: from, id: "rqst_1", name: from });
+      assert.doesNotMatch(l.subject + l.html.replaceAll("https://site.test", ""), /evil\.\w|http:|www\.|@y|\n|\u202e|<a href=\/\//, kind + ": " + from);
+    }
+  }
+  assert.match(letter(env, "https://site.test", { kind: "invite", to: "p@example.com", from: "J.R. O'Neil-St. John Jr." }).subject, /^J\.R\. O'Neil-St\. John Jr\. invited/);
+});
+
+test("Supabase's public key opens nothing, whatever a migration forgets", async () => {
+  const w = await makeWorld();
+  const rows = async (q) => (await w.db.query(q)).rows;
+  assert.deepEqual(await rows("select relname from pg_class c join pg_namespace n on n.oid = c.relnamespace where nspname = 'public' and relkind = 'r' and not relrowsecurity"), []);
+  assert.deepEqual(await rows("select polname from pg_policy"), [], "no rule lets anyone in");
+  assert.deepEqual(await rows("select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute'))"), []);
+  assert.deepEqual(await rows("select relname from pg_class c join pg_namespace n on n.oid = c.relnamespace where nspname = 'public' and relkind in ('r', 'v', 'm') and (has_table_privilege('anon', c.oid, 'select, insert, update, delete, truncate') or has_table_privilege('authenticated', c.oid, 'select, insert, update, delete, truncate'))"), []);
+  assert.deepEqual(await rows("select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and prosecdef and not coalesce(array_to_string(proconfig, ',') like '%search_path=public, pg_temp%', false)"), [], "each one that runs as the owner fixes where it looks");
+});
+
+test("every action refuses a stranger, and one member cannot act on another's things", async () => {
+  const { w, dana, priya, tomas, sitter, id } = await scene("dana", "priya", "tomas");
+  const source = readFileSync(new URL("../functions/api/[[route]].js", import.meta.url), "utf8");
+  const listed = (name) => [...source.match(new RegExp("const " + name + " = [\\s\\S]*?\\n\\}\\)\\);"))[0].matchAll(/^ {2}(\w+): "/gm)].map((m) => m[1]);
+  const [actions, admin] = [listed("ACTIONS"), listed("ADMIN")];
+  const danaId = await id("dana");
+  assert.ok(actions.length > 40 && admin.length > 8);
+  const nobody = w.browser();
+  for (const a of actions.concat(admin)) assert.equal((await nobody.api(a)).status, 401, a);
+  for (const a of admin) assert.equal((await tomas.api(a, { id: await id("dana"), status: "suspended", hidden: true })).status, 404, a);
+  // Dana's sitter, and a sit between Dana and Priya, in Tomas's hands.
+  const leo = await sitter("Leo");
+  const sit = (await w.one("select id from requests where from_id = $1 and to_id = $2 and status = 'accepted' and day > current_date", [await id("priya"), await id("dana")])).id;
+  const before = JSON.stringify([(await dana.api("family")).data, (await w.db.query("select * from requests where id = $1", [sit])).rows, (await w.one("select email, status, name from accounts where id = $1", [await id("dana")]))]);
+  for (const a of actions.filter((x) => !["block", "know", "delete_account", "update_account", "sitters", "suggest", "schools", "requests", "people", "family", "hired", "standing", "sitter", "member", "save", "recommend", "message_parent", "report", "invite", "add_school", "match_contacts", "add_partner"].includes(x))) {
+    for (const target of [leo, sit, danaId]) {
+      const r = await tomas.api(a, { id: target, sitter_id: a === "send_request" ? "sitr_0000000000000000" : target, accept: true, yes: true, body: "x", day: at(40), start: "12:00", end: "14:00", hours: {}, mode: "off", hire_again: "true", first_name: "X", grade: 9, rate: 1, _by: "dana@example.com" });
+      assert.ok(r.status >= 400 || ["unrecommend", "decline_ask"].includes(a), a + " on " + target.slice(0, 4) + " answered " + r.status);
+    }
+  }
+  const after = JSON.stringify([(await dana.api("family")).data, (await w.db.query("select * from requests where id = $1", [sit])).rows, (await w.one("select email, status, name from accounts where id = $1", [await id("dana")]))]);
+  assert.equal(after, before);
+  // What a stranger to a request is told of it is what they are told of one that does not exist.
+  assert.deepEqual((await tomas.api("request", { id: sit })).data, (await tomas.api("request", { id: "rqst_0000000000000000" })).data);
+});
+
+test("nothing another member is sent carries an email, an address, a distance or a phone number before its time", async () => {
+  const { w, dana, priya, tomas, sitter, id } = await scene("dana", "priya", "tomas");
+  await w.db.exec("update accounts set address = '1 Secret Way', phone = '555 000 1111', sit_info = '{\"health\": \"Secret peanut\"}' where email <> 'tomas@example.com'");
+  const leo = await sitter("Leo");
+  const seen = [];
+  for (const [a, b] of [["sitters", { where: "11215" }], ["sitters", {}], ["sitter", { id: leo }], ["member", { id: await id("dana") }], ["requests", {}], ["people", {}], ["hired", {}], ["standing", {}]]) seen.push(JSON.stringify((await tomas.api(a, b)).data));
+  const q = (await tomas.api("send_request", { sitter_id: leo, day: at(40), start: "12:00", end: "14:00", who: { school: 1 }, address: "Tomas's place" })).data.id;
+  seen.push(JSON.stringify((await tomas.api("request", { id: q })).data));
+  assert.doesNotMatch(seen.join(), /Secret|555 000|dana@|priya@|travel_miles|"zips"|visible_to/);
+  assert.doesNotMatch(JSON.stringify((await dana.api("request", { id: q })).data), /Tomas's place/, "nor the sitter's parent, before accepting");
+});
+
+test("a request from another site or an old deployment is turned away", async () => {
+  const ask = (h) => sameOrigin(new Request("https://student-babysitters.pages.dev/api/family", { method: "POST", headers: h }));
+  assert.deepEqual([ask({ "Sec-Fetch-Site": "same-origin", Origin: "https://student-babysitters.pages.dev" }), ask({ "Sec-Fetch-Site": "cross-site" }), ask({ "Sec-Fetch-Site": "same-site" }), ask({ Origin: "https://evil.test" }), ask({ Origin: "null" })], [true, false, false, false, false]);
+  for (const [url, gone] of [["https://a1b2c3d4.student-babysitters.pages.dev/api/family", true], ["https://a1b2c3d4.student-babysitters.pages.dev/auth/me", true], ["https://student-babysitters.pages.dev/api/family", false], ["https://studentbabysitters.com/auth/me", false], ["https://a1b2c3d4.student-babysitters.pages.dev/", false]]) assert.equal(retired(url), gone, url);
+});
+
+test("what is kept of a sign-in or a search does not last, and no key is in the repo", async () => {
+  const w = await makeWorld();
+  await w.db.exec("insert into audit_log (actor_id, action, created_at) values ('x', 'sign_in', now() - interval '91 days'), ('x', 'admin_approve', now() - interval '400 days'); insert into join_requests (email, role, zip, created_at) values ('gone@example.com', 'family', '11215', now() - interval '8 days')");
+  await w.db.exec("select sbs_daily()");
+  assert.deepEqual((await w.db.query("select action from audit_log where actor_id = 'x'")).rows.map((r) => r.action), ["admin_approve"], "what the admin did stays");
+  assert.equal((await w.one("select count(*)::int n from join_requests")).n, 0);
+  const walk = (dir) => readdirSync(new URL("../" + dir, import.meta.url), { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? walk(dir + "/" + f.name) : [dir + "/" + f.name]));
+  for (const f of ["public", "functions", "scripts", "supabase", "docs", "tests"].flatMap(walk).filter((x) => /\.(m?js|html|sql|toml|md|json)$/.test(x) && !x.includes("vendor") && !x.endsWith("attack.test.mjs"))) {
+    assert.doesNotMatch(readFileSync(new URL("../" + f, import.meta.url), "utf8"), /sb_secret_[A-Za-z0-9]{8}|sbp_[a-f0-9]{20}|eyJhbGciOi[A-Za-z0-9_-]{20}|-----BEGIN [A-Z ]*PRIVATE/, f);
+  }
+});
