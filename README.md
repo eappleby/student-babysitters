@@ -180,7 +180,7 @@ must pass Google's verification before anyone outside your test users can
 use it, and that asks for a published privacy policy. The contacts are
 read in the browser. Only hashes of the addresses are sent to the site.
 
-## Photo
+## Photos
 
 `public/home.jpg` is by Vitaly Gariev on Unsplash,
 https://images.unsplash.com/photo-1713942590283-59867d5e3f8d, used under
@@ -192,6 +192,10 @@ babysitting that was found. And the Unsplash License covers the picture,
 not the two people in it, whose faces show. No model release comes with
 it. For a site about kids, a photo taken for the site, or a licensed
 stock photo with a release, would be safer before launch.
+
+`public/lost.jpg`, on the not found page, is by akhil s on Unsplash,
+https://images.unsplash.com/photo-1782930221863-ac2280753b4f, under the
+same license. It is a teddy bear in the woods, so nobody needs to agree to it.
 
 ## Testing
 

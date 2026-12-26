@@ -57,6 +57,9 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await open("/");
   await page.click(".asked summary >> nth=2");
   await check("home");
+  await open("/no/such/page");
+  await check("not-found");
+  await open("/");
   await page.click(".nav a");
   await page.waitForSelector("#start");
   await check("login");

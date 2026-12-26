@@ -538,8 +538,8 @@ function bindReport(root) {
 
 // ---- signed out: the sign-in beside a photograph ----
 
-const hero = (card) => '<div class="hero"><div class="hero-card">' + card + "</div>" +
-  '<img src="/home.jpg" srcset="/home-small.jpg 900w, /home.jpg 1600w" sizes="(max-width: 759px) 100vw, 640px" alt="A sitter and a child laugh over a book in a play tent." width="1600" height="1067"></div>';
+const hero = (card, pic = "home", alt = "A sitter and a child laugh over a book in a play tent.") => '<div class="hero' + (pic === "home" ? "" : " " + pic) + '"><div class="hero-card">' + card + "</div>" +
+  '<img src="/' + pic + '.jpg" srcset="/' + pic + "-small.jpg 900w, /" + pic + '.jpg 1600w" sizes="(max-width: 759px) 100vw, 640px" alt="' + alt + '" width="1600" height="1067"></div>';
 
 let botBox = null;
 /**
@@ -701,7 +701,7 @@ async function joinPage() {
 async function linkPage(token) {
   const resp = await fetch("/auth/link?token=" + token, { credentials: "same-origin" }).catch(() => null);
   const s = resp && resp.ok ? (await resp.json()).sitter : null;
-  if (!s) return { title: "Link", html: '<div class="panel"><h1>This link is not in use</h1><p class="block-s">Ask the family for a new one.</p><p class="block"><a href="/">Go to the start</a></p></div>' };
+  if (!s) return lost("This link is not in use", "Check with the family who sent it.");
   const card = signInCard(avatar(s, "small") + "<h1>Hire " + esc(s.first_name) + " to babysit</h1>", { link: token });
   return {
     title: s.first_name,
@@ -2343,9 +2343,15 @@ async function adminPage(tab) {
   };
 }
 
-function notFound() {
-  return { title: "Not found", html: '<div class="panel"><h1>That page is not here</h1><p class="block"><a href="/">Go to the start</a></p></div>' };
+/** A dead end: what is missing, what to do, and the way back. */
+function lost(title, say) {
+  return {
+    title,
+    html: hero("<h1>" + title + '</h1><p class="say">' + say + '</p><a class="btn primary" href="/">' + (S.me ? "Find a sitter" : "Go to the homepage") + "</a>",
+      "lost", "A teddy bear sits alone against a tree in the woods."),
+  };
 }
+const notFound = () => lost("This page is playing hide and seek", "It may have moved, or the address may have a typo.");
 
 // ---- the frame ----
 
@@ -2426,6 +2432,7 @@ async function render(firstLoad) {
       else if (path === "/") view = homePage();
       else if (path === "/join" || path === "/request-school") view = await joinPage();
       else if (/^\/s\/[0-9A-Za-z]{16}$/.test(path)) view = await linkPage(path.slice(3));
+      else if (!ROUTES.some(([re]) => re.test(path))) view = notFound();
       else {
         keepAfter(path + location.search);
         history.replaceState(null, "", "/login");
