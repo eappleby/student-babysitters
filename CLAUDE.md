@@ -158,7 +158,10 @@ Later that day:
 * Remove is a button under the steps when changing a sitter, and is not
   in the form while adding one.
 * No "Has sat here before" filter.
-* "New" in place of 0 sits on a sitter's page.
+* No New link or Turn off when sharing a sitter's link. Pausing the page
+  stops it.
+* A sitter with no sits says "New" in plain text at the top right of the
+  page, with no tiles of numbers. The tiles come with the first sit.
 * Referrals, and asking people for one.
 * Ranges of dates a sitter is free.
 * A link for each student to share. Someone new makes an account and goes

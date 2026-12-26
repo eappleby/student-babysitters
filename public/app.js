@@ -705,7 +705,7 @@ async function linkPage(token) {
   const card = signInCard(avatar(s, "small") + "<h1>Hire " + esc(s.first_name) + " to babysit</h1>", { link: token });
   return {
     title: s.first_name,
-    html: hero(card.html + '<p class="fine">New here? This also makes your account. Accounts are for adults.</p>'),
+    html: hero(card.html),
     bind: card.bind,
   };
 }
@@ -1105,7 +1105,7 @@ async function askReferralDialog(s) {
   });
 }
 
-/** The link a family shares for one sitter, to copy, send, change or end. */
+/** The link a family shares for one sitter, to copy or send. */
 async function shareDialog(s) {
   const { token } = await api("sitter_link", { id: s.id });
   const send = !!navigator.share && window.matchMedia("(pointer: coarse)").matches;
@@ -1113,7 +1113,6 @@ async function shareDialog(s) {
     title: "Share " + s.first_name + "'s page",
     body: field("Link", '<input type="text" readonly id="link" value="' + esc(location.origin + "/s/" + token) + '">') +
       '<p class="sub block-s">Anyone with this link can join and ask about ' + esc(s.first_name) + ". You confirm each parent before you can accept a request from them.</p>",
-    left: '<button type="button" class="btn left" id="link-new">New link</button><button type="button" class="btn danger" id="link-off">Turn off</button>',
     submit: send ? "Share" : "Copy link",
     work: async () => {
       const url = $("#link", d).value;
@@ -1123,15 +1122,6 @@ async function shareDialog(s) {
     },
   });
   $("#link", d).addEventListener("focus", (e) => e.target.select());
-  const turn = async (what, says) => {
-    try {
-      const r = await api("sitter_link", { id: s.id, do: what });
-      if (r.token) $("#link", d).value = location.origin + "/s/" + r.token; else d.close();
-      toast(says);
-    } catch (x) { if (!(x instanceof Halt)) toast(x.message); }
-  };
-  $("#link-new", d).addEventListener("click", () => turn("new", "The old link no longer works"));
-  $("#link-off", d).addEventListener("click", () => turn("off", "Link turned off"));
 }
 const orToast = (p) => p.catch((x) => { if (!(x instanceof Halt)) toast(x.message); });
 
@@ -1183,11 +1173,11 @@ async function sitterPage(id, then) {
   return {
     title: s.first_name,
     html: '<a class="back" href="/sitters' + queryString(q) + '">Find a sitter</a><div class="profile"><div class="profile-head">' +
-      '<div class="head"><div class="who">' + avatar(s, "small") + "<div><h1>" + esc(s.first_name) + '</h1><p class="lead">' + gradeLine(s) + "</p></div></div>" + heart(s, true) + "</div>" +
+      '<div class="head"><div class="who">' + avatar(s, "small") + "<div><h1>" + esc(s.first_name) + '</h1><p class="lead">' + gradeLine(s) + "</p></div></div>" + '<div class="head-side">' + (s.sits ? "" : "<strong>New</strong>") + heart(s, true) + "</div></div>" +
       marks(s) + "</div>" +
       '<div class="profile-side"><div class="sticky"><div class="book">' + book + "</div></div></div>" +
-      '<div class="profile-body"><dl class="record' + (s.sits ? "" : " few") + '">' + (s.sits ? num(s.sits, s.sits === 1 ? "sit here" : "sits here") + num(s.families, s.families === 1 ? "family" : "families") + num(s.repeat, "would hire again") : num("New", "sitter here")) +
-      (s.sits || s.recs ? num(s.recs, s.recs === 1 ? "referral" : "referrals") : "") + "</dl>" +
+      '<div class="profile-body">' + (s.sits ? '<dl class="record">' + num(s.sits, s.sits === 1 ? "sit here" : "sits here") + num(s.families, s.families === 1 ? "family" : "families") +
+      num(s.repeat, "would hire again") + num(s.recs, s.recs === 1 ? "referral" : "referrals") + "</dl>" : "") +
       '<section class="block"><h2>When ' + esc(s.first_name) + ' is free</h2><div id="cal"></div><p class="sub" id="cal-says" role="status"></p></section>' +
       '<ul class="rows block">' +
       (s.level === "sitter" ? row("one", "Up to " + plural(s.max_kids, "kid", "kids") + " at once", "")

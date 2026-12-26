@@ -21,7 +21,9 @@ confirm whoever joins from a link.
   declines what was asked. An email invitation from any other member also
   counts, as it does for everyone else.
 * **A new link ends the old one**, and takes the page from everyone who
-  came by it and has no request. Turning it off does the same.
+  came by it and has no request. Turning it off does the same. Evan took
+  both buttons out on 2026-12-25. `sbs_sitter_link()` can still do either,
+  and pausing the page stops the link.
 * **Referrals** is the one word for what a parent writes about a sitter.
   The table is still `recommendations`. The sitter's parent asks people
   they know here, parents who hired, or anyone by email, who is then

@@ -76,7 +76,7 @@ sends. Nothing else needs to be installed. The data resets when it stops.
 * **A link to share.** Each sitter has one. Someone new makes an account
   and lands on that sitter's page. The student's parent confirms or
   declines each one. Until then they see no other sitters, and a request
-  from them cannot be accepted. The family can replace the link or turn it off.
+  from them cannot be accepted. Pausing the sitter's page stops the link.
 * **Referrals.** Parents write one under their own name, and a sitter's
   parent can ask people they know, or anyone by email. After the
   day, the parent who hired says privately whether they would hire again.

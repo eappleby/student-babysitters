@@ -181,7 +181,6 @@ form .actions { margin-top: 20px; }
 .hero > img { width: 100%; height: 100%; max-height: 560px; object-fit: cover; border-radius: 24px; }
 .hero-card h1 { font-size: clamp(2rem, 4.4vw, 3rem); line-height: 1.08; font-weight: 800; letter-spacing: -0.02em; }
 .hero-card form { margin-top: 28px; }
-.hero-card .fine { margin-top: 20px; color: var(--ink-2); }
 .hero-card .btn.primary { width: 100%; }
 
 /* The search: one bar in three parts, each opening a panel under it. */
@@ -603,7 +602,15 @@ td .btn { padding: 0 14px; }
 .asks .actions { margin-top: 12px; }
 .guest { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 20px; }
 .block-line { display: block; }
-.record.few { grid-template-columns: repeat(auto-fit, minmax(120px, 180px)); }
+.head-side { display: flex; align-items: center; gap: 16px; }
+.profile-body > .block:first-child { margin-top: 0; }
+/* On a phone Save is its heart alone, so New stays at the top right. */
+@media (max-width: 759px) {
+  .profile-head .head { flex-wrap: nowrap; align-items: flex-start; }
+  .head-side { flex: none; gap: 10px; min-height: 48px; }
+  .head-side .save { width: 48px; padding: 0; justify-content: center; }
+  .head-side .save span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
 .others { margin-top: 28px; }
 .other { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: end; margin-bottom: 16px; }
 .other .field { margin: 0; grid-column: 1; }
