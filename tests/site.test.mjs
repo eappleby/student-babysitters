@@ -5,7 +5,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { makeWorld, ADMIN_EMAIL } from "./world.mjs";
+import { makeWorld, ADMIN_EMAIL, setSchools } from "./world.mjs";
 import { mime } from "../functions/_gmail.js";
 
 async function signedIn(w, email) {
@@ -490,7 +490,7 @@ test("anyone may join, and sees no students until someone approves them", async 
   const b = await join(w, "new@example.com", { school_id: maple });
   const me = (await b.get("/auth/me")).data.me;
   assert.deepEqual([me.by_link, me.role, me.address, me.schools.map((s) => s.name)], [true, "family", "11215", ["Maple Street School"]]);
-  await b.api("update_account", { name: "Nina New", address: "11215", school_ids: [maple] });
+  await b.api("update_account", { name: "Nina New", address: "11215" });
   assert.equal(w.outbox.at(-1).to, ADMIN_EMAIL, "though the school has a lead");
   assert.equal(w.outbox.at(-1).subject, "Do you know Nina New?");
   assert.match(w.outbox.at(-1).plain, /a parent at Maple Street School/);
@@ -890,7 +890,8 @@ test("a sitter's link lets someone join and see that sitter alone", async () => 
   assert.equal(me.start, "/sitters/" + leo);
   assert.equal((await b.api("open_link", { token })).data.id, leo);
   const school = (await w.one("select school_id from account_schools where account_id = $1", [await accountId(w, "dana@example.com")])).school_id;
-  await b.api("update_account", { name: "Nina New", school_ids: [school] });
+  await setSchools(b, [school]);
+  await b.api("update_account", { name: "Nina New" });
 
   assert.deepEqual((await b.api("sitters")).data.sitters.map((s) => s.first_name), ["Leo"]);
   assert.equal((await b.api("sitter", { id: leo })).status, 200);
@@ -1137,12 +1138,12 @@ test("a member adds a school that is not listed, and it is theirs at once", asyn
   assert.equal(Math.round((await w.one("select lat from schools where id = $1", [school.id])).lat), 41, "placed by its ZIP code, not by the page");
   assert.equal(w.outbox.at(-1).subject, "Dana Rivera would like to add Oak Lane School");
   // Saving the profile keeps it. Nobody else can pick it by its id, or sees it on her page.
-  const ids = (await dana.get("/auth/me")).data.me.schools.map((s) => s.id);
-  await dana.api("update_account", { name: "Dana Rivera", school_ids: ids });
+  await dana.api("update_account", { name: "Dana Rivera" });
   assert.ok((await dana.get("/auth/me")).data.me.schools.some((s) => s.id === school.id && s.pending));
   const priya = await signedIn(w, "priya@example.com");
-  await priya.api("update_account", { name: "Priya Shah", school_ids: [school.id] });
-  assert.equal((await priya.get("/auth/me")).data.me.schools.length, 0);
+  assert.equal((await priya.api("save_school", { id: school.id })).status, 404);
+  assert.equal((await priya.api("save_kids", { name: "Kid", born: "2018-05", school_id: school.id, grade: 3 })).status, 404);
+  assert.ok(!(await priya.get("/auth/me")).data.me.schools.some((s) => s.id === school.id));
   assert.doesNotMatch(JSON.stringify((await priya.api("member", { id: await accountId(w, "dana@example.com") })).data), /Oak Lane/);
   // Someone who types the same one joins it, with no second email.
   const n = w.outbox.length;
@@ -1151,7 +1152,9 @@ test("a member adds a school that is not listed, and it is theirs at once", asyn
   const admin = await signedIn(w, ADMIN_EMAIL);
   await admin.api("admin_decide_school", { id: school.id, approve: true });
   assert.ok((await priya.api("schools", { near: "11427" })).data.schools.some((s) => s.id === school.id));
-  for (let i = 0; i < 4; i++) await add(dana, { school: "School " + i });
+  await w.db.query("insert into account_schools (account_id, school_id) select $1, id from schools on conflict do nothing", [await accountId(w, "dana@example.com")]);
+  await w.db.exec("insert into schools (name, city, state, zip) select 'Extra ' || g, 'Queens', 'NY', '11427' from generate_series(1, 4) g");
+  await w.db.query("insert into account_schools (account_id, school_id) select $1, id from schools on conflict do nothing", [await accountId(w, "dana@example.com")]);
   assert.equal((await add(dana, { school: "One more" })).data.reason, "schools");
 });
 
@@ -1268,11 +1271,8 @@ test("opening a link does not hand a member's name over, and tells the parent of
 test("a refused profile leaves a new member new, so whoever approves them still hears", async () => {
   const w = await makeWorld();
   const b = await join(w, "new@example.com");
-  await w.db.exec("insert into schools (name, city, state, zip) values ('Sixth School', 'Queens', 'NY', '11427')");
-  const all = (await w.db.query("select id from schools where not pending limit 6")).rows.map((x) => x.id);
-  assert.equal(all.length, 6);
-  assert.equal((await b.api("update_account", { name: "Nina New", school_ids: all })).data.reason, "schools");
-  await b.api("update_account", { name: "Nina New", school_ids: all.slice(0, 2) });
+  assert.equal((await b.api("update_account", { name: "" })).data.reason, "name");
+  await b.api("update_account", { name: "Nina New" });
   assert.equal(w.outbox.at(-1).subject, "Do you know Nina New?");
 });
 

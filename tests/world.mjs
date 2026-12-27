@@ -266,3 +266,12 @@ export async function makeWorld({ origin = "http://localhost:8788", live = false
   Object.assign(out, { trouble: null, outside, db, env, handle, browser, cookiesFor, users, outbox, otps, looked, pictures, one, origin, forget: mods.shared.forget });
   return out;
 }
+
+/** Makes these the schools a member is known at, one at a time, and gives the last answer. */
+export async function setSchools(b, ids) {
+  const has = (await b.get("/auth/me")).data.me.schools.map((x) => x.id);
+  let last = { data: { ok: true } };
+  for (const id of has) if (!ids.includes(id)) last = await b.api("save_school", { id, remove: true });
+  for (const id of ids) if (!has.includes(id)) { last = await b.api("save_school", { id }); if (last.status !== 200) return last; }
+  return last;
+}

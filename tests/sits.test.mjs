@@ -3,7 +3,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { makeWorld, ADMIN_EMAIL } from "./world.mjs";
+import { makeWorld, ADMIN_EMAIL, setSchools } from "./world.mjs";
 
 const at = (n) => { const d = new Date(Date.now() + n * 864e5); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
 const saturday = (n = 21) => { while (new Date(at(n) + "T12:00").getDay() !== 6) n++; return at(n); };
@@ -589,7 +589,12 @@ test("families are connected by what both of them say, or by a grade, seen from 
 
   // The same grade at the same school, once both have said so.
   const maple = (await w.one("select id from schools where name = 'Maple Street School'")).id;
-  const grade = async (b, grades, more = {}) => { const { me } = (await b.get("/auth/me")).data; return b.api("update_account", { name: me.name, address: "11215", school_ids: me.schools.map((x) => x.id), grades: { [maple]: grades }, ...more }); };
+  const grade = async (b, grades) => {
+    for (const k of (await b.get("/auth/me")).data.me.kids) await b.api("save_kids", { id: k.id, remove: true });
+    let r;
+    for (const g of grades) r = await b.api("save_kids", { name: "Kid", born: "2018-05", school_id: maple, grade: g });
+    return r;
+  };
   await grade(hannah, [3, 0]);
   assert.deepEqual((await ok(hannah, "classmates")).people, []);
   await grade(priya, [3, 5]);
@@ -598,12 +603,12 @@ test("families are connected by what both of them say, or by a grade, seen from 
   assert.match(mate.name, /^Priya \w\.$/, "a last name stays held back");
   assert.doesNotMatch(JSON.stringify(mate), /"grade":5/, "nor any grade that is not shared");
   assert.deepEqual((await tie(marcus, "priya")).class, []);
-  // Saving a profile without a word on grades keeps them, and each year they move up.
-  await grade(hannah, [3, 0], { grades: undefined });
+  // A profile saved keeps them.
+  await hannah.api("update_account", { name: "Hannah Goldberg", address: "11215" });
   assert.deepEqual((await hannah.get("/auth/me")).data.me.schools.find((x) => x.id === maple).grades, [0, 3]);
-  await grade(hannah, [3, 0], { show_grades: false });
+  await ok(hannah, "show_grades", { on: false });
   assert.deepEqual([(await ok(hannah, "classmates")).people, (await ok(priya, "classmates")).people], [[], []], "hidden both ways");
-  await grade(hannah, [3], { show_grades: true });
+  await ok(hannah, "show_grades", { on: true });
   // Nobody can go through a school grade by grade.
   let last;
   for (const g of [1, 2, 4, 6, 7, 8, 9, 10, 11]) last = await grade(hannah, [g]);
@@ -622,4 +627,41 @@ test("being let in by the admin is not knowing them", async () => {
   await them.signIn("new.one@example.com");
   assert.equal((await them.api("member", { id: evan })).data.member.known, false);
   assert.equal((await admin.api("member", { id })).data.member.known, false);
+});
+
+test("a kid's school and grade are the family's, move up each summer, and leave the old school behind", async () => {
+  const { w, priya, ok, no } = await scene();
+  const school = async (name) => (await w.one("select id from schools where name = $1", [name])).id;
+  const [maple, lincoln, harbor] = [await school("Maple Street School"), await school("Lincoln Middle School"), await school("Harbor Hill School")];
+  const mine = async () => (await priya.get("/auth/me")).data.me;
+  const at = async () => Object.fromEntries((await mine()).schools.map((s) => [s.name, [s.by_kid, s.grades]]));
+  await setSchools(priya, []);
+  const kid = { name: "Sam", born: "2016-05", usual: true };
+  const { kids: [sam] } = await ok(priya, "save_kids", { ...kid, school_id: maple, grade: 5 });
+  assert.deepEqual([sam.school.name, sam.grade], ["Maple Street School", 5]);
+  assert.deepEqual(await at(), { "Maple Street School": [true, [5]] });
+  // One with no school, and one at the same school, change nothing of Sam's.
+  await ok(priya, "save_kids", { name: "Baby", born: "2025-05" });
+  const { kids } = await ok(priya, "save_kids", { name: "Mia", born: "2018-05", school_id: maple, grade: 2 });
+  assert.deepEqual((await at())["Maple Street School"], [true, [2, 5]]);
+
+  // The next summer both are a grade up, and the family is asked to look.
+  assert.equal((await mine()).new_year, false);
+  await w.db.exec("update accounts set kids = (select jsonb_agg(k || jsonb_build_object('class_year', (k ->> 'class_year')::int - 1, 'year', (k ->> 'year')::int - 1)) from jsonb_array_elements(kids) k) where kids <> '[]'");
+  const later = await mine();
+  assert.deepEqual([later.new_year, later.kids.map((k) => k.grade)], [true, [6, null, 3]]);
+  // Sam moves on, and the old school is still Mia's. Mia is held back.
+  await ok(priya, "save_kids", { ...kid, id: sam.id, school_id: lincoln, grade: 6 });
+  await ok(priya, "save_kids", { id: kids[2].id, name: "Mia", born: "2018-05", school_id: maple, grade: 2 });
+  assert.deepEqual(await at(), { "Lincoln Middle School": [true, [6]], "Maple Street School": [true, [2]] });
+  assert.equal((await mine()).new_year, false);
+  // When Mia changes schools too, nobody is at Maple Street, and it stays as one they went to.
+  await ok(priya, "save_kids", { id: kids[2].id, name: "Mia", born: "2018-05", school_id: harbor, grade: 2 });
+  assert.deepEqual((await at())["Maple Street School"], [false, []]);
+  await ok(priya, "save_school", { id: lincoln, remove: true });
+  assert.ok((await at())["Lincoln Middle School"], "a kid's own school goes only with the kid");
+  await ok(priya, "save_school", { id: maple, remove: true });
+  await ok(priya, "save_kids", { id: sam.id, remove: true });
+  assert.deepEqual(Object.keys(await at()), ["Harbor Hill School"]);
+  await no(priya, "save_kids", { ...kid, school_id: "schl_0000000000000000", grade: 5 }, "not_found");
 });

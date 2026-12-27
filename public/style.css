@@ -338,6 +338,7 @@ form .actions { margin-top: 20px; }
 .chip .icon { width: 20px; height: 20px; }
 .chip .count { background: var(--ink); min-width: 22px; height: 22px; }
 .tally { padding: 20px 0 16px; font-weight: 600; }
+.people li:has(.kid-does) { flex-wrap: nowrap; }
 .kid-does { display: flex; gap: 16px; }
 
 /* A sitter as a tile: the avatar, with everything else lined up beside it. */
@@ -377,9 +378,6 @@ form .actions { margin-top: 20px; }
 .when { font-weight: 400; }
 .tie-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 8px; }
 .to-know { margin-top: 20px; }
-.grades { display: flex; flex-wrap: wrap; gap: 8px; flex-basis: 100%; }
-.grades select { width: auto; }
-.grades .chip .icon { width: 16px; height: 16px; }
 .check small { display: block; color: var(--ink-2); font-weight: 400; }
 .tile-foot { position: relative; z-index: 1; margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; }
 .tile-foot .btn { padding: 0 16px; }
@@ -514,7 +512,7 @@ td .btn { padding: 0 14px; }
 .item .actions { margin-top: 12px; }
 
 /* Dialogs */
-.dlg { border: 0; border-radius: 24px; padding: 0; width: min(600px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); color: var(--ink); box-shadow: 0 16px 48px rgb(34 48 60 / 0.28); }
+.dlg { position: fixed; inset: 0; height: fit-content; margin: auto; border: 0; border-radius: 24px; padding: 0; width: min(600px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); color: var(--ink); box-shadow: 0 16px 48px rgb(34 48 60 / 0.28); }
 .dlg::backdrop { background: rgb(34 48 60 / 0.5); }
 .dlg form, .dlg-in { padding: 28px; }
 .dlg-in .cal { max-width: none; }

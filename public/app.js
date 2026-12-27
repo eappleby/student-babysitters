@@ -255,13 +255,13 @@ function onSubmit(form, work) {
   });
 }
 
-function dialog({ title, body, submit, left = "", work }) {
+function dialog({ title, body, submit, no = "Cancel", left = "", work }) {
   const d = document.createElement("dialog");
   d.className = "dlg";
   d.setAttribute("aria-labelledby", "dlg-title");
   d.innerHTML = '<form method="dialog" novalidate><h2 id="dlg-title">' + esc(title) + "</h2>" + body +
     '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions">' + left +
-    '<button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary">' + esc(submit) + "</button></div></form>";
+    '<button type="button" class="btn" data-close>' + esc(no) + '</button><button type="submit" class="btn primary">' + esc(submit) + "</button></div></form>";
   document.body.append(d);
   d.addEventListener("close", () => d.remove());
   $("[data-close]", d).addEventListener("click", () => d.close());
@@ -274,10 +274,10 @@ function dialog({ title, body, submit, left = "", work }) {
 }
 
 /** Asks before something that cannot be undone. */
-function confirmFirst(title, label) {
+function confirmFirst(title, label, no = "Cancel") {
   return new Promise((resolve) => {
     let yes = false;
-    const d = dialog({ title, body: "", submit: label, work: async () => { yes = true; } });
+    const d = dialog({ title, body: "", submit: label, no, work: async () => { yes = true; } });
     d.addEventListener("close", () => resolve(yes));
   });
 }
@@ -496,7 +496,7 @@ function stepper(box, items, counts, { max = 9, onChange = () => {} } = {}) {
 /** The pages behind the member's menu, by section. Each section's pages are tabs of links. */
 const SECTIONS = {
   "Parents you know": [["/parents", "You know"], ["/parents/grades", "Same grades"], ["/parents/invitations", "Invitations"]],
-  Settings: [["/account", "Profile"], ["/house", "House info"]],
+  Settings: [["/account", "Profile"], ["/kids", "Kids and schools"], ["/house", "House info"]],
 };
 const section = (name, on, more = "") => '<div class="head"><h1>' + name + "</h1>" + more + '</div><nav class="tabs" aria-label="' + name + '">' +
   SECTIONS[name].map(([href, label]) => '<a href="' + href + '"' + (href === on ? ' aria-current="page"' : "") + ">" + label + "</a>").join("") + "</nav>";
@@ -1044,7 +1044,7 @@ async function waitPage() {
     title: "Waitlist",
     html: '<div class="head"><h1>You are on the waitlist</h1></div><div class="split"><section><h2>How you get in</h2><p class="block-s">A parent here who knows you can invite you at <strong>' + esc(S.me.email) + "</strong>, or we can approve you.</p>" +
       '<ul class="people block-s">' + st.schools.map(line).join("") + "</ul>" +
-      (st.schools.length ? "" : '<div class="actions block-s"><a class="btn" href="/account">Add your school</a></div>') + "</section>" +
+      (st.schools.length ? "" : '<div class="actions block-s"><a class="btn" href="/kids">Add your school</a></div>') + "</section>" +
       (sits ? '<section><h2>Your student</h2><p class="block-s">You can share their link with families you know now. Other families see them once you are approved.</p><div class="actions block-s"><a class="btn primary" href="' + (S.me.sitters > 0 ? '/family">My family' : '/family/new">Add your student') + "</a></div></section>" : "") + "</div>" +
       (d.sitters.length ? '<section class="block"><h2>Students who shared a link with you</h2><ul class="tiles">' + d.sitters.map((s) => tile(s)).join("") + "</ul></section>" : ""),
     bind: bindOffers,
@@ -1113,6 +1113,7 @@ async function sittersPage() {
     html: '<h1 class="sr">Find a sitter</h1>' + bar.html + '<div class="chips" id="chips"></div>' +
       (problem ? '<p class="error" role="alert">' + esc(problem) + "</p>" : "") +
       (d.says > seenAt("sbs_says") ? '<p class="note to-know"><a href="/parents">' + plural(d.says, "parent says they know", "parents say they know") + " you</a></p>"
+        : S.me.new_year ? '<p class="note to-know"><a href="/kids">A new school year has begun. Are your kids\' schools and grades still right?</a></p>'
         : d.to_know && !seenAt("sbs_classmates") ? '<p class="note to-know"><a href="/parents/grades">' + (d.to_know === 1 ? "A parent in your kids' grades is here. Do you know them?" : d.to_know + " parents in your kids' grades are here. Who do you know?") + "</a></p>" : "") +
       '<p class="tally" id="tally" role="status"></p><ul class="tiles" id="rows"></ul><p class="empty" id="none" hidden></p>',
     bind() {
@@ -1506,26 +1507,112 @@ const HOUSE = { contact: ["Emergency contacts", "Names and phone numbers.", 600]
 
 const SIT_INFO = { kids: ["Kids"], ...HOUSE };
 
+/** Fills a list of schools to choose from: the family's own, then the ones near a ZIP code. */
+async function schoolOptions(select, zip, chosen, skip = []) {
+  const own = S.me.schools.filter((x) => !skip.includes(x.id));
+  const fill = (near) => { select.innerHTML = '<option value="">' + (own.length || near.length ? "Choose a school" : "None listed near you yet") + "</option>" + options(own.concat(near.filter((x) => !skip.includes(x.id) && !own.some((y) => y.id === x.id))).map((x) => [x.id, x.name + ", " + x.city]), chosen); };
+  fill([]);
+  if (zip) fill((await api("schools", { near: zip })).schools);
+}
+
+/** Adds a school that is not listed. done gets it. */
+const newSchool = (zip, done) => dialog({
+  title: "Add a school",
+  body: schoolFields("school", zip),
+  submit: "Add school",
+  work: async (v) => {
+    if (!v.school) throw new Error("Enter the school's name.");
+    const d = await api("add_school", v);
+    S.me.schools = d.schools;
+    done(d.school);
+  },
+});
+
+const myZip = () => zipIn(S.me.address) || S.me.zip;
+const GRADES = Array.from({ length: 14 }, (_, i) => [i - 1, gradeName(i - 1)]);
+
 /** Adds one of the family's kids, or changes one. */
-function kidDialog(kid) {
-  const is = kid || { name: "", born: "", usual: true };
+function kidDialog(kid, zip, done) {
+  const is = kid || { name: "", born: "", usual: true, school: null, grade: null };
   const now = new Date().getFullYear();
-  dialog({
+  const d = dialog({
     title: kid ? "Edit " + kid.name : "Add a kid",
     body: field("First name", '<input type="text" name="name" maxlength="40" autocomplete="off" required value="' + esc(is.name) + '">') +
       '<div class="row">' + field("Birth month", '<select name="month"><option value=""></option>' + options(LONG_MONTHS.map((m, i) => [pad(i + 1), m]), is.born.slice(5)) + "</select>") +
       field("Birth year", '<select name="year"><option value=""></option>' + options(Array.from({ length: 19 }, (_, i) => [now - i, now - i]), is.born.slice(0, 4)) + "</select>") + "</div>" +
+      field("School", '<select name="school_id" id="kid-school"></select>') + '<button type="button" class="linkish" id="kid-new-school">School not listed</button>' +
+      field("Grade", '<select name="grade"><option value="">Not in school</option>' + options(GRADES, is.grade === null ? "" : is.grade) + "</select>") +
       '<label class="check"><input type="checkbox" name="usual"' + (is.usual ? " checked" : "") + "><span>Usually needs a sitter</span></label>",
     submit: "Save",
     work: async (v) => {
       if (!v.name) throw new Error("Enter a first name.");
       if (!v.month || !v.year) throw new Error("Choose the month and year.");
-      S.me.kids = (await api("save_kids", { ...(kid ? { id: kid.id } : {}), name: v.name, born: v.year + "-" + v.month, usual: v.usual })).kids;
-      S.q.touched = false;
+      if (v.school_id && v.grade === "") throw new Error("Choose a grade.");
+      const saved = await api("save_kids", { ...(kid ? { id: kid.id } : {}), name: v.name, born: v.year + "-" + v.month, school_id: v.school_id, grade: v.grade, usual: v.usual });
+      keepKids(saved);
       toast("Saved");
-      render();
+      done();
     },
   });
+  const school = $("#kid-school", d);
+  orToast(schoolOptions(school, zip, is.school && is.school.id));
+  $("#kid-new-school", d).addEventListener("click", () => newSchool(zip, (x) => orToast(schoolOptions(school, zip, x.id))));
+}
+function keepKids(d) {
+  S.me.kids = d.kids;
+  S.me.schools = d.schools;
+  S.q.touched = false;
+}
+
+/** The family's kids in a box, to add, change and remove. zip gives the ZIP code schools are looked for near. */
+function kidsBox(box, zip, changed = () => {}) {
+  const says = (k) => [k.grade === null ? "" : gradeName(k.grade), k.school ? k.school.name : ""].filter(Boolean).join(", ");
+  const draw = () => {
+    const kids = S.me.kids;
+    box.innerHTML = (kids.length ? '<ul class="people">' + kids.map((k) => "<li><span><strong>" + esc(k.name) + "</strong>, " + esc(ageOf(k)) + (says(k) ? '<span class="sub block-line">' + esc(says(k)) + "</span>" : "") + (k.usual ? "" : '<span class="sub block-line">Does not usually need a sitter</span>') +
+      '</span><span class="kid-does"><button type="button" class="linkish" data-kid="' + esc(k.id) + '">Edit<span class="sr"> ' + esc(k.name) + '</span></button><button type="button" class="linkish" data-drop-kid="' + esc(k.id) + '">Remove<span class="sr"> ' + esc(k.name) + "</span></button></span></li>").join("") + "</ul>" : "") +
+      (kids.length < 8 ? '<div class="actions block-s"><button type="button" class="btn" id="add-kid">Add a kid</button></div>' : "");
+    const done = () => { draw(); changed(); };
+    if ($("#add-kid", box)) $("#add-kid", box).addEventListener("click", () => kidDialog(null, zip(), done));
+    for (const b of $$("[data-kid]", box)) b.addEventListener("click", () => kidDialog(S.me.kids.find((k) => k.id === b.dataset.kid), zip(), done));
+    for (const b of $$("[data-drop-kid]", box)) b.addEventListener("click", async () => {
+      const kid = S.me.kids.find((k) => k.id === b.dataset.dropKid);
+      if (!(await confirmFirst("Remove " + kid.name + "?", "Remove"))) return;
+      await orToast(api("save_kids", { id: kid.id, remove: true }).then(keepKids));
+      done();
+    });
+  };
+  draw();
+}
+
+/** The kids, where they go to school, and the schools they used to go to. */
+function kidsPage() {
+  return {
+    title: "Kids and schools",
+    html: section("Settings", "/kids") + '<div class="narrow">' +
+      (S.me.new_year && S.me.kids.some((k) => k.grade !== null) ? '<div class="note" id="new-year"><p>A new school year has begun, and every grade went up by one. Are the schools and grades still right?</p><div class="actions block-s"><button type="button" class="btn" id="year-ok">Yes, they are right</button></div></div>' : "") +
+      '<section class="block"><h2>Kids</h2><p class="sub">Include the ones who babysit. Grades go up every summer.</p><div id="kids" class="block-s"></div>' +
+      '<label class="check" id="grades-on"><input type="checkbox"' + (S.me.show_grades ? " checked" : "") + "><span>Show parents in the same grades that we are here<small>First name, last initial and grade.</small></span></label></section>" +
+      '<section class="block"><h2>Other schools</h2><p class="sub">Schools your kids used to go to, where families may still know you.</p><ul class="people block-s" id="other-schools"></ul>' +
+      field("Add a school", '<select id="pick-school"></select>') + '<button type="button" class="linkish" id="no-school">School not listed</button></section></div>',
+    bind() {
+      const draw = () => {
+        const others = S.me.schools.filter((x) => !x.by_kid);
+        $("#grades-on").hidden = !S.me.kids.some((k) => k.school && k.grade !== null);
+        $("#other-schools").hidden = !others.length;
+        $("#other-schools").innerHTML = others.map((x) => "<li><span>" + esc(x.name) + '<span class="sub">, ' + esc(x.city) + "</span>" + (x.pending ? ' <span class="mark wait">Pending</span>' : "") + '</span><button type="button" class="linkish" data-drop-school="' + esc(x.id) + '">Remove<span class="sr"> ' + esc(x.name) + "</span></button></li>").join("");
+        for (const b of $$("[data-drop-school]")) b.addEventListener("click", () => orToast(save({ id: b.dataset.dropSchool, remove: true })));
+        orToast(schoolOptions($("#pick-school"), myZip(), "", S.me.schools.map((x) => x.id)));
+      };
+      const save = async (what) => { S.me.schools = (await api("save_school", what)).schools; draw(); };
+      kidsBox($("#kids"), myZip, draw);
+      draw();
+      $("#pick-school").addEventListener("change", (e) => { if (e.target.value) orToast(save({ id: e.target.value })); });
+      $("#no-school").addEventListener("click", () => newSchool(myZip(), () => draw()));
+      $("#grades-on input").addEventListener("change", (e) => orToast(api("show_grades", { on: e.target.checked }).then(() => { S.me.show_grades = e.target.checked; })));
+      if ($("#year-ok")) $("#year-ok").addEventListener("click", () => orToast(api("save_kids", { checked: true }).then((d) => { keepKids(d); S.me.new_year = false; $("#new-year").remove(); })));
+    },
+  };
 }
 
 /** What every sitter needs to know, kept once and shown with each booking. */
@@ -1533,21 +1620,11 @@ async function housePage() {
   const { house } = await api("house");
   return {
     title: "House info",
-    html: section("Settings", "/house") + '<div class="narrow"><p class="sub">A sitter\'s parent sees this from when they accept until the day after the sit.</p><section class="block"><h2>Kids</h2>' +
-      (S.me.kids.length ? '<ul class="people block-s">' + S.me.kids.map((k) => "<li><span><strong>" + esc(k.name) + "</strong>, " + esc(ageOf(k)) + (k.usual ? "" : '<span class="sub">, not usually</span>') + '</span><span class="kid-does"><button type="button" class="linkish" data-kid="' + esc(k.id) + '">Edit<span class="sr"> ' + esc(k.name) + '</span></button><button type="button" class="linkish" data-drop-kid="' + esc(k.id) + '">Remove<span class="sr"> ' + esc(k.name) + "</span></button></span></li>").join("") + "</ul>" : "") +
-      (S.me.kids.length < 8 ? '<div class="actions block-s"><button type="button" class="btn" id="add-kid">Add a kid</button></div>' : "") + '</section><form id="house" class="block" novalidate>' +
+    html: section("Settings", "/house") + '<div class="narrow"><p class="sub">A sitter\'s parent sees this from when they accept until the day after the sit.</p><form id="house" class="block" novalidate>' +
       Object.entries(HOUSE).map(([k, [label, hint, size]]) => field(label, size > 80 ? '<textarea name="' + k + '" maxlength="' + size + '">' + esc(house[k]) + "</textarea>"
         : '<input type="text" name="' + k + '" maxlength="' + size + '" autocomplete="off" autocapitalize="none" spellcheck="false" value="' + esc(house[k]) + '">', hint)).join("") +
       '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Save</button></div></form></div>',
     bind() {
-      if ($("#add-kid")) $("#add-kid").addEventListener("click", () => kidDialog());
-      for (const b of $$("[data-kid]")) b.addEventListener("click", () => kidDialog(S.me.kids.find((k) => k.id === b.dataset.kid)));
-      for (const b of $$("[data-drop-kid]")) b.addEventListener("click", async () => {
-        const kid = S.me.kids.find((k) => k.id === b.dataset.dropKid);
-        if (!(await confirmFirst("Remove " + kid.name + "?", "Remove"))) return;
-        await orToast(api("save_kids", { id: kid.id, remove: true }).then((d) => { S.me.kids = d.kids; S.q.touched = false; }));
-        render();
-      });
       onSubmit($("#house"), async (v) => {
       // Only what was changed is sent, so that two parents do not undo each other.
       await api("save_house", Object.fromEntries(Object.keys(HOUSE).filter((k) => v[k] !== house[k]).map((k) => [k, v[k]])));
@@ -1638,13 +1715,13 @@ async function bookingPage(asked) {
     (r.dates.length > 1 ? '<h3 class="block">All the dates</h3><ul class="people">' + r.dates.map((x) => "<li>" + (x.id === r.id ? "<strong>" + esc(fmtSpan(x)) + "</strong>" : '<a href="/bookings/' + esc(x.id) + '">' + esc(fmtSpan(x)) + "</a>") + markOf({ ...x, asked: r.asked }) + "</li>").join("") + "</ul>" : "") +
     '<div class="actions block">' + write + (!over && (booked || (r.status === "sent" && r.asked)) ? (booked ? '<button type="button" class="btn" id="ics">Add to calendar</button>' : "") +
       (r.sitter_id && (booked || r.dates.length < 2) ? '<button type="button" class="btn" id="move">Change date or time</button>' : "") +
-      '<button type="button" class="btn" data-do="cancel">' + (booked ? "Cancel this sit" : "Cancel request") + "</button>" +
-      (ahead.length > 1 && booked ? '<button type="button" class="btn" data-do="cancel_all">Cancel all ' + ahead.length + "</button>" : "") : "") + "</div>";
+      '<button type="button" class="btn danger" data-do="cancel">Cancel</button>' +
+      (ahead.length > 1 && booked ? '<button type="button" class="btn danger" data-do="cancel_all">Cancel all ' + ahead.length + "</button>" : "") : "") + "</div>";
   // What the sitter needs to know: the hiring parent's house info, and a note for this sit alone.
   const editing = r.sit && r.asked && !over && (r.status === "sent" || booked);
-  const knows = !r.sit ? "" : Object.entries(SIT_INFO).map(([k, [label]]) => fact(label, r.sit.house[k] ? '<span class="prose">' + esc(r.sit.house[k]) + "</span>" : "")).join("") + (editing ? "" : fact("For this sit", r.sit.note ? '<span class="prose">' + esc(r.sit.note) + "</span>" : ""));
+  const knows = !r.sit ? "" : Object.entries(SIT_INFO).map(([k, [label]]) => fact(label, r.sit.house[k] ? '<span class="prose">' + esc(r.sit.house[k]) + "</span>" : "")).join("") + (editing ? "" : fact("For this booking", r.sit.note ? '<span class="prose">' + esc(r.sit.note) + "</span>" : ""));
   const sit = !r.sit || (r.asked && !editing) ? "" : (knows ? "<h2>What " + esc(r.sitter) + ' needs to know</h2><dl class="facts block-s">' + knows + "</dl>" : over ? "" : "<h2>What " + esc(r.sitter) + ' needs to know</h2><p class="sub block-s">' + (r.asked ? "Emergency contacts, wifi and bedtime." : esc(who) + " has not added anything yet.") + "</p>") +
-    (editing ? '<div class="actions block-s"><a class="btn" href="/house">' + (knows ? "Change" : "Add") + ' house info</a></div><h3 class="block">For this sit</h3><form id="sit" class="block-s" novalidate>' +
+    (editing ? '<div class="actions block-s"><a class="btn" href="/house">' + (knows ? "Change" : "Add") + ' house info</a></div><h3 class="block">For this booking</h3><form id="sit" class="block-s" novalidate>' +
       field("Address", '<input type="text" name="address" maxlength="200" autocomplete="street-address" value="' + esc(r.sit.address) + '">') +
       field("Note", '<textarea name="note" maxlength="2000">' + esc(r.sit.note) + "</textarea>") +
       '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Save</button></div></form><p class="sub small block-s">' + esc(who) + " sees all of this from when they accept until the day after the sit.</p>"
@@ -1667,8 +1744,8 @@ async function bookingPage(asked) {
       for (const b of $$("[data-do]")) {
         b.addEventListener("click", async () => {
           const what = b.dataset.do;
-          if (what === "cancel_all" && !(await confirmFirst("Cancel all " + ahead.length + " sits?", "Cancel them all"))) return;
-          if (what === "cancel" && !(await confirmFirst(booked ? "Cancel this sit?" : "Cancel this request?", booked ? "Cancel this sit" : "Cancel request"))) return;
+          if (what === "cancel_all" && !(await confirmFirst("Cancel all " + ahead.length + " bookings?", "Cancel them all", "Keep them"))) return;
+          if (what === "cancel" && !(await confirmFirst(booked ? "Cancel this booking?" : "Cancel this request?", booked ? "Cancel booking" : "Cancel request", "Keep it"))) return;
           b.disabled = true;
           try {
             if (what === "cancel" || what === "cancel_all") await api("cancel_request", { id, all: what === "cancel_all" });
@@ -1770,44 +1847,22 @@ const zipIn = (address) => (String(address).match(/\b(\d{5})(?:-\d{4})?\s*$/) ||
 // What Welcome says to someone who wants a sitter, to a student's parent,
 // and to someone here for something else, such as a referral.
 const WELCOME = {
-  family: { h1: "Find a babysitter", first: "First, about you.", schools: "Your kids' schools, if they are in school", go: "Continue" },
-  sitter: { h1: "Add your student", first: "First, about you, their parent. Your student's page is next.", schools: "Your kids' schools, now and before", go: "Continue to your student" },
-  "": { h1: "Welcome", first: "", schools: "Your kids' schools", go: "Continue" },
+  family: { h1: "Find a babysitter", first: "First, about you.", go: "Continue" },
+  sitter: { h1: "Add your student", first: "First, about you, their parent. Your student's page is next.", kids: "Include the one who babysits.", go: "Continue to your student" },
+  "": { h1: "Welcome", first: "", go: "Continue" },
 };
 
 function accountForm(welcome) {
   const me = S.me;
   let zip = zipIn(me.address) || me.zip;
-  let near = [];
   // Someone invited has not said why they came. Someone who opened a student's link wants a sitter.
   let role = me.role || (welcome && me.start && !/refer$/.test(me.start) ? "family" : "");
   const says = () => WELCOME[role];
   const asks = welcome && !me.role && !me.start;
-  const chosen = new Map(me.schools.map((x) => [x.id, { ...x, grades: [...x.grades] }]));
-  const GRADES = Array.from({ length: 14 }, (_, i) => [i - 1, gradeName(i - 1)]);
-  const draw = () => {
-    $("#my-schools").innerHTML = [...chosen.values()].map((x) => "<li><span>" + esc(x.name) + '<span class="sub">, ' + esc(x.city) + "</span>" + (x.pending ? ' <span class="mark wait">Pending</span>' : "") + "</span>" +
-      '<button type="button" class="linkish" data-drop="' + esc(x.id) + '">Remove<span class="sr"> ' + esc(x.name) + "</span></button>" +
-      '<div class="grades">' + x.grades.map((g) => '<button type="button" class="chip" data-ungrade="' + g + '" data-at="' + esc(x.id) + '">' + gradeName(g) + icon("close") + '<span class="sr">Remove</span></button>').join("") +
-      (x.grades.length < 6 ? '<select data-grade="' + esc(x.id) + '" aria-label="Add a grade at ' + esc(x.name) + '"><option value="">' + (x.grades.length ? "Another grade" : "Your kid's grade now") + "</option>" + options(GRADES.filter(([g]) => !x.grades.includes(g))) + "</select>" : "") + "</div></li>").join("");
-    $("#my-schools").hidden = !chosen.size;
-    $("#grades-on").hidden = ![...chosen.values()].some((x) => x.grades.length);
-    const back = (id) => { draw(); const el = $('[data-grade="' + id + '"]'); if (el) el.focus(); };
-    for (const el of $$("[data-grade]")) el.addEventListener("change", () => { if (el.value === "") return; const x = chosen.get(el.dataset.grade); x.grades = x.grades.concat(Number(el.value)).sort((a, b) => a - b); back(x.id); });
-    for (const b of $$("[data-ungrade]")) b.addEventListener("click", () => { const x = chosen.get(b.dataset.at); x.grades = x.grades.filter((g) => g !== Number(b.dataset.ungrade)); back(x.id); });
-    $("#school-part").hidden = !zip && !chosen.size;
-    $("#pick-school").innerHTML = nearOptions(near.filter((x) => !chosen.has(x.id)));
-    for (const b of $$("[data-drop]")) b.addEventListener("click", () => { chosen.delete(b.dataset.drop); draw(); });
-  };
   const words = () => {
     const w = says();
     if (welcome) { $("#welcome-h").textContent = w.h1; $("#welcome-p").textContent = w.first; $("#go").textContent = w.go; }
-    $("#schools-label").textContent = w.schools;
-  };
-  const load = async () => {
-    const mine = zip;
-    if (mine) near = (await api("schools", { near: mine })).schools;
-    if (mine === zip && $("#pick-school")) draw();
+    if (welcome) $("#kids-note").textContent = w.kids || "";
   };
   return {
     html: (welcome ? '<div class="head"><div><h1 id="welcome-h"></h1><p class="lead" id="welcome-p"></p></div></div><p class="sub block-s">Signed in as ' + esc(me.login || me.email) + '. <button type="button" class="linkish" id="not-me">Not you?</button></p>' : "") + '<form id="account" novalidate>' +
@@ -1817,50 +1872,26 @@ function accountForm(welcome) {
       '<div class="field"><span>Email</span><p>' + esc(me.login) + "</p></div>" +
       '<label class="check"><input type="checkbox" name="notify"' + (me.notify ? " checked" : "") + "><span>Email me about requests and messages</span></label></div>" +
       "<div>" + field("Home address or ZIP code", '<input type="text" name="address" maxlength="200" autocomplete="street-address" value="' + esc(me.address) + '">') +
-      '<div class="field" id="school-part"><label for="pick-school" id="schools-label"></label><select id="pick-school"></select>' +
-      '<ul class="people block-s" id="my-schools" aria-label="Schools chosen"></ul>' +
-      '<button type="button" class="linkish" id="no-school">School not listed</button></div>' +
-      '<label class="check" id="grades-on"><input type="checkbox" name="show_grades"' + (me.show_grades ? " checked" : "") + '><span>Show parents in the same grades that we are here<small>First name, last initial and grade.</small></span></label>' +
+      (welcome ? '<section class="block-s"><h2>Your kids</h2><p class="sub" id="kids-note"></p><div id="kids" class="block-s"></div></section>' : "") +
       "</div></div>" + (welcome ? agree("continuing") : "") +
       '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit" id="go">Save</button></div></form>',
     bind() {
       words();
-      draw();
-      orToast(load());
+      if (welcome) kidsBox($("#kids"), () => zip || me.zip);
       const address = $("#account input[name=address]");
       suggestAddresses(address);
-      // The schools offered are the ones near this address.
+      // The schools offered for a kid are the ones near this address.
       address.addEventListener("input", () => {
         const now = zipIn(address.value) || (address.value.trim() === me.address ? me.zip : "");
-        if (now === zip) return;
-        zip = now;
-        near = [];
-        draw();
-        orToast(load());
+        if (now) zip = now;
       });
       for (const x of $$('#account input[name="role"]')) x.addEventListener("change", () => { role = x.value; words(); });
-      $("#pick-school").addEventListener("change", (e) => {
-        const x = near.find((y) => y.id === e.target.value);
-        if (x) { chosen.set(x.id, { ...x, grades: [] }); draw(); $('[data-grade="' + x.id + '"]').focus(); }
-      });
-      $("#no-school").addEventListener("click", () => dialog({
-        title: "Add your school",
-        body: schoolFields("school", zip),
-        submit: "Add school",
-        work: async (v) => {
-          if (!v.school) throw new Error("Enter the school's name.");
-          const { school } = await api("add_school", v);
-          chosen.set(school.id, { ...school, grades: [] });
-          draw();
-          toast(school.name + " added");
-        },
-      }));
       if ($("#not-me")) $("#not-me").addEventListener("click", signOut);
       onSubmit($("#account"), async (v) => {
         if (asks && !v.role) throw new Error("Choose what brings you here.");
         if (!v.name) throw new Error("Enter your name.");
         const start = S.me.start;
-        const d = await api("update_account", { ...v, ...(role ? { role } : {}), school_ids: [...chosen.keys()], grades: Object.fromEntries([...chosen].map(([id, x]) => [id, x.grades])) });
+        const d = await api("update_account", { ...v, ...(role ? { role } : {}) });
         S.me = { ...S.me, ...d.me };
         // The next search and request start from the address just saved.
         S.q.where = "";
@@ -2054,7 +2085,7 @@ const STEPS = [
         '<span class="ava bg-' + k + '"></span><span class="sr">' + l + "</span></label>").join("") + "</fieldset>" },
   { key: "seen", label: "Who sees it", title: (n) => "Who can see " + n + "'s page?",
     html: (v) => choices("", choice("radio", "visible_to", "everyone", v.visible_to === "everyone", "everyone", "mint", "Every member", "Any parent someone here has approved.") +
-      choice("radio", "visible_to", "school", v.visible_to === "school", "at_school", "sky", "Parents at our school and parents we know", S.me.schools.length ? S.me.schools.map((x) => x.name).join(", ") : "Your profile has no school yet.") +
+      choice("radio", "visible_to", "school", v.visible_to === "school", "at_school", "sky", "Parents at our school and parents we know", S.me.schools.length ? S.me.schools.map((x) => x.name).join(", ") : "Your family has no school yet.") +
       choice("radio", "visible_to", "known", v.visible_to === "known", "known", "pink", "Only parents we know", "Parents you invited or said you know.")) +
       (v.draft ? "" : '<label class="check"><input type="checkbox" name="paused"' + (v.paused ? " checked" : "") + "><span>Paused, so other families do not see this page</span></label>") },
 ];
@@ -2438,7 +2469,7 @@ async function gradesPage() {
   return {
     title: "Same grades",
     html: parentsHead("/parents/grades") + '<div class="narrow">' + (some.length ? PICK + [...by.values()].sort((x, y) => x.g - y.g || x.t.localeCompare(y.t)).map((x) => peopleList(x.t, x.people.map((p) => knowRow(p)))).join("")
-      : !graded || !S.me.show_grades ? '<p class="empty"><a href="/account">' + (graded ? "Turn on grades" : "Add your kids' grades") + "</a> to see parents you may know.</p>"
+      : !graded || !S.me.show_grades ? '<p class="empty"><a href="/kids">' + (graded ? "Turn on grades" : "Add your kids' grades") + "</a> to see parents you may know.</p>"
       : '<p class="empty">Nobody new in your kids\' grades. <a href="/parents/invitations">Invite someone</a></p>') + "</div>",
   };
 }
@@ -2723,7 +2754,7 @@ const ROUTES = [
   [/^\/requests$/, () => go("/bookings", true)], [new RegExp("^/requests/" + ID + "$"), (id) => go("/bookings/" + id, true)],
   [/^\/family$/, familyPage], [/^\/family\/new$/, () => sitterFormPage()], [new RegExp("^/family/" + ID + "$"), availabilityPage],
   [new RegExp("^/family/" + ID + "/edit/([a-z]+)$"), sitterFormPage], [/^\/hired$/, () => { S.box.tab = "calendar"; return go("/bookings", true); }], [new RegExp("^/hired/" + ID + "$"), hiredPage], [/^\/welcome$/, welcomePage],
-  [/^\/saved$/, savedPage], [/^\/house$/, housePage], [/^\/account$/, accountPage], [/^\/parents$/, parentsPage], [/^\/parents\/grades$/, gradesPage], [/^\/parents\/invitations$/, invitationsPage],
+  [/^\/saved$/, savedPage], [/^\/house$/, housePage], [/^\/kids$/, kidsPage], [/^\/account$/, accountPage], [/^\/parents$/, parentsPage], [/^\/parents\/grades$/, gradesPage], [/^\/parents\/invitations$/, invitationsPage],
   [/^\/classmates$/, () => go("/parents/grades", true)], [/^\/(?:invites|people)$/, () => go("/parents/invitations", true)],
   [new RegExp("^/members/" + ID + "$"), memberPage], [/^\/admin(?:\/([a-z]+))?$/, adminPage],
 ];

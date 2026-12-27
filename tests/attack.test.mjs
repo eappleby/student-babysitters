@@ -6,7 +6,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { makeWorld, ADMIN_EMAIL } from "./world.mjs";
+import { makeWorld, ADMIN_EMAIL, setSchools } from "./world.mjs";
 import { retired } from "../functions/_middleware.js";
 import { sameOrigin } from "../functions/_auth.js";
 import { letter } from "../functions/_mail.js";
@@ -92,8 +92,7 @@ test("a school cannot be claimed to see its students, one after another", async 
   const { w, tomas, id } = await scene("tomas");
   await w.db.exec("insert into schools (name, city, state, zip, lat, lng) select 'School ' || g, 'Brooklyn', 'NY', '11215', 40.66, -73.98 from generate_series(1, 12) g");
   const all = (await w.db.query("select id from schools where name like 'School %' order by name")).rows.map((x) => x.id);
-  const claim = async (ids) => (await tomas.api("update_account", { name: "Tomas Okafor", address: "11201", school_ids: ids })).data;
-  assert.equal((await claim(all)).reason, "schools");
+  const claim = async (ids) => (await setSchools(tomas, ids)).data;
   assert.ok((await claim(all.slice(0, 2))).ok);
   assert.ok((await claim(all.slice(2, 3))).ok);
   assert.equal((await claim(all.slice(3, 4))).reason, "schools", "the fourth new one in a month");
@@ -228,7 +227,7 @@ test("every action refuses a stranger, and one member cannot act on another's th
   const leo = await sitter("Leo");
   const sit = (await w.one("select id from requests where from_id = $1 and to_id = $2 and status = 'accepted' and day > current_date", [await id("priya"), await id("dana")])).id;
   const before = JSON.stringify([(await dana.api("family")).data, (await w.db.query("select * from requests where id = $1", [sit])).rows, (await w.one("select email, status, name from accounts where id = $1", [await id("dana")]))]);
-  for (const a of actions.filter((x) => !["block", "know", "delete_account", "update_account", "sitters", "suggest", "schools", "requests", "talks", "house", "save_house", "save_kids", "classmates", "people", "family", "sits", "standing", "sitter", "member", "save", "recommend", "message_parent", "report", "invite", "add_school", "add_partner"].includes(x))) {
+  for (const a of actions.filter((x) => !["block", "know", "delete_account", "update_account", "sitters", "suggest", "schools", "requests", "talks", "house", "save_house", "save_kids", "save_school", "show_grades", "classmates", "people", "family", "sits", "standing", "sitter", "member", "save", "recommend", "message_parent", "report", "invite", "add_school", "add_partner"].includes(x))) {
     for (const target of [leo, sit, danaId]) {
       const r = await tomas.api(a, { id: target, sitter_id: a === "send_request" ? "sitr_0000000000000000" : target, accept: true, yes: true, body: "x", day: at(40), start: "12:00", end: "14:00", hours: {}, mode: "off", hire_again: "true", first_name: "X", grade: 9, rate: 1, _by: "dana@example.com" });
       assert.ok(r.status >= 400 || ["unrecommend", "decline_ask"].includes(a), a + " on " + target.slice(0, 4) + " answered " + r.status);

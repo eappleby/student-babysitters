@@ -200,7 +200,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 32.
+See ADR 8 to ADR 33.
 
 ## Architecture
 
@@ -463,8 +463,10 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   allergic to. They go to the sitter's parent from accepting until the day
   after, never in an email. House info is read live, never copied to a
   booking. See ADR 24.
-* **Kids** are in `accounts.kids`: name, birth month and whether they
-  usually need a sitter. `usualKids()` counts them by age into `q.who` until
+* **Kids** are in `accounts.kids`: name, birth month, school, the
+  year their class finishes, the school year they were last checked, and
+  whether they usually need a sitter. `sbs_kids_out()` turns the class year
+  into this year's grade. `usualKids()` counts them by age into `q.who` until
   the member changes it. A request holds counts only. Once accepted,
   `sbs_kids_say()` names the saved kids in those age groups. A birth month
   never goes to another member. `groupOf()` in app.js and demo.js must agree
@@ -474,7 +476,10 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   by: both said so, an invitation, or a finished sit. Others are told only how
   many of them are at the reader's own school, `sbs_known_at()`, never who.
   Whoever says they know a member is shown to that member alone,
-  `sbs_says()`. Grades are `account_schools.class_years`, read through
+  `sbs_says()`. Grades are `account_schools.class_years`, which
+  `sbs_kid_schools()` writes from the kids and nothing else does. A row with
+  `by_kid` false is a school they used to go to, or the one given when
+  joining. See ADR 33. Grades are read through
   `sbs_classes()`, which also checks that both families show theirs. A tile
   says it with `connection()`, and every I know them button is
   `knowButton()`. See ADR 27 to ADR 30.

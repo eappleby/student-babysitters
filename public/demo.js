@@ -49,7 +49,7 @@ const KNOWN = new Set([people.Priya.id, people.Hannah.id]);
 const PARENTS = { Priya: [ELEMENTARY, 12], Leah: [MIDDLE, 10], Marcus: [MIDDLE, 6] };
 // Who says they know Alex.
 const SAYS = ["Tomas"];
-const GRADES = { Alex: { [ELEMENTARY.id]: [2], [MIDDLE.id]: [7] }, Priya: { [ELEMENTARY.id]: [2] }, Hannah: { [ELEMENTARY.id]: [1] }, Tomas: { [MIDDLE.id]: [7, 8] }, Wei: { [MIDDLE.id]: [7] }, Marcus: { [MIDDLE.id]: [6] } };
+const GRADES = { Alex: { [ELEMENTARY.id]: [2], [MIDDLE.id]: [8] }, Priya: { [ELEMENTARY.id]: [2] }, Hannah: { [ELEMENTARY.id]: [1] }, Tomas: { [MIDDLE.id]: [7, 8] }, Wei: { [MIDDLE.id]: [8] }, Marcus: { [MIDDLE.id]: [6] } };
 const keyOf = (a) => Object.keys(people).find((k) => people[k] === a);
 const tieOf = (a) => ({ known: KNOWN.has(a.id), tapped: KNOWN.has(a.id), parents: PARENTS[keyOf(a)] ? { school: PARENTS[keyOf(a)][0].name, count: PARENTS[keyOf(a)][1] } : null,
   class: a === ME ? [] : ME.schools.flatMap((s) => ((GRADES[keyOf(a)] || {})[s.id] || []).filter((g) => (GRADES.Alex[s.id] || []).includes(g)).map((grade) => ({ school_id: s.id, school: s.name, grade }))) });
@@ -61,14 +61,23 @@ const schoolsOf = (a) => a.schools.filter((x) => openTo(a) || ME.schools.include
 const personOf = (a) => ({ id: a.id, name: nameOf(a), by_link: false });
 const byId = (key) => Object.values(people).find((a) => a.id === key);
 
-const me = { zip: "", role: "family", email: "alex@example.com", phone: ME.phone, start: null, notify: true, address: HOME, by_link: false, located: true, welcomed: true, owner: true, agreed: true, partner: null, show_grades: true, kids: [] };
+const me = { zip: "10000", new_year: false, role: "family", email: "alex@example.com", phone: ME.phone, start: null, notify: true, address: HOME, by_link: false, located: true, welcomed: true, owner: true, agreed: true, partner: null, show_grades: true, kids: [] };
 const blocked = new Set();
 // The house info Alex keeps, and what other families do.
 let house = { contact: "Ruth next door, 555 555 0150", wifi: "Cedar Guest", wifi_password: "pancakes", health: "Sam is allergic to peanuts. The epinephrine pen is on top of the fridge.", routine: "Pasta at 6. Teeth, two books, lights out at 8.", other: "" };
 const monthsOld = (k, day) => (Number(day.slice(0, 4)) - Number(k.born.slice(0, 4))) * 12 + Number(day.slice(5, 7)) - Number(k.born.slice(5, 7));
 const groupOf = (k, day) => { const m = monthsOld(k, day); return m < 12 ? "infant" : m < 36 ? "toddler" : m < 60 ? "preschool" : m < 96 ? "school" : "older"; };
 const bornAgo = (months) => { const d = new Date(); return ymd(new Date(d.getFullYear(), d.getMonth() - months, 1)).slice(0, 7); };
-me.kids.push({ id: id("kidd", "Sam"), name: "Sam", born: bornAgo(88), usual: true }, { id: id("kidd", "Nico"), name: "Nico", born: bornAgo(52), usual: true });
+const goes = (s) => ({ id: s.id, name: s.name, city: s.city, pending: false });
+me.kids.push({ id: id("kidd", "Maya"), name: "Maya", born: bornAgo(163), usual: false, school: goes(MIDDLE), grade: 8 }, { id: id("kidd", "Sam"), name: "Sam", born: bornAgo(88), usual: true, school: goes(ELEMENTARY), grade: 2 }, { id: id("kidd", "Nico"), name: "Nico", born: bornAgo(52), usual: true, school: null, grade: null });
+// The schools Alex is known at: the kids', and any added beside them.
+const others = new Set();
+function kidSchools() {
+  const at = [ELEMENTARY, MIDDLE, HIGH].filter((s) => me.kids.some((k) => k.school && k.school.id === s.id));
+  GRADES.Alex = Object.fromEntries(at.map((s) => [s.id, me.kids.filter((k) => k.school && k.school.id === s.id && k.grade !== null).map((k) => k.grade)]));
+  ME.schools = at.concat([ELEMENTARY, MIDDLE, HIGH].filter((s) => others.has(s.id) && !at.includes(s)));
+}
+const mySchools = () => copy(ME.schools.map((x) => ({ ...x, pending: false, by_kid: !!GRADES.Alex[x.id], grades: GRADES.Alex[x.id] || [] })));
 const kidsSay = (r) => me.kids.filter((k) => r.who[groupOf(k, r.day)]).map((k) => { const m = monthsOld(k, r.day); return k.name + ", " + (m < 24 ? m + " months" : Math.floor(m / 12)); }).join("\n");
 const THEIRS = { kids: "Sam, 6", contact: "Grandma Jo, 555 555 0163", wifi: "Orchard Guest", wifi_password: "marmalade", health: "", routine: "A snack at 4 is fine.", other: "Our cat hides. That is normal." };
 
@@ -313,12 +322,18 @@ const HANDLE = {
   save_kids(p) {
     const at = me.kids.findIndex((k) => k.id === p.id);
     if (p.remove) me.kids.splice(at, 1);
-    else {
-      const kid = { id: p.id || id("kidd"), name: p.name, born: p.born, usual: !!p.usual };
+    else if (!p.checked) {
+      const was = at < 0 ? null : me.kids[at].school;
+      const to = [ELEMENTARY, MIDDLE, HIGH].find((s) => s.id === p.school_id);
+      if (was && to && was.id !== to.id) others.add(was.id);
+      const kid = { id: p.id || id("kidd"), name: p.name, born: p.born, usual: !!p.usual, school: to ? goes(to) : null, grade: p.grade === "" || p.grade === undefined ? null : Number(p.grade) };
       if (at < 0) me.kids.push(kid); else me.kids[at] = kid;
     }
-    return { kids: copy(me.kids) };
+    kidSchools();
+    return { kids: copy(me.kids), schools: mySchools() };
   },
+  save_school(p) { others[p.remove ? "delete" : "add"](p.id); kidSchools(); return { schools: mySchools() }; },
+  show_grades(p) { me.show_grades = !!p.on; return {}; },
   save_house(p) { house = Object.fromEntries(Object.keys(house).map((k) => [k, k in p ? p[k] : house[k]])); return {}; },
   block(p) {
     blocked[p.on ? "add" : "delete"](p.id);
@@ -391,7 +406,7 @@ const HANDLE = {
 };
 
 const whoAmI = () => copy({ ...me, id: ME.id, name: ME.name, login: me.email, called: ME.name, blocked: [...blocked].map((k) => ({ id: k, name: nameOf(byId(k)) })), unread: unread(),
-  schools: ME.schools.map((x) => ({ ...x, pending: false, grades: GRADES.Alex[x.id] || [] })), sitters: sitters.filter((s) => s.parent === ME).length });
+  schools: mySchools(), sitters: sitters.filter((s) => s.parent === ME).length });
 
 /** Answers what app.js would have sent to the site, as { status, data }. */
 window.studentBabysittersDemo = async (path, body) => {
