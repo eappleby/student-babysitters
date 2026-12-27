@@ -237,6 +237,6 @@ test("each email says when, and what is asked", async () => {
   for (const kind of ["invite", "partner"]) assert.match(text({ kind }), /\/login#email=p%2B1%40example\.com"/, kind + " fills in the address");
   assert.match(text({ kind: "referral", joins: true }), /refer#email=/);
   assert.doesNotMatch(text({ kind: "referral" }), /#email/);
-  assert.match(text({ kind: "waiting" }), /They say they are a parent at Lincoln Middle School\. Do you know them/);
+  assert.match(text({ kind: "waiting", admins: true }), /They say they are a parent at Lincoln Middle School\. Do you know them/);
   assert.match(text({ kind: "waiting", school: null }), /Priya Shah would like/);
 });

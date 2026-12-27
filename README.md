@@ -37,10 +37,14 @@ sends. Nothing else needs to be installed. The data resets when it stops.
 
 * **Joining** is open to any parent: what brings them, a ZIP code, a
   school and an email. They wait, seeing no students, until a member who
-  knows them invites them, a lead at their school approves them, or a
-  student's parent confirms them. That person's name goes on their page.
-* **Leads.** The admin names a parent or two for each school. They approve
-  people they know from it. Anyone can offer to lead a school of theirs.
+  knows them invites them, a student's parent confirms them, or the admin
+  approves them. That person's name goes on their page.
+* **Names.** Members see each other as Marcus C., with only the schools
+  they share, until one invites, approves or asks the other, or a request
+  is accepted.
+* **Leads** help get the word out at a school, and can send 100 invitations
+  a day where others send 20. They approve nobody and get no emails about
+  who is waiting. Anyone can offer to lead a school of theirs.
 * **Logging in** is a link or a code sent by email. There are no passwords,
   and the page says the same thing to every address.
 * **Sitters.** A parent adds a page for each student of theirs who
@@ -155,7 +159,7 @@ so it is never copied by hand. The two access tokens stay on this computer.
 ### Signing in the first time
 
 Sign in with the address in `SUPERADMIN_EMAILS`. Under Admin, add your
-school and press Lead it myself. Then invite the first families under
+school. Then invite the first families under
 Invitations, or approve them as they join. Before any email is
 set up, `npm run live link you@example.com` prints a link that signs you in.
 

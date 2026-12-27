@@ -208,7 +208,8 @@ form .actions { margin-top: 20px; }
 .hero-card .btn.primary { width: 100%; }
 .hero-card > .btn + .btn { width: 100%; margin-top: 12px; }
 
-.demo-bar { display: flex; align-items: center; justify-content: center; gap: 20px; padding: 8px max(20px, env(safe-area-inset-right)) 8px max(20px, env(safe-area-inset-left)); background: var(--wait-wash); }
+.demo-bar { display: flex; align-items: center; justify-content: center; gap: 20px; margin-bottom: -18px; padding: 8px max(20px, env(safe-area-inset-right)) 26px max(20px, env(safe-area-inset-left)); background: var(--ink); color: #fff; }
+.demo-bar + .top { position: relative; border-radius: 18px 18px 0 0; }
 
 /* The search: one bar in three parts, each opening a panel under it. */
 .bar { position: relative; max-width: 880px; margin: 0 auto; }

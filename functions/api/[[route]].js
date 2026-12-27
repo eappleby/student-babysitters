@@ -38,7 +38,6 @@ const ACTIONS = new Map(Object.entries({
   sitter_link: "sbs_sitter_link",
   open_link: "sbs_open_link",
   confirm: "sbs_confirm",
-  approve: "sbs_approve",
   standing: "sbs_standing",
   offer_lead: "sbs_offer_lead",
   requests: "sbs_requests",

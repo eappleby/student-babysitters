@@ -45,7 +45,11 @@ adult("Joan", "Joan Whitaker", 75, [HIGH], "Hannah");
 adult("Wei", "Wei Zhang", 14, [MIDDLE, HIGH], "Priya");
 const ME = people.Alex;
 const KNOWN = new Set([people.Priya.id, people.Hannah.id]);
-const personOf = (a) => ({ id: a.id, name: a.name, by_link: false });
+// As on the site, a last name and the schools not shared stay back until the two families have something to do with each other.
+const openTo = (a) => a === ME || KNOWN.has(a.id) || requests.some((r) => (r.from === ME && r.to === a && r.status === "accepted") || (r.from === a && r.to === ME));
+const nameOf = (a) => (openTo(a) ? a.name : a.name.replace(/^(\S+).*\s(\S)\S*$/, "$1 $2."));
+const schoolsOf = (a) => a.schools.filter((x) => openTo(a) || ME.schools.includes(x));
+const personOf = (a) => ({ id: a.id, name: nameOf(a), by_link: false });
 const byId = (key) => Object.values(people).find((a) => a.id === key);
 
 const me = { zip: "", role: "family", email: "alex@example.com", phone: ME.phone, start: null, notify: true, address: HOME, by_link: false, located: true, welcomed: true, owner: true, agreed: true, partner: null };
@@ -116,8 +120,8 @@ function card(s) {
   const recs = [...s.recs].sort(byNew);
   const q = recs.find((r) => r.relation === "hired" && r.note);
   return copy({ id: s.id, ages: s.ages, mine: s.parent === ME, rate: s.rate, recs: recs.length, sits: s.sits, about: s.about, color: s.color, draft: s.draft, grade: s.grade, helps: s.helps, known: KNOWN.has(s.parent.id), level: s.level,
-    quote: q ? { name: q.author.name, note: q.note, relation: q.relation } : null, saved: saved.has(s.id), avatar: s.avatar, hidden: s.hidden, parent: personOf(s.parent), paused: s.paused, repeat: s.repeat, skills: s.skills,
-    schools: s.parent.schools, families: s.families, max_kids: s.max_kids, pronouns: s.pronouns, training: s.training, max_hours: s.max_hours, parent_is: s.parent_is, first_name: s.first_name, needs_ride: s.needs_ride,
+    quote: q ? { name: nameOf(q.author), note: q.note, relation: q.relation } : null, saved: saved.has(s.id), avatar: s.avatar, hidden: s.hidden, parent: personOf(s.parent), paused: s.paused, repeat: s.repeat, skills: s.skills,
+    schools: schoolsOf(s.parent), families: s.families, max_kids: s.max_kids, pronouns: s.pronouns, training: s.training, max_hours: s.max_hours, parent_is: s.parent_is, first_name: s.first_name, needs_ride: s.needs_ride,
     rate_extra: s.rate_extra, training_on: s.training_on, training_other: s.training_other });
 }
 /** The stretches of a date a sitter is free, with accepted sits taken out. but is a request to leave in. */
@@ -186,7 +190,7 @@ const HANDLE = {
       recommendations: [...s.recs].sort(byNew).map((r) => ({ id: r.id, author: personOf(r.author), relation: r.relation, note: r.note, at: r.at, mine: r.author === ME })) } };
   },
   save(p) { find(p.sitter_id); saved[p.on ? "add" : "delete"](p.sitter_id); return { saved: !!p.on }; },
-  requests: () => ({ asks: [], joined: [], waiting: [], requests: lines().map((r) => ({ id: r.id, ...faceOf(r), ...parties(r), day: r.day, start: r.start, end: r.end, status: r.status, last_at: talk(r).last, more: r.more,
+  requests: () => ({ asks: [], joined: [], requests: lines().map((r) => ({ id: r.id, ...faceOf(r), ...parties(r), day: r.day, start: r.start, end: r.end, status: r.status, last_at: talk(r).last, more: r.more,
     change: r.change ? (r.change.by === ME ? "mine" : "theirs") : null, preview: talk(r).messages.length ? talk(r).messages[talk(r).messages.length - 1].body.slice(0, 90) : null, unread: !talk(r).seen })) }),
   request(p) {
     const r = mineRequest(p.id);
@@ -286,10 +290,10 @@ const HANDLE = {
   member(p) {
     const a = byId(p.id);
     if (!a) throw new No("That is no longer here.", 404);
-    return { member: { ...personOf(a), me: a === ME, known: KNOWN.has(a.id), blocked: blocked.has(a.id), trusted: KNOWN.has(a.id), since: a.since, schools: copy(a.schools), invited_by: [{ id: people[a.by].id, name: people[a.by].name, approved: false }],
+    return { member: { ...personOf(a), me: a === ME, known: KNOWN.has(a.id), blocked: blocked.has(a.id), trusted: KNOWN.has(a.id), since: a.since, schools: copy(schoolsOf(a)), invited_by: [{ id: people[a.by].id, name: nameOf(people[a.by]), approved: false }],
       sitters: sitters.filter((s) => s.parent === a && !s.draft && !s.paused && !blocked.has(a.id)).map(card) } };
   },
-  people: () => ({ left: 20, known: [...KNOWN].map((k) => ({ id: k, name: byId(k).name, sitters: sitters.filter((s) => s.parent.id === k).length })),
+  people: () => ({ left: 20, known: [...KNOWN].map((k) => ({ id: k, name: nameOf(byId(k)), sitters: sitters.filter((s) => s.parent.id === k).length })),
     invited: [{ id: id("invt", "Hannah"), at: ago(92), name: people.Hannah.name, email: "hannah@example.com", account_id: people.Hannah.id }], invited_by: [{ id: people.Priya.id, name: people.Priya.name, approved: false }] }),
   family: () => ({ sitters: sitters.filter((s) => s.parent === ME).map((s) => ({ ...card(s), ...copy({ days: [...s.days].sort((a, b) => a.day.localeCompare(b.day)), zips: s.zips, hours: s.hours, steps: s.steps, visible_to: s.visible_to, travel_miles: s.travel_miles }),
     booked: requests.filter((r) => r.sitter === s && r.status === "accepted" && r.day >= dayFrom(0)).map((r) => r.day) })) }),
@@ -333,7 +337,7 @@ const HANDLE = {
   add_partner: notHere, remove_partner: notHere, delete_account: notHere, invite: notHere, ask_referral: notHere, referral_people: notHere, sitter_link: notHere, report: notHere, match_contacts: notHere, add_school: notHere, update_account: notHere,
 };
 
-const whoAmI = () => copy({ ...me, id: ME.id, name: ME.name, login: me.email, called: ME.name, blocked: [...blocked].map((k) => ({ id: k, name: byId(k).name })), unread: unread(),
+const whoAmI = () => copy({ ...me, id: ME.id, name: ME.name, login: me.email, called: ME.name, blocked: [...blocked].map((k) => ({ id: k, name: nameOf(byId(k)) })), unread: unread(),
   schools: ME.schools.map((x) => ({ ...x, pending: false })), sitters: sitters.filter((s) => s.parent === ME).length });
 
 /** Answers what app.js would have sent to the site, as { status, data }. */

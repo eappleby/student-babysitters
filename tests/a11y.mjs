@@ -388,7 +388,6 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await check("invites-came");
   await open("/requests");
   await page.waitForSelector("[data-confirm]");
-  await page.waitForSelector("[data-approve]");
   await check("requests-confirm");
   await page.click("#tab-chats");
   await page.click("#pane-chats .thread a:has-text('Sundays')");

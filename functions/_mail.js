@@ -75,18 +75,17 @@ export function letter(env, site, m) {
     case "waiting":
       return { to, subject: "Do you know " + subjectFrom + "?",
         html: page(site, [from + " would like to join Student Babysitters." + (school ? " They say they are a parent at " + esc(school) + "." : "") + " Do you know them?",
-          m.admins ? "Nobody approves parents for their school yet, so this came to you. Approve them only if you know them." : "You approve parents for this school. If you know them, approve them. If not, leave them waiting."], "See who is waiting", m.admins ? "/admin/waitlist" : "/requests") };
+          "If you do, approve them. If not, leave them waiting."], "See who is waiting", "/admin/waitlist") };
     case "approved":
       return { to, subject: "Your account is approved",
         html: page(site, [from + " approved your account. " + (m.role === "sitter" ? "Other families can now find the students you list." : "You can now find a babysitter.")],
         m.role === "sitter" ? "Open your page" : "Find a babysitter", m.role === "sitter" ? "/family" : "/sitters") };
     case "offer":
-      return { to, subject: subjectFrom + " would like to approve parents for " + school,
-        html: page(site, [from + " would like to approve parents from " + esc(school) + "."], "Accept or decline", "/admin/waitlist") };
+      return { to, subject: subjectFrom + " would like to be a lead for " + school,
+        html: page(site, [from + " would like to be a lead for " + esc(school) + "."], "Accept or decline", "/admin/waitlist") };
     case "lead":
-      return { to, subject: "You can now approve parents from " + school,
-        html: page(site, [from + " chose you to approve parents from " + esc(school) + ". You will get an email when one would like to join.",
-          "Approve only parents you know. Your name is shown on the page of each one you approve."], "See who is waiting", "/requests") };
+      return { to, subject: "You are a lead for " + school,
+        html: page(site, [from + " made you a lead for " + esc(school) + ". You can help get the word out, and invite up to 100 parents a day."], "Invite parents", "/invites") };
     case "referral":
       return { to, subject: subjectFrom + " would like a referral for " + about,
         html: page(site, [from + " would like you to write a few words about " + sitter + ", who babysits."], "Write a referral",

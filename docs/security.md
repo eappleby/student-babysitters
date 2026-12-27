@@ -33,6 +33,7 @@ a student. Next is a family's address, and what their kids are allergic to.
 | Add someone as a second parent, so that she signs in to the attacker's account | Medium | She is told whose account it is and can say it is not her family |
 | Reach the live database through old deployments, which Pages never takes down | Medium | New ones refuse. `npm run live prune` deletes the old |
 | Be accepted for two sits by two answers at one moment | Low | One waits for the other |
+| Put a student's first name and grade with a parent's full name and every school | High | Members see Marcus C. and only schools they share, until the families have something to do with each other |
 | Keep a parent's phone number for good after one sit | Low | 30 days |
 
 ## Tried, and held
@@ -47,8 +48,8 @@ a student. Next is a family's address, and what their kids are allergic to.
 ## What code cannot fix
 
 * **Nobody is checked.** An adult can lie about who they are, and a school
-  is a member's own word. Approval by someone who knows them is the only
-  door. The names and schools of the people let in are worth reading.
+  is a member's own word. An invitation, a parent's word or the admin's
+  approval is the only door, and a lead can send 100 invitations a day. The names and schools of the people let in are worth reading.
 * **A member's email is their key.** Whoever is in it is in the account.
 * **The admin's most of all.** It opens everything. So do the Supabase,
   Cloudflare and GitHub accounts. Turn on two-step sign-in for all four,

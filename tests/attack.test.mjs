@@ -145,6 +145,41 @@ test("a student's page holds no way to reach them and no last name", async () =>
   assert.equal((await priya.api("recommend", { sitter_id: leo, relation: "hired", note: "Call me at 347 555 0117" })).data.reason, "reach");
 });
 
+test("a last name and the schools not shared stay back until two families have to do with each other", async () => {
+  const { w, dana, hannah, sitter, id } = await scene("dana", "hannah");
+  // Two families with one school in common, and nothing between them.
+  const [a, b] = [await id("hannah"), await id("dana")];
+  for (const q of ["delete from connections where $1 in (account_id, other_id) and $2 in (account_id, other_id)", "delete from requests where $1 in (from_id, to_id) and $2 in (from_id, to_id)",
+    "delete from invitations where $1 in (inviter_id, account_id) and $2 in (inviter_id, account_id)"]) await w.db.query(q, [a, b]);
+  await w.db.query("delete from referral_asks where account_id = $1", [a]);
+  await w.db.query("delete from account_schools where account_id in ($1, $2)", [a, b]);
+  await w.db.query("insert into account_schools (account_id, school_id) select $1, id from schools where name in ('Maple Street School')", [a]);
+  await w.db.query("insert into account_schools (account_id, school_id) select $1, id from schools where name in ('Maple Street School', 'Lincoln Middle School')", [b]);
+  await w.db.query("update sitters set visible_to = 'everyone' where account_id = $1", [b]);
+  const leo = await sitter("Leo");
+  const seen = async () => { const s = (await hannah.api("sitter", { id: leo })).data.sitter; const m = (await hannah.api("member", { id: b })).data.member; return [s.parent.name, s.schools.length, m.name, m.schools.length]; };
+  const every = async () => JSON.stringify([await hannah.api("sitter", { id: leo }), await hannah.api("sitters", {}), await hannah.api("member", { id: b }), await hannah.api("requests"), await hannah.api("people")]);
+  assert.deepEqual(await seen(), ["Dana R.", 1, "Dana R.", 1]);
+  // Saying she knows her opens nothing.
+  await hannah.api("know", { id: b, on: true });
+  assert.deepEqual(await seen(), ["Dana R.", 1, "Dana R.", 1]);
+  assert.doesNotMatch(await every(), /Rivera/);
+  // Asking gives her name, and Dana's stays back, in a refusal and its email too.
+  const day = at(14);
+  const ask = async (start, end) => { const r = await hannah.api("send_request", { sitter_id: leo, day, start, end, who: { school: 1 } }); assert.equal(r.status, 200, JSON.stringify(r.data)); return r.data.id; };
+  let r = await ask("12:00", "14:00");
+  assert.equal((await dana.api("request", { id: r })).data.request.other.name, "Hannah Goldberg");
+  w.outbox.length = 0;
+  await dana.api("send_message", { id: r, body: "Let me check" });
+  await dana.api("decide_request", { id: r, accept: false });
+  assert.ok(w.outbox.length);
+  assert.doesNotMatch(JSON.stringify(w.outbox) + JSON.stringify(await hannah.api("request", { id: r })) + await every(), /Rivera/);
+  r = await ask("12:00", "14:00");
+  await dana.api("decide_request", { id: r, accept: true });
+  assert.deepEqual(await seen(), ["Dana Rivera", 2, "Dana Rivera", 2]);
+  assert.deepEqual((await w.db.query("select sbs_short(x) s from unnest(array['Marcus Chen', ' Mary  Jo Smith ', 'Cher', '', 'Ana de la Cruz']) x")).rows.map((x) => x.s), ["Marcus C.", "Mary S.", "Cher", "", "Ana C."]);
+});
+
 test("a second parent is not taken in by someone else's invitation", async () => {
   const { w, dana, tomas, id } = await scene("dana", "tomas");
   await tomas.api("add_partner", { name: "Zed", email: "zed@example.com" });

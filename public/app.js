@@ -673,7 +673,7 @@ const homeMore = () => {
     card("ask", "butter", "3. Ask", "The student's parent answers. You pay the student directly.") + "</ol></section>" +
     '<section class="about"><h2>Questions</h2><div class="asked">' +
     ask("Who are the babysitters?", "Students in 6th through 12th grade. Some watch kids on their own, some help while an adult is home, and some bring a parent along.") +
-    ask("Who can join?", "Parents and other adults who are 18 or older. You see students once a member who knows you approves you, a student's parent confirms you, or a lead at your school does.") +
+    ask("Who can join?", "Parents and other adults who are 18 or older. You see students once a member who knows you invites you, a student's parent confirms you, or we approve you.") +
     ask("My student babysits. What do we do?", "You make the page, set the price and hours, and answer every request. You also get a link to share with families you know.") +
     ask("What do other parents see about a student?", "A first name, a grade and what you write. There are no photos or last names, and your home address is never shown.") +
     ask("Are babysitters or parents background checked?", "No. You see who approved each parent, how often a student has sat here, and referrals by name. Talk with the student's parent before you decide.") + "</div></section>";
@@ -955,19 +955,19 @@ function filtersDialog(schoolList, done) {
 
 /** Asks to be a school's lead. */
 const bindOffers = () => { for (const b of $$("[data-offer]")) b.addEventListener("click", async () => {
-  if (!(await confirmFirst("Leads approve parents they know from the school, and their names go on those parents' pages.", "Offer to lead"))) return;
+  if (!(await confirmFirst("Leads help tell families at their school about Student Babysitters, and can send more invitations.", "Offer to lead"))) return;
   await orToast(api("offer_lead", { school_id: b.dataset.offer }).then(() => { toast("Sent to the admin"); render(); }));
 }); };
 
 // What someone sees until a parent who knows them approves them.
 async function waitPage() {
   const [st, d] = await Promise.all([api("standing"), api("sitters", {})]);
-  const line = (x) => "<li>" + (x.pending ? "<span>" + esc(x.name) + '</span><span class="mark wait">Pending</span>' : x.lead ? "<span>You lead " + esc(x.name) + "</span>" : x.led ? "<span>The lead at " + esc(x.name) + " has been told</span>"
+  const line = (x) => "<li>" + (x.pending ? "<span>" + esc(x.name) + '</span><span class="mark wait">Pending</span>' : x.lead ? "<span>You lead " + esc(x.name) + "</span>" : x.led ? "<span>" + esc(x.name) + "</span>"
     : x.offered ? "<span>You offered to lead " + esc(x.name) + "</span>" : "<span>" + esc(x.name) + ' has no lead yet</span><button type="button" class="btn" data-offer="' + esc(x.id) + '">Offer to lead<span class="sr"> ' + esc(x.name) + "</span></button>") + "</li>";
   const sits = S.me.role === "sitter" || S.me.sitters > 0;
   return {
     title: "Waitlist",
-    html: '<div class="head"><h1>You are on the waitlist</h1></div><div class="split"><section><h2>How you get in</h2><p class="block-s">A parent here who knows you can invite you at <strong>' + esc(S.me.email) + "</strong>, or a lead at your school can approve you.</p>" +
+    html: '<div class="head"><h1>You are on the waitlist</h1></div><div class="split"><section><h2>How you get in</h2><p class="block-s">A parent here who knows you can invite you at <strong>' + esc(S.me.email) + "</strong>, or we can approve you.</p>" +
       '<ul class="people block-s">' + st.schools.map(line).join("") + "</ul>" +
       (st.schools.length ? "" : '<div class="actions block-s"><a class="btn" href="/account">Add your school</a></div>') + "</section>" +
       (sits ? '<section><h2>Your student</h2><p class="block-s">You can share their link with families you know now. Other families see them once you are approved.</p><div class="actions block-s"><a class="btn primary" href="' + (S.me.sitters > 0 ? '/family">My family' : '/family/new">Add your student') + "</a></div></section>" : "") + "</div>" +
@@ -1358,7 +1358,7 @@ const boxOf = (r) => (r.status === "chat" ? "chats" : r.status === "declined" ||
 // hires and has sitters, or has several sitters, can look at one at a time.
 const CAME_FOR = { sitter: "Has a student who babysits", family: "Looking for a sitter" };
 async function requestsPage() {
-  const { requests, asks, joined, waiting } = await api("requests");
+  const { requests, asks, joined } = await api("requests");
   const mine = new Map();
   for (const r of requests) if (!r.asked && r.sitter_id) mine.set(r.sitter_id, r);
   const hires = requests.some((r) => r.asked);
@@ -1383,22 +1383,12 @@ async function requestsPage() {
   }
   return {
     title: "Messages",
-    html: '<div class="head"><h1>Messages</h1></div>' + (asks.length || joined.length || waiting.length ? '<ul class="asks">' + waiting.map((w) => '<li><span class="ava small all">' + icon("one") + '</span><div><h2><span class="names">' + person(w) + "</span> is waiting to join</h2><p>" + esc([w.schools, w.zip, CAME_FOR[w.role]].filter(Boolean).join(". ")) + "</p>" +
-      '<div class="actions"><button type="button" class="btn primary" data-approve="' + esc(w.id) + '">Approve<span class="sr"> ' + esc(w.name) + '</span></button><button type="button" class="btn" data-pass="' + esc(w.id) + '">I do not know them<span class="sr">, ' + esc(w.name) + "</span></button></div></div></li>").join("") + joined.map((j) => "<li>" + avatar(j, "small") + '<div><h2><span class="names">' + person(j) + "</span> joined from " + esc(j.sitters) + "'s link</h2>" + confirmButtons(j) + "</div></li>").join("") + asks.map((a) => "<li>" + avatar(a, "small") + "<div><h2>" + esc(parentOf(a.sitter, a.parent_is)) + ", " + esc(first(a.parent.name)) + ", asked you for a referral</h2>" +
+    html: '<div class="head"><h1>Messages</h1></div>' + (asks.length || joined.length ? '<ul class="asks">' + joined.map((j) => "<li>" + avatar(j, "small") + '<div><h2><span class="names">' + person(j) + "</span> joined from " + esc(j.sitters) + "'s link</h2>" + confirmButtons(j) + "</div></li>").join("") + asks.map((a) => "<li>" + avatar(a, "small") + "<div><h2>" + esc(parentOf(a.sitter, a.parent_is)) + ", " + esc(first(a.parent.name)) + ", asked you for a referral</h2>" +
       '<div class="actions"><a class="btn primary" href="/sitters/' + esc(a.sitter_id) + '/refer">Write it</a><button type="button" class="btn" data-not-now="' + esc(a.sitter_id) + '">No thanks<span class="sr"> for ' + esc(a.sitter) + "</span></button></div></div></li>").join("") + "</ul>" : "") +
-      (requests.length ? '<div id="boxes"></div>' : asks.length || joined.length || waiting.length ? "" : '<p class="empty">Nothing yet. <a href="/sitters">Find a sitter</a></p>'),
+      (requests.length ? '<div id="boxes"></div>' : asks.length || joined.length ? "" : '<p class="empty">Nothing yet. <a href="/sitters">Find a sitter</a></p>'),
     bind() {
       if (requests.length) draw();
       bindConfirm(joined);
-      const answer = async (id, yes) => {
-        const name = first(waiting.find((w) => w.id === id).name);
-        if (yes && !(await confirmFirst("Approve " + name + " only if you know them. Your name will be on their page.", "Approve"))) return;
-        try { S.me.unread = (await api("approve", { id, yes })).unread; toast(yes ? name + " approved" : name + " goes on waiting"); } catch (x) { if (x instanceof Halt) return; toast(x.message); }
-        drawNav();
-        render();
-      };
-      for (const b of $$("[data-approve]")) b.addEventListener("click", () => answer(b.dataset.approve, true));
-      for (const b of $$("[data-pass]")) b.addEventListener("click", () => answer(b.dataset.pass, false));
       for (const b of $$("[data-not-now]")) b.addEventListener("click", async () => {
         try { S.me.unread = (await api("decline_ask", { id: b.dataset.notNow })).unread; } catch (x) { if (x instanceof Halt) return; toast(x.message); }
         drawNav();
@@ -2678,7 +2668,7 @@ window.addEventListener("popstate", () => render());
 if (BASE) {
   const bar = document.createElement("div");
   bar.className = "demo-bar";
-  bar.innerHTML = '<p>Demo. These families are made up and nothing is sent.</p><a class="btn" href="/join">Join</a>';
+  bar.innerHTML = '<p>You are viewing a demo site</p><a class="btn" href="/join">Join</a>';
   $(".top").before(bar);
   // A link opened in a new tab stays in the demo too.
   const keep = (e) => {

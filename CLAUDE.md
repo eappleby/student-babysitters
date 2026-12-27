@@ -178,8 +178,9 @@ Later that day:
 * The student's parent confirms each parent who joins from a link.
 * Anyone may join, from a Join button in the hero, saying whether they need
   a sitter or have a student who babysits, with a ZIP code and a school.
-  They wait until someone who knows them approves them. Leads start new
-  schools. A Log in button at the top right, which says the same thing to
+  They wait until someone who knows them invites or confirms them, or the
+  admin approves them. Leads only help get the word out, with more
+  invitations and no emails about who waits (2026-12-26). A Log in button at the top right, which says the same thing to
   every address.
 
 * Turnstile on Join and Log in, the two forms that send an email or write
@@ -200,7 +201,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 21.
+See ADR 8 to ADR 22.
 
 ## Architecture
 
@@ -276,8 +277,7 @@ has a case for each rule. Add a case with any new rule.
   account is still active.
 * `accounts.by_link` means not approved yet, for an account made from the
   Join page (`join_requests`) or a sitter's link, `/s/<token>`. It ends
-  when a member invites the address, a lead approves it (`sbs_approve()`),
-  a sitter's approved parent confirms it (`sbs_confirm()`), or the admin
+  when a member invites the address, a sitter's approved parent confirms it (`sbs_confirm()`), or the admin
   approves it. `sbs_guest()` holds it to the sitters whose links it opened. Any new action that reaches past
   one sitter must check `sbs_guest()`. No request from one is accepted
   before that. `sbs_joined()` is who waits to be confirmed. See ADR 14 and
@@ -292,8 +292,13 @@ has a case for each rule. Add a case with any new rule.
   who have it (`sbs_own_schools()`, not `sbs_family_schools()`), and has no
   lead until the admin approves it. `sbs_admin_edit_school()` corrects
   either kind. See ADR 17.
-* `school_leads` are named by the admin. `sbs_waiting()` is the people from
-  their schools who wait, by name, school and ZIP code, never by email.
+* `school_leads` are named by the admin. All a lead has is a higher
+  `sbs_invites_a_day()`. Only the admin sees who waits. See ADR 22.
+* A member is shown another as `sbs_person(p_me, id)`: Marcus C., until
+  `sbs_open_to()` says the two have something to do with each other. The
+  same goes for `sbs_named()`, `sbs_family_schools(p_me, id)` and
+  `sbs_invited_by(p_me, id)`. The forms that take one id give everything,
+  and are for admins and for a name given on purpose. See ADR 22.
 * `referral_asks` is who was asked for a referral. `sbs_asks()` gives a
   member their own open ones. Those and the parents waiting to be
   confirmed count in the number on Messages, all from `sbs_unread()`.
