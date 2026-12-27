@@ -344,7 +344,7 @@ const HANDLE = {
     return { member: { ...personOf(a), tie: tieOf(a), me: a === ME, known: KNOWN.has(a.id), blocked: blocked.has(a.id), trusted: KNOWN.has(a.id), since: a.since, schools: copy(schoolsOf(a)), invited_by: [{ id: people[a.by].id, name: nameOf(people[a.by]), approved: false }],
       sitters: sitters.filter((s) => s.parent === a && !s.draft && !s.paused && !blocked.has(a.id)).map(card) } };
   },
-  people: () => ({ left: 20, known: [...KNOWN].map((k) => ({ id: k, name: nameOf(byId(k)), sitters: sitters.filter((s) => s.parent.id === k).length })),
+  people: () => ({ left: 20, known: [...KNOWN].map((k) => ({ id: k, name: nameOf(byId(k)), second: "", tapped: k !== people.Hannah.id && k !== people.Priya.id, how: k === people.Hannah.id ? "invited" : k === people.Priya.id ? "invited_by" : "" })),
     invited: [{ id: id("invt", "Hannah"), at: ago(92), name: people.Hannah.name, email: "hannah@example.com", account_id: people.Hannah.id }], invited_by: [{ id: people.Priya.id, name: people.Priya.name, approved: false }] }),
   family: () => ({ sitters: sitters.filter((s) => s.parent === ME).map((s) => ({ ...card(s), ...copy({ days: [...s.days].sort((a, b) => a.day.localeCompare(b.day)), zips: s.zips, hours: s.hours, steps: s.steps, visible_to: s.visible_to, travel_miles: s.travel_miles }),
     booked: requests.filter((r) => r.sitter === s && r.status === "accepted" && r.day >= dayFrom(0)).map((r) => r.day) })) }),

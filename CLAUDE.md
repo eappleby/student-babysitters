@@ -51,7 +51,7 @@ emails, and replies in chat:
 The sentences that are in the interface on purpose, because each says
 something a parent could not otherwise know: "Your name stays on the page
 of everyone you invite", who sees a hire again answer, that parents you
-pick on Who you know can see your full name, and who answers messages about a sitter. Evan has cut the
+pick on Parents you know can see your full name, and who answers messages about a sitter. Evan has cut the
 others, on the profile, in the sitter form and when sharing a link, so do not bring them back.
 
 ## What Evan decided on 2026-12-24

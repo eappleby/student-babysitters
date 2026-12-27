@@ -158,7 +158,7 @@ so it is never copied by hand. The two access tokens stay on this computer.
 
 Sign in with the address in `SUPERADMIN_EMAILS`. Under Admin, add your
 school. Then invite the first families under
-Invitations, or approve them as they join. Before any email is
+Parents you know, or approve them as they join. Before any email is
 set up, `npm run live link you@example.com` prints a link that signs you in.
 
 ### Connecting the domain
@@ -229,7 +229,7 @@ Run `npm run live prune` after a push that fixes something, and
   need a sitter are counted by age in every search and request.
 * **How you know them.** Sitters are listed closest first: families you know,
   families parents at your school know, the same grade, the same school. Each tile says which. A request
-  tells the sitter's parent the same. Who you know lists parents in your kids'
+  tells the sitter's parent the same. Parents you know lists parents in your kids'
   grades.
 * **A school at a time.** Admin, Waitlist approves everyone at a school.
 * **House info.** Emergency contacts, wifi, allergies, bedtime

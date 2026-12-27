@@ -370,15 +370,14 @@ form .actions { margin-top: 20px; }
 .heart .icon { width: 26px; height: 26px; }
 .heart:hover { background: var(--wash); }
 .heart[aria-pressed="true"] .icon, .save[aria-pressed="true"] .icon { fill: var(--heart); stroke: var(--heart); }
-.know { display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: none; min-width: 48px; height: 48px; padding: 0 18px 0 14px; border: 1px solid var(--edge); border-radius: 999px; background: #fff; color: var(--ink); font-weight: 600; white-space: nowrap; cursor: pointer; }
-.know:hover { border-color: var(--ink); }
-.know .icon { width: 20px; height: 20px; }
-.know[aria-pressed="true"] { width: 48px; padding: 0; border: 2px solid var(--teal); background: var(--teal-wash); color: var(--teal); }
-.know[aria-pressed="true"] span { display: none; }
-.know[aria-pressed="true"] .icon { width: 24px; height: 24px; stroke-width: 3; }
+.know .icon { width: 22px; height: 22px; }
+.know[aria-pressed="true"] circle { fill: var(--teal); stroke: var(--teal); }
+.know[aria-pressed="true"] path { stroke: #fff; }
 .know:disabled { cursor: default; opacity: 1; }
 .know span, .rows .know span { color: inherit; font-size: inherit; }
-.rows .know { margin-left: auto; }
+.rows .know { flex: none; margin-left: auto; }
+.know { white-space: nowrap; }
+.when { font-weight: 400; }
 .tie-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 8px; }
 .to-know { margin-top: 20px; }
 .grades { display: flex; flex-wrap: wrap; gap: 8px; flex-basis: 100%; }
@@ -447,8 +446,6 @@ form .actions { margin-top: 20px; }
 .book .btn + .sub { margin-top: 10px; }
 .book-sum { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
 .book-sum:empty { display: none; }
-.yes { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-weight: 600; }
-.yes .icon { color: var(--teal); }
 .book-who { margin-top: 8px; padding: 4px 16px 12px; border: 1px solid var(--edge); border-radius: 12px; }
 .bill { border: 1px solid var(--line); border-radius: 16px; padding: 4px 18px; margin-bottom: 20px; }
 .bill div { display: flex; justify-content: space-between; gap: 20px; padding: 11px 0; }
@@ -503,6 +500,7 @@ form .actions { margin-top: 20px; }
 .about-line { align-self: center; margin-top: 10px; color: var(--ink-2); font-size: 0.9375rem; text-align: center; }
 .chat { max-width: 720px; margin: 0 auto; }
 .narrow { max-width: 720px; }
+.lists > .block:first-child { margin-top: 0; }
 .talk-bookings { margin-bottom: 24px; }
 .initial { font-size: 1.25rem; font-weight: 700; }
 .say { margin-top: 16px; }

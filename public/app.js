@@ -315,7 +315,7 @@ const siblingSay = (s) => (!s.tie.class.length ? "" : s.tie.class.some((c) => c.
 const tieLines = (tie, who) => [tie.known ? "You know " + who : tie.says ? who + " says they know you" : "", parentsSay(tie)]
   .concat(classSay(tie)).filter(Boolean);
 const tieList = (tie, who) => { const l = tieLines(tie, who); return '<ul class="tie">' + (l.length ? l : ["You have no connection to " + who + " yet"]).map((x) => "<li>" + esc(x) + "</li>").join("") + "</ul>"; };
-const knowButton = (p, tie) => (S.me.by_link ? "" : '<button type="button" class="know" data-know="' + esc(p.id) + '" aria-pressed="' + tie.known + '" aria-label="I know them, ' + esc(p.name) + '"' + (tie.known && !tie.tapped ? " disabled" : "") + ">" + icon("check") + "<span>I know them</span></button>");
+const knowButton = (p, tie) => (S.me.by_link ? "" : '<button type="button" class="btn know" data-know="' + esc(p.id) + '" aria-pressed="' + tie.known + '" aria-label="I know them, ' + esc(p.name) + '"' + (tie.known && !tie.tapped ? " disabled" : "") + ">" + icon("known_mark") + "<span>I know them</span></button>");
 // One tap says it and another takes it back. The button changes at once, and changes back if that could not be kept.
 document.addEventListener("click", async (e) => {
   const b = e.target.closest && e.target.closest("[data-know]");
@@ -493,8 +493,7 @@ function stepper(box, items, counts, { max = 9, onChange = () => {} } = {}) {
 
 /** The pages behind the member's menu, by section. Each section's pages are tabs of links. */
 const SECTIONS = {
-  "Saved and hired": [["/saved", "Saved"], ["/hired", "Hired"]],
-  People: [["/classmates", "Who you know"], ["/invites", "Invitations"]],
+  "My sitters": [["/saved", "Saved"], ["/hired", "Hired"]],
   Settings: [["/account", "Profile"], ["/house", "House info"]],
 };
 const section = (name, on, more = "") => '<div class="head"><h1>' + name + "</h1>" + more + '</div><nav class="tabs" aria-label="' + name + '">' +
@@ -1052,31 +1051,6 @@ async function waitPage() {
 
 const seenAt = (key) => { try { return Number(localStorage.getItem(key)) || 0; } catch { return 0; } };
 
-/** Parents with a kid in the same grade, to say which of them the member knows. */
-async function classmatesPage() {
-  if (S.me.by_link) return waitPage();
-  const [{ people, says }, { known }] = await Promise.all([api("classmates"), api("people")]);
-  // The rest of the ones they said they know, who can be taken back here too.
-  const shown = new Set(people.concat(says).map((p) => p.id));
-  const others = known.filter((p) => !shown.has(p.id));
-  // A new member goes on to invitations when there is nobody to choose from.
-  if (S.fresh && !people.length && !says.length) return go("/invites", true);
-  try { localStorage.setItem("sbs_classmates", "1"); localStorage.setItem("sbs_says", String(says.length)); } catch { /* private mode */ }
-  const by = new Map();
-  for (const p of people) { const c = p.tie.class[0]; const t = gradeName(c.grade) + ", " + c.school; if (!by.has(t)) by.set(t, { g: c.grade, t, people: [] }); by.get(t).people.push(p); }
-  const row = (p) => '<li><span class="names">' + person(p) + (p.second ? '<span class="sub">, ' + esc(p.second) + "</span>" : "") + "</span>" + knowButton(p, p.tie) + "</li>";
-  const graded = S.me.schools.some((x) => x.grades.length);
-  return {
-    title: "Who do you know?",
-    html: section("People", "/classmates", S.fresh ? '<a class="btn primary" href="/invites">Next</a>' : "") + '<div class="narrow">' +
-      (people.length || says.length || others.length ? '<p class="sub">Parents you pick can see your full name, and that you know them.</p>' + (says.length ? '<section class="block"><h2>They say they know you</h2><ul class="people">' + says.map(row).join("") + "</ul></section>" : "") +
-        [...by.values()].sort((a, b) => a.g - b.g || a.t.localeCompare(b.t)).map((x) => '<section class="block"><h2>' + esc(x.t) + '</h2><ul class="people">' + x.people.map(row).join("") + "</ul></section>").join("") +
-        (others.length ? '<section class="block"><h2>Others you know</h2><ul class="people">' + others.map((p) => row({ ...p, tie: { known: true, tapped: true } })).join("") + "</ul></section>" : "")
-        : !graded || !S.me.show_grades ? '<p class="empty">' + (graded ? "Turn on grades" : "Add your kids' grades") + ' in <a href="/account">your profile</a> to see parents you may know.</p>'
-        : '<p class="empty">Nobody else in your kids\' grades is here yet. <a href="/invites">Invite someone</a></p>') + "</div>",
-  };
-}
-
 async function sittersPage() {
   if (S.me.by_link) return waitPage();
   const q = S.q;
@@ -1128,15 +1102,15 @@ async function sittersPage() {
     $("#none").hidden = rows.length > 0 || !!problem;
     $("#none").innerHTML = all.length ? "No sitters match these filters."
       : q.day || q.where ? "Nobody fits that. Try another day, other hours or another address."
-      : 'No sitters are listed yet. <a href="/invites">Invite a family you know</a>';
+      : 'No sitters are listed yet. <a href="/parents">Invite a family you know</a>';
     if (focus && $(focus)) $(focus).focus();
   }
   return {
     title: "Find a sitter",
     html: '<h1 class="sr">Find a sitter</h1>' + bar.html + '<div class="chips" id="chips"></div>' +
       (problem ? '<p class="error" role="alert">' + esc(problem) + "</p>" : "") +
-      (d.says > seenAt("sbs_says") ? '<p class="note to-know"><a href="/classmates">' + plural(d.says, "parent says they know", "parents say they know") + " you</a></p>"
-        : d.to_know && !seenAt("sbs_classmates") ? '<p class="note to-know"><a href="/classmates">' + (d.to_know === 1 ? "A parent in your kids' grades is here. Do you know them?" : d.to_know + " parents in your kids' grades are here. Who do you know?") + "</a></p>" : "") +
+      (d.says > seenAt("sbs_says") ? '<p class="note to-know"><a href="/parents">' + plural(d.says, "parent says they know", "parents say they know") + " you</a></p>"
+        : d.to_know && !seenAt("sbs_classmates") ? '<p class="note to-know"><a href="/parents">' + (d.to_know === 1 ? "A parent in your kids' grades is here. Do you know them?" : d.to_know + " parents in your kids' grades are here. Who do you know?") + "</a></p>" : "") +
       '<p class="tally" id="tally" role="status"></p><ul class="tiles" id="rows"></ul><p class="empty" id="none" hidden></p>',
     bind() {
       bar.bind();
@@ -1279,7 +1253,7 @@ async function shareDialog(s) {
 const orToast = (p) => p.catch((x) => { if (!(x instanceof Halt)) toast(x.message); });
 
 /** Training with a date reads "CPR, May 2026". */
-const trained = (name, on) => name + (on ? ", " + MONTHS[Number(on.slice(5, 7)) - 1] + " " + on.slice(0, 4) : "");
+const trained = (name, on) => esc(name) + (on ? '<span class="when">, ' + MONTHS[Number(on.slice(5, 7)) - 1] + " " + esc(on.slice(0, 4)) + "</span>" : "");
 
 async function sitterPage(id, then) {
   const q = S.q;
@@ -1309,8 +1283,8 @@ async function sitterPage(id, then) {
   const state = (day) => (free.has(day) ? { open: true, says: hoursOn(free.get(day)) } : { open: false, struck: true, says: "not free" });
   const row = (ic, strong, sub, more = "") => "<li>" + icon(ic) + "<div><strong>" + strong + "</strong>" + (sub ? "<span>" + sub + "</span>" : "") + "</div>" + more + "</li>";
   const place = isHome(q.where) ? "your home" : "that address";
-  const area = s.mine || s.in_area == null ? "" : s.in_area ? '<p class="yes">' + icon("check") + "Comes to " + place + "</p>"
-    : '<p class="note">' + esc(s.first_name) + " does not come to " + place + ".</p>";
+  // Coming there is what is expected, so only the other case is said.
+  const area = s.mine || s.in_area !== false ? "" : '<p class="note">' + esc(s.first_name) + " does not come to " + place + ".</p>";
   const book = s.mine
     ? '<p class="price"><strong>$' + esc(s.rate) + '</strong> <span>an hour</span></p><a class="btn primary" href="/family/' + esc(s.id) + '">Availability</a><a class="btn" href="/family/' + esc(s.id) + '/edit/name">Edit</a>' + (s.draft || !isShown(s) ? "" : '<button type="button" class="btn" id="share">Share link</button>')
     : '<p class="price"><strong id="b-price"></strong> <span id="b-unit"></span></p>' +
@@ -1345,7 +1319,7 @@ async function sitterPage(id, then) {
       (s.ages.length ? '<section class="block"><h2>Ages</h2><ul class="ages">' + Object.keys(WHO).filter((k) => s.ages.includes(k)).map((k) =>
         '<li class="age-' + k + '">' + pic(k) + "<strong>" + WHO[k][0] + "</strong><span>" + WHO[k][1] + "</span></li>").join("") + "</ul></section>" : "") +
       (s.training.length || s.training_other.length ? '<section class="block"><h2>Training</h2><ul class="tags">' + s.training.map((t) => trained(TRAINING[t], s.training_on[t])).concat(s.training_other.map((t) => trained(t.name, t.on)))
-        .map((t) => "<li>" + icon("check") + "<span>" + esc(t) + "</span></li>").join("") +
+        .map((t) => "<li>" + icon("check") + "<span>" + t + "</span></li>").join("") +
         "</ul></section>" : "") +
       '<section class="block"><h2>Referrals</h2>' +
       (s.recommendations.length ? "<ul>" + s.recommendations.map((r) => '<li class="rec"><p><span class="names">' + person(r.author) + "</span>, " +
@@ -1781,7 +1755,7 @@ async function talkPage(id) {
   };
 }
 
-// ---- my family ----
+// ---- my students ----
 
 /** The ZIP code an address ends with, if it has one. */
 const zipIn = (address) => (String(address).match(/\b(\d{5})(?:-\d{4})?\s*$/) || [])[1] || "";
@@ -1891,7 +1865,7 @@ function accountForm(welcome) {
           if (S.me.role === "sitter") return go("/family/new", true);
           if (S.me.by_link) return go("/sitters", true);
           S.fresh = true;
-          return go("/classmates", true);
+          return go("/parents", true);
         }
         toast("Saved");
         drawNav();
@@ -2108,8 +2082,8 @@ async function sitterFormPage(id, key) {
   const steps = '<ol class="steps">' + STEPS.map((x, i) => '<li><button type="button" data-to="' + i + '"' + (x === step ? ' aria-current="step"' : "") + (i > (id ? reach(v) : 0) ? " disabled" : "") + ">" +
     '<span class="step-dot' + (saved(x) ? " done" : "") + '">' + (saved(x) ? icon("check") : i + 1) + "</span><span>" + x.label + (saved(x) && v.draft ? '<span class="sr">, done</span>' : "") + "</span></button></li>").join("") + "</ol>";
   return {
-    title: v.draft ? "Add a sitter" : "Edit " + v.first_name,
-    html: '<a class="back" href="/family">My family</a><div class="wizard"><nav class="wizard-steps" aria-label="Steps">' + steps + "</nav>" + (v.draft ? "" : '<div class="wizard-drop"><button type="button" class="btn danger" id="drop">Remove ' + esc(v.first_name) + "'s page</button></div>") +
+    title: v.draft ? "Add a student" : "Edit " + v.first_name,
+    html: '<a class="back" href="/family">My students</a><div class="wizard"><nav class="wizard-steps" aria-label="Steps">' + steps + "</nav>" + (v.draft ? "" : '<div class="wizard-drop"><button type="button" class="btn danger" id="drop">Remove ' + esc(v.first_name) + "'s page</button></div>") +
       '<form id="step" novalidate>' + (v.draft ? '<p class="sub">Step ' + (at + 1) + " of " + STEPS.length + "</p>" : "") + "<h1>" + esc(step.title(v.first_name)) + '</h1><div class="block-s">' + step.html(v) + "</div>" +
       (last && v.draft && todo.length ? '<div class="note block"><strong>Not filled in yet</strong><div class="actions">' + todo.map((x) => '<button type="button" class="btn" data-to="' + STEPS.indexOf(x) + '">' + x.label + "</button>").join("") + "</div></div>" : "") +
       '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions wizard-foot">' +
@@ -2177,8 +2151,8 @@ async function familyPage() {
       '<a class="btn" href="/family/' + esc(s.id) + '">Availability<span class="sr"> of ' + esc(s.first_name) + "</span></a>" +
       (isShown(s) ? '<button type="button" class="btn" data-share="' + esc(s.id) + '">Share<span class="sr"> ' + esc(s.first_name) + "'s page</span></button>" : ""));
   return {
-    title: "My family",
-    html: '<div class="head"><h1>My family</h1><a class="btn primary" href="/family/new">Add a sitter</a></div>' +
+    title: "My students",
+    html: '<div class="head"><h1>My students</h1><a class="btn primary" href="/family/new">Add a student</a></div>' +
       (fam.sitters.length ? '<ul class="tiles">' + fam.sitters.map((s) => tile(s, { foot: foot(s) })).join("") + "</ul>"
         : '<p class="panel">Add a page for a middle or high school student of yours who babysits. You keep the page and answer every request.</p>'),
     bind() {
@@ -2209,7 +2183,7 @@ async function hiredPage(id) {
   const days = [...byDay.keys()].sort();
   return {
     title: "Sitters hired",
-    html: section("Saved and hired", "/hired") + (!sits.length ? '<p class="empty">Nobody yet. <a href="/sitters">Find a sitter</a></p>'
+    html: section("My sitters", "/hired") + (!sits.length ? '<p class="empty">Nobody yet. <a href="/sitters">Find a sitter</a></p>'
       : '<div class="split wide-right"><section><h2 class="sr">Sitters</h2><ul class="hires">' +
         row("/hired", !id, '<span class="ava small all">' + icon("people") + "</span>", "Everyone", plural(sits.filter((x) => x.day <= now).length, "sit", "sits")) +
         [...people.values()].map((p) => row(p.sitter_id ? "/hired/" + p.sitter_id : "/hired", p.key === id, avatar(p, "small"), p.first_name, says(p))).join("") + "</ul></section>" +
@@ -2307,7 +2281,7 @@ async function savedPage() {
   const d = await api("sitters", { saved: true });
   return {
     title: "Saved",
-    html: section("Saved and hired", "/saved") + (d.sitters.length ? '<ul class="tiles">' + d.sitters.map((s) => tile(s)).join("") + "</ul>"
+    html: section("My sitters", "/saved") + (d.sitters.length ? '<ul class="tiles">' + d.sitters.map((s) => tile(s)).join("") + "</ul>"
       : '<p class="empty">The heart on a sitter keeps them here. <a href="/sitters">Find a sitter</a></p>'),
   };
 }
@@ -2354,7 +2328,7 @@ async function availabilityPage(id) {
   const when = (x) => (x.from === x.to ? fmtDay(x.from) : fmtDay(x.from) + " to " + fmtDay(x.to) + (!x.some ? "" : ", " + ({ 12345: "weekdays", "06": "weekends" }[x.days.join("")] || x.days.map((d) => DAYS[d]).join(", "))));
   return {
     title: s.first_name + "'s availability",
-    html: '<a class="back" href="/family">My family</a><div class="head"><h1>When ' + esc(s.first_name) + " is free</h1></div>" +
+    html: '<a class="back" href="/family">My students</a><div class="head"><h1>When ' + esc(s.first_name) + " is free</h1></div>" +
       '<div class="split"><form id="week" novalidate><h2>A usual week</h2>' + weekFields(s) +
       '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Save</button></div></form>' +
       '<section><div class="head"><h2>Certain dates</h2><button type="button" class="btn" id="range">Set a range of dates</button></div><div id="cal"></div>' +
@@ -2433,33 +2407,41 @@ function loadScript(src, failed = "That could not be loaded.") {
   });
 }
 
-// Invitations, and the people someone already knows here. A new member lands here after their profile.
-async function invitesPage() {
-  if (S.me.by_link) return { title: "Invitations", html: section("People", "/invites") + '<p class="panel">You can invite parents once someone who knows you has approved you.</p>' };
-  const d = await api("people");
+// Everyone the member knows or may know, and invitations, in one place. A new member lands here after their profile.
+async function parentsPage() {
+  const title = "Parents you know";
+  if (S.me.by_link) return { title, html: '<div class="head"><h1>' + title + '</h1></div><p class="panel">You can invite parents once someone who knows you has approved you.</p>' };
+  const [{ people, says }, d] = await Promise.all([api("classmates"), api("people")]);
   const fresh = S.fresh;
   S.fresh = false;
-  const left = d.left;
-  const row = (p) => '<li><span class="names">' + person(p) + "</span></li>";
-  const says = () => { $("#left").textContent = plural(left, "invitation", "invitations") + " left today"; };
-  const invited = d.invited.length ? '<ul class="people">' + d.invited.map((i) => "<li>" +
-    (i.account_id ? '<span class="names">' + person({ id: i.account_id, name: i.name }) + "</span>" : "<span>" + esc(i.name || i.email) + (i.name ? '<span class="sub">, ' + esc(i.email) + "</span>" : "") + "</span>") +
-    '<span class="mark ' + (i.account_id ? "accepted" : "wait") + '">' + (i.account_id ? "Joined" : "Not yet") + "</span></li>").join("") + "</ul>"
-    : '<p class="sub">Nobody yet.</p>';
+  try { localStorage.setItem("sbs_classmates", "1"); localStorage.setItem("sbs_says", String(says.length)); } catch { /* private mode */ }
+  const by = new Map();
+  for (const p of people) {
+    if (p.tie.known) continue;
+    const c = p.tie.class[0];
+    const t = gradeName(c.grade) + ", " + c.school;
+    if (!by.has(t)) by.set(t, { g: c.grade, t, people: [] });
+    by.get(t).people.push(p);
+  }
+  const HOW = { invited: "You invited them", invited_by: "Invited you" };
+  const row = (p) => '<li><span><span class="names">' + person(p) + (p.second ? '<span class="sub">, ' + esc(p.second) + "</span>" : "") + "</span>" + (HOW[p.how] ? '<span class="sub block-line">' + HOW[p.how] + "</span>" : "") + "</span>" + knowButton(p, p.tie) + "</li>";
+  const list = (name, rows) => (rows.length ? '<section class="block"><h2>' + esc(name) + '</h2><ul class="people">' + rows.map(row).join("") + "</ul></section>" : "");
+  const known = d.known.map((p) => ({ ...p, tie: { known: true, tapped: p.tapped } }));
+  const graded = S.me.schools.some((x) => x.grades.length) && S.me.show_grades;
+  const waiting = d.invited.filter((i) => !i.account_id);
   return {
-    title: "Invitations",
-    html: section("People", "/invites", fresh ? '<a class="btn primary" href="/sitters">Find a sitter</a>' : "") +
-      '<div class="split"><div><section><h2>Invite a parent</h2><p class="sub" id="left" role="status"></p><form id="invite" class="block-s" novalidate><div class="row">' +
+    title,
+    html: '<div class="head"><div><h1>' + title + '</h1><p class="sub">Parents you pick can see your full name, and that you know them.</p></div>' + (fresh ? '<a class="btn primary" href="/sitters">Find a sitter</a>' : "") + "</div>" +
+      '<div class="split"><div class="lists">' + list("They say they know you", says) + list("You know", known) +
+      [...by.values()].sort((x, y) => x.g - y.g || x.t.localeCompare(y.t)).map((x) => list(x.t, x.people)).join("") +
+      (graded ? "" : '<p class="sub block"><a href="/account">Add your kids\' grades</a> to see parents you may know.</p>') + "</div>" +
+      '<div><section><h2>Invite a parent</h2><p class="sub">' + plural(d.left, "invitation", "invitations") + ' left today</p><form id="invite" class="block-s" novalidate><div class="row">' +
       field("Name", '<input type="text" name="name" maxlength="80" autocomplete="off" required>') +
       field("Email", '<input type="email" name="email" autocomplete="off" autocapitalize="none" spellcheck="false" required>') + "</div>" +
       '<p class="sub">Your name stays on the page of everyone you invite.</p>' +
       '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Send invitation</button></div></form></section>' +
-      "</div>" +
-      '<div>' + '<section><h2>You invited</h2><div class="block-s">' + invited + "</div></section>" +
-      (d.invited_by.length ? '<section class="block"><h2>Invited you</h2><ul class="people">' + d.invited_by.map(row).join("") + "</ul></section>" : "") +
-      "</div></div>",
+      (waiting.length ? '<section class="block"><h2>Not joined yet</h2><ul class="people">' + waiting.map((i) => "<li><span>" + esc(i.name || i.email) + (i.name ? '<span class="sub">, ' + esc(i.email) + "</span>" : "") + "</span></li>").join("") + "</ul></section>" : "") + "</div></div>",
     bind() {
-      says();
       onSubmit($("#invite"), async (v) => {
         if (!v.name) throw new Error("Enter their name.");
         const r = await api("invite", v);
@@ -2687,7 +2669,7 @@ function drawNav() {
     '<div class="menu"><button type="button" class="me" id="me" aria-expanded="false" aria-controls="me-list" aria-label="Your account">' + icon("menu") +
     '<span class="face" aria-hidden="true">' + esc(initial) + (BASE ? "" : '<img src="/auth/avatar" alt="" width="36" height="36">') + "</span></button>" +
     '<div class="menu-list" id="me-list" hidden><p class="menu-name">' + esc(S.me.called || S.me.name || S.me.email) + "</p>" +
-    [["My family", [["/family"]]], ...Object.entries(SECTIONS)].map(([name, pages]) => '<a href="' + pages[0][0] + '"' + (pages.some(([href]) => at(href.slice(1))) ? ' aria-current="page"' : "") + ">" + name + "</a>").join("") +
+    Object.entries({ "My sitters": SECTIONS["My sitters"], "My students": [["/family"]], "Parents you know": [["/parents"]], ...SECTIONS }).map(([name, pages]) => '<a href="' + pages[0][0] + '"' + (pages.some(([href]) => at(href.slice(1))) ? ' aria-current="page"' : "") + ">" + name + "</a>").join("") +
     (S.admin ? '<a href="/admin"' + at("admin") + ">Admin</a>" : "") + '<button type="button" id="out">' + (BASE ? "Leave the demo" : "Sign out") + "</button></div></div>";
   const me = $("#me");
   me.addEventListener("click", () => {
@@ -2724,7 +2706,7 @@ const ROUTES = [
   [/^\/requests$/, () => go("/bookings", true)], [new RegExp("^/requests/" + ID + "$"), (id) => go("/bookings/" + id, true)],
   [/^\/family$/, familyPage], [/^\/family\/new$/, () => sitterFormPage()], [new RegExp("^/family/" + ID + "$"), availabilityPage],
   [new RegExp("^/family/" + ID + "/edit/([a-z]+)$"), sitterFormPage], [/^\/hired$/, () => hiredPage()], [new RegExp("^/hired/" + ID + "$"), hiredPage], [/^\/welcome$/, welcomePage],
-  [/^\/saved$/, savedPage], [/^\/house$/, housePage], [/^\/account$/, accountPage], [/^\/invites$/, invitesPage], [/^\/classmates$/, classmatesPage], [/^\/people$/, () => go("/invites", true)],
+  [/^\/saved$/, savedPage], [/^\/house$/, housePage], [/^\/account$/, accountPage], [/^\/parents$/, parentsPage], [/^\/(?:invites|classmates|people)$/, () => go("/parents", true)],
   [new RegExp("^/members/" + ID + "$"), memberPage], [/^\/admin(?:\/([a-z]+))?$/, adminPage],
 ];
 
