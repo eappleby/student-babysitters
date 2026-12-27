@@ -69,6 +69,7 @@ const face = (key) => '<svg viewBox="0 0 120 120" aria-hidden="true" focusable="
 const avatar = (s, cls = "") => '<span class="ava bg-' + (COLORS[s.color] ? s.color : "sky") + (cls ? " " + cls : "") + '">' + face(s.avatar) + "</span>";
 
 const ICON = {
+  pin: '<path d="M12 21s-6.5-5.7-6.5-10.6a6.5 6.5 0 0 1 13 0C18.5 15.3 12 21 12 21z"/><circle cx="12" cy="10.4" r="2.3"/>',
   sitters: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
   bookings: '<rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10.5h16M8.5 3.5v4M15.5 3.5v4"/>',
   messages: '<path d="M21 12a8 8 0 0 1-11.8 7L4 20l1.1-4.5A8 8 0 1 1 21 12z"/>',
@@ -381,13 +382,16 @@ document.addEventListener("click", async (e) => {
 });
 
 /** How close a family is, from 0 to 4. The closest are listed first. */
-const closeness = (s) => (s.tie.known ? 4 : s.tie.parents ? 3 : s.tie.class.length ? 2 : shared(s) ? 1 : 0);
+const closeness = (s) => (s.tie.known ? 3 : s.tie.parents ? 2 : s.tie.class.length ? 1 : 0);
+const awaySay = (miles) => (miles < 1 ? "Less than a mile away" : "About " + plural(miles, "mile", "miles") + " away");
 /** The one line of a tile that says how the families are connected: how many parents at the reader's school know them, or else a grade or the school. */
 function connection(s) {
   if (s.mine || S.me.by_link) return "";
   const known = parentsSay(s.tie, shortest);
-  const says = known || (s.tie.known ? "" : siblingSay(s) || (shared(s) ? "Family at " + shared(s).split(", ").map(briefly).join(", ") : ""));
-  return says ? '<p class="tile-tie">' + icon(known ? "handshake" : "schoolhouse") + "<span>" + esc(says) + "</span></p>" : "";
+  const grade = known || s.tie.known ? "" : siblingSay(s);
+  // Everyone else is about so far away. A school in common says little more than that.
+  const says = known || grade || (s.away == null ? "" : awaySay(s.away));
+  return says ? '<p class="tile-tie">' + icon(known ? "handshake" : grade ? "schoolhouse" : "pin") + "<span>" + esc(says) + "</span></p>" : "";
 }
 
 /** Whether others may see the page, so that sharing it is any use. */
@@ -414,7 +418,6 @@ const heart = (s, text) => (s.mine ? "" : '<button type="button" class="' + (tex
  * are connected runs along the bottom. With a search behind it the price is for that many
  * kids, and the total when the search had both times.
  */
-const shared = (s) => { const mine = new Set(S.me.schools.map((x) => x.id)); return s.mine ? "" : s.schools.filter((x) => mine.has(x.id)).map((x) => x.name).join(", "); };
 function tile(s, { hours = null, kids = 1, foot = "" } = {}) {
   const price = s.price != null ? s.price : priceFor(s, kids);
   const kind = s.draft && s.steps && !s.steps.includes("kind") ? "" : LEVEL[s.level];
@@ -803,7 +806,7 @@ const homeMore = () => {
 function homePage() {
   return {
     title: "",
-    html: hero('<h1>Find a babysitter in middle or high school</h1><p class="say">Connect with parents at your school or nearby whose kids babysit.</p><a class="btn primary" href="/join">Join</a><a class="btn" href="/demo">See a demo</a>') + homeMore(),
+    html: hero('<h1>Book a babysitter, parent to parent</h1><p class="say">Middle and high school students near you. Their parents answer every request.</p><a class="btn primary" href="/join">Join</a><a class="btn" href="/demo">See a demo</a>') + homeMore(),
   };
 }
 
@@ -1166,7 +1169,7 @@ async function sittersPage() {
       (!f.grade || (f.grade === "middle" ? s.grade <= 8 : s.grade >= 9)) && (!f.level || s.level === f.level) &&
       (!f.max || s.price <= Number(f.max)) && f.training.every((t) => s.training.includes(t)) && f.helps.every((h) => s.helps.includes(h)) &&
       (!f.known || s.known))
-      .sort((a, b) => (closeness(b) - closeness(a)) || ((b.tie.parents || { count: 0 }).count - (a.tie.parents || { count: 0 }).count) || (b.sits - a.sits) || a.first_name.localeCompare(b.first_name));
+      .sort((a, b) => (closeness(b) - closeness(a)) || ((b.tie.parents || { count: 0 }).count - (a.tie.parents || { count: 0 }).count) || ((a.away ?? 99) - (b.away ?? 99)) || (b.sits - a.sits) || a.first_name.localeCompare(b.first_name));
   }
   function draw(focus) {
     const rows = pick();
@@ -2112,7 +2115,7 @@ const otherRow = (t, i) => '<div class="other">' + field("Name", '<input type="t
   '<button type="button" class="round" data-drop-other aria-label="Remove ' + (esc(t.name) || "this training") + '">' + icon("minus") + "</button></div>";
 
 const NEW_SITTER = { first_name: "", parent_is: "", pronouns: "", avatar: "bear", color: "sky", grade: "", level: "", rate: null, rate_extra: 0, travel_miles: 1, zips: [],
-  ages: [], max_kids: 2, training: [], training_on: {}, training_other: [], helps: [], skills: "", needs_ride: false, about: "", paused: false, visible_to: "school", hours: {}, max_hours: 4, draft: true, steps: [] };
+  ages: [], max_kids: 2, training: [], training_on: {}, training_other: [], helps: [], skills: "", needs_ride: false, about: "", paused: false, visible_to: "everyone", hours: {}, max_hours: 4, draft: true, steps: [] };
 
 // Each step: its name in the list, its question, its fields, and what it
 // gives back to be saved. ask() may refuse with a sentence.

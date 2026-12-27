@@ -21,7 +21,7 @@ what they are allergic to, and the wifi password.
 
 | What could be done | How bad | Now |
 | --- | --- | --- |
-| Find a student's home, to about a block, from 37 yes or no answers to "comes to your home" | High | Measured from a random point up to a third of a mile away that nobody is shown. How far a ride home is comes in whole miles from the same point |
+| Find a student's home, to about a block, from 37 yes or no answers to "comes to your home" | High | Measured from a random point up to a third of a mile away that nobody is shown. How far away a sitter is comes in whole miles from the same point |
 | Take every student in the country in one search with no address | High | Such a search is from home, or finds only families at the same schools and ones they know |
 | Open hundreds of pages in a day | Medium | 200 a day, and the admin is emailed |
 | Guess a sign-in code, with no limit on tries of the site's own | High | 10 tries in 15 minutes for each address. The link still works |

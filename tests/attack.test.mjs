@@ -44,6 +44,12 @@ test("yes and no answers about addresses do not lead to a student's home", async
   assert.equal(await ride(home.area_lat, home.area_lng), 0);
   assert.equal(await ride(home.area_lat + 3 / 69.1, home.area_lng), 3);
   assert.equal(await ride(null, null), null);
+  // How far away he is comes the same way for every sitter, and not at all for someone on the waitlist.
+  const away = async (who, y, x) => (await w.one("select sbs_away(s, $2, $3, $4) m from sitters s where id = $1", [leo, who, y, x])).m;
+  assert.deepEqual([await away(spy, home.area_lat, home.area_lng), await away(spy, home.area_lat + 2 / 69.1, home.area_lng), await away(dana, 40.7, -73.9)], [0, 2, null]);
+  await w.db.query("update accounts set by_link = true where id = $1", [spy]);
+  assert.equal(await away(spy, 40.7, -73.9), null);
+  await w.db.query("update accounts set by_link = false where id = $1", [spy]);
   // Over many families the point is spread out, never past a third of a mile or so.
   await w.db.exec("insert into accounts (email, name, lat, lng) select 'x' || g || '@example.com', 'X', 40.7, -73.9 from generate_series(1, 400) g");
   const s = await w.one("select max(sbs_miles(lat, lng, area_lat, area_lng)) far, avg(sbs_miles(lat, lng, area_lat, area_lng)) mid, count(distinct area_lat) n from accounts where email like 'x%'");

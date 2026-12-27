@@ -44,8 +44,8 @@ function addressesLike(text) {
   const town = (text.split(",")[1] || "").trim().toLowerCase();
   return TOWNS.filter((t) => t.toLowerCase().startsWith(town)).map((t) => street + ", " + t);
 }
-// How many miles a ride home is, for those who need one.
-const RIDE = { Zoe: 3, Asha: 0, June: 1 };
+// About how many miles away each family is.
+const AWAY = { Zoe: 3, Asha: 0, June: 1, Nora: 0, Theo: 2, Eli: 1 };
 const HOME = "24 Cedar Lane, Fairview, NY 10000";
 const school = (name) => ({ id: id("schl", name.replace(/ /g, "").slice(0, 16)), city: "Fairview", name, state: "NY" });
 const ELEMENTARY = school("Fairview Elementary");
@@ -224,7 +224,7 @@ const HANDLE = {
     });
     return { kids, hours, to_know: 0, says: saying().length, sitters: rows.map((s) => {
       const price = s.rate + s.rate_extra * (kids - 1);
-      return { ...card(s), free: p.day ? free(s, p.day, p.start, p.end) : null, price, total: hours === null ? null : Math.round(price * hours) };
+      return { ...card(s), away: s.parent === ME ? null : AWAY[s.first_name] ?? 1, free: p.day ? free(s, p.day, p.start, p.end) : null, price, total: hours === null ? null : Math.round(price * hours) };
     }) };
   },
   sitter(p) {
@@ -235,7 +235,7 @@ const HANDLE = {
     const asked = requests.filter((r) => r.sitter === s && r.from === ME);
     const ahead = asked.filter((r) => r.status === "sent" || (r.status === "accepted" && r.day >= dayFrom(0))).pop();
     const hired = asked.filter((r) => r.status === "accepted" && r.day <= dayFrom(0)).length;
-    return { sitter: { ...card(s), since: s.parent.since, hired, in_area: p.where ? true : null, ride: p.where && s.needs_ride && s.parent !== ME ? RIDE[s.first_name] ?? 1 : null, calendar, may_refer: s.parent !== ME && (hired > 0 || KNOWN.has(s.parent.id)), my_request: ahead ? ahead.id : null,
+    return { sitter: { ...card(s), since: s.parent.since, hired, in_area: p.where ? true : null, ride: p.where && s.needs_ride && s.parent !== ME ? AWAY[s.first_name] ?? 1 : null, calendar, may_refer: s.parent !== ME && (hired > 0 || KNOWN.has(s.parent.id)), my_request: ahead ? ahead.id : null,
       recommendations: [...s.recs].sort(byNew).map((r) => ({ id: r.id, author: personOf(r.author), relation: r.relation, note: r.note, at: r.at, mine: r.author === ME })) } };
   },
   save(p) { find(p.sitter_id); saved[p.on ? "add" : "delete"](p.sitter_id); return { saved: !!p.on }; },
@@ -249,7 +249,7 @@ const HANDLE = {
     if (t.messages.length < 2) t.unheard = false;
     const who = parties(r);
     return { unread: unread(), request: { id: r.id, ...faceOf(r), ...who, day: r.day, start: r.start, end: r.end, who: r.who, kids: r.kids, pets: r.pets, rate: r.rate, status: r.status, phone: r.status === "accepted" ? byId(who.other.id).phone : null,
-      note: t.messages.length && t.messages[0].by === t.from ? t.messages[0].body : "", ride: r.sitter && r.sitter.needs_ride && r.from === ME && r.address === HOME ? RIDE[r.sitter.first_name] ?? 1 : null, needs_ride: r.sitter ? r.sitter.needs_ride : null, level: r.sitter ? r.sitter.level : null,
+      note: t.messages.length && t.messages[0].by === t.from ? t.messages[0].body : "", ride: r.sitter && r.sitter.needs_ride && r.from === ME && r.address === HOME ? AWAY[r.sitter.first_name] ?? 1 : null, needs_ride: r.sitter ? r.sitter.needs_ride : null, level: r.sitter ? r.sitter.level : null,
       blocked: blocked.has(who.other.id), writable: ["sent", "accepted"].includes(r.status) && !blocked.has(who.other.id), change: r.change ? { mine: r.change.by === ME, day: r.change.day, start: r.change.start, end: r.change.end } : null,
       tie: { ...tieOf(other(r)), says: r.from !== ME && saying().includes(other(r)) }, area: "Fairview, NY", sit: r.day && (r.from === ME || r.status === "accepted") ? { address: r.address, note: r.note, house: copy(r.from === ME ? { ...house, kids: kidsSay(r) } : THEIRS) } : null, dates: r.series ? together(r).map((x) => ({ id: x.id, day: x.day, start: x.start, end: x.end, status: x.status })) : [], confirmed: false, parent_is: r.sitter && who.asked ? r.sitter.parent_is : null, hire_again: r.hire_again, parent_home: r.parent_home, feedback_note: r.feedback_note } };
   },
@@ -394,7 +394,7 @@ const HANDLE = {
     if (p.id) s = mine(p.id);
     else {
       if (sitters.filter((x) => x.parent === ME).length >= 6) throw new No("An account can have six sitters.");
-      s = { ...copy(BLANK), id: id("sitr"), parent: ME, first_name: "", grade: null, level: "sitter", draft: true, steps: [], visible_to: "school" };
+      s = { ...copy(BLANK), id: id("sitr"), parent: ME, first_name: "", grade: null, level: "sitter", draft: true, steps: [], visible_to: "everyone" };
       sitters.push(s);
     }
     for (const k of ["first_name", "parent_is", "pronouns", "level", "ages", "skills", "needs_ride", "about", "avatar", "color", "visible_to", "paused", "draft", "training", "training_on", "training_other", "helps", "zips"]) if (p[k] !== undefined) s[k] = copy(p[k]);

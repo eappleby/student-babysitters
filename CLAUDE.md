@@ -200,7 +200,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 38.
+See ADR 8 to ADR 39.
 
 ## Architecture
 
@@ -502,8 +502,9 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   `by_kid` false is a school they used to go to, or the one given when
   joining. See ADR 33. Grades are read through
   `sbs_classes()`, and there is no hiding them (ADR 35). A tile
-  says it with `connection()`, naming the reader's own kid (Sibling in
-  Hazel's grade) and not the school, which that kid has only one of. Every I know them button is
+  says it with `connection()`, or how far away they are when there is
+  nothing closer to say (ADR 39). A grade names the reader's own kid
+  (Sibling in Hazel's grade) and not the school. Every I know them button is
   `knowButton()`. See ADR 27 to ADR 30.
 * **What moves a sit** calls `sbs_lock_sit()` before it reads the request,
   and is sent the date and time its page showed, so a parent never agrees
@@ -521,7 +522,7 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
 * A plpgsql function is not checked until it runs, so a dropped table shows
   only when it is called. Test every branch.
 * **Read docs/security.md before touching who sees what.** Measure distance
-  only through `sbs_in_area()` and `sbs_ride()`, never from `lat` and `lng`. Who opens a page
+  only through `sbs_in_area()`, `sbs_ride()` and `sbs_away()`, never from `lat` and `lng`. Who opens a page
   kept for parents someone knows is `sbs_trusts()`, not `sbs_knows()`. A new
   list or page of students calls `sbs_look()`. A new field on a student's
   page goes through `sbs_reach()`. A name in an email goes through

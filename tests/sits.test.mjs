@@ -678,3 +678,16 @@ test("a family that hires sees about how far the ride home is, and nobody else d
   await ok(priya, "set_sit", { id: here, address: "1 Elm St", note: "" });
   assert.equal((await ok(priya, "request", { id: here })).request.ride, null, "a sit somewhere else is not measured");
 });
+
+test("every tile can say about how far away the sitter is, and a new page is seen by every member", async () => {
+  const { w, dana, priya, leo, ok } = await scene();
+  await w.db.exec("update accounts set area_lat = lat + 2 / 69.1, area_lng = lng where email = 'dana@example.com'");
+  await w.db.exec("update accounts set lat = d.lat, lng = d.lng from (select lat, lng from accounts where email = 'dana@example.com') d where email = 'priya@example.com'");
+  const tile = async (b, body = {}) => (await ok(b, "sitters", body)).sitters.find((s) => s.id === leo);
+  assert.equal((await tile(priya)).away, 2, "from home when no address is searched");
+  await ok(priya, "save", { sitter_id: leo, on: true });
+  assert.equal((await tile(priya, { saved: true })).away, 2);
+  assert.doesNotMatch(JSON.stringify(await tile(priya)), /area_l|"lat"|"lng"/);
+  const { id } = await ok(dana, "save_sitter", { first_name: "Kai", grade: 9, draft: true, step: "name" });
+  assert.equal((await ok(dana, "family")).sitters.find((s) => s.id === id).visible_to, "everyone");
+});
