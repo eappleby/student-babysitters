@@ -528,13 +528,12 @@ test("anyone may join, and sees no students until someone approves them", async 
   const me = (await b.get("/auth/me")).data.me;
   assert.deepEqual([me.by_link, me.role, me.address, me.schools.map((s) => s.name)], [true, "family", "11215", ["Maple Street School"]]);
   await b.api("update_account", { name: "Nina New", home: { street: "1 Elm St", apt: "", city: "Brooklyn", state: "NY", zip: "11215" } });
-  assert.equal(w.outbox.at(-1).to, ADMIN_EMAIL, "though the school has a lead");
+  assert.equal(w.outbox.at(-1).to, ADMIN_EMAIL);
   assert.equal(w.outbox.at(-1).subject, "Do you know Nina New?");
   assert.match(w.outbox.at(-1).plain, /a parent at Maple Street School/);
   assert.equal((await b.api("sitters")).data.sitters.length, 0);
   assert.equal((await b.api("sitter", { id: await sitterId(w, "Leo") })).status, 404);
 
-  // Leads hear nothing and approve nobody. The admin does.
   const dana = await signedIn(w, "dana@example.com");
   assert.equal((await dana.api("requests")).data.waiting, undefined);
   assert.equal((await dana.api("approve", { id: me.id, yes: true })).status, 404);
@@ -544,13 +543,12 @@ test("anyone may join, and sees no students until someone approves them", async 
   assert.ok((await b.api("sitters")).data.sitters.length > 1);
 });
 
-test("an invitation lets in someone who was waiting, and tells them. A lead may send more", async () => {
+test("an invitation lets in someone who was waiting, and tells them", async () => {
   const w = await makeWorld();
   const b = await join(w, "new@example.com");
   await b.api("update_account", { name: "Nina New" });
   const marcus = await signedIn(w, "marcus@example.com");
-  const dana = await signedIn(w, "dana@example.com");
-  assert.deepEqual([(await marcus.api("people")).data.left, (await dana.api("people")).data.left > 80], [20, true]);
+  assert.equal((await marcus.api("people")).data.left, 100);
   const r = await marcus.api("invite", { email: "new@example.com", name: "Nina" });
   assert.deepEqual([r.data.member.name, r.data._mail], ["Nina New", undefined]);
   assert.deepEqual([w.outbox.at(-1).to, w.outbox.at(-1).subject], ["new@example.com", "Your account is approved"]);
@@ -580,7 +578,7 @@ test("joining checks what was written and never says who is a member", async () 
   assert.equal(w.outbox.length, n);
 });
 
-test("a new school is added with its first parent, who can offer to lead it", async () => {
+test("a new school is added with its first parent, and approving it approves nobody", async () => {
   const w = await makeWorld();
   const rae = await join(w, "rae@example.com", { role: "sitter", school: "Oak Lane School", city: "Queens", state: "ny", school_zip: "11427" });
   assert.deepEqual((await rae.get("/auth/me")).data.me.schools.map((s) => [s.name, s.pending]), [["Oak Lane School", true]]);
@@ -590,22 +588,12 @@ test("a new school is added with its first parent, who can offer to lead it", as
   const seen = (await admin.api("admin_overview")).data;
   const mine = seen.school_requests.find((q) => q.school === "Oak Lane School");
   assert.equal(mine.by.name, "Rae Brooks");
-  assert.equal((await rae.api("offer_lead", { school_id: mine.id })).status, 404, "not while it is pending");
   assert.ok(!(await rae.api("schools", { near: "11427" })).data.schools.some((s) => s.id === mine.id));
   assert.equal((await admin.api("admin_decide_school", { id: mine.id, approve: true })).status, 200);
   assert.equal((await rae.get("/auth/me")).data.me.by_link, true, "adding a school approves nobody");
   const at = (await rae.api("standing")).data.schools[0];
-  assert.deepEqual([at.name, at.led, at.offered], ["Oak Lane School", false, false]);
-  assert.equal((await rae.api("admin_set_lead", { id: "x" })).status, 404);
-  assert.equal((await rae.api("offer_lead", { school_id: at.id })).status, 200);
-  assert.equal(w.outbox.at(-1).subject, "Rae Brooks would like to be a lead for Oak Lane School");
-  const maple = (await w.one("select id from schools where name = 'Maple Street School'")).id;
-  assert.equal((await rae.api("offer_lead", { school_id: maple })).status, 404, "only a school of their own");
-  const offer = (await admin.api("admin_overview")).data.offers[0];
-  assert.equal((await admin.api("admin_set_lead", { id: offer.person.id, school_id: offer.school_id, on: true })).status, 200);
-  assert.equal((await rae.get("/auth/me")).data.me.by_link, false);
-  assert.equal((await rae.api("standing")).data.schools[0].lead, true);
-  assert.equal((await admin.api("admin_overview")).data.offers.length, 0);
+  assert.deepEqual(at, { id: mine.id, name: "Oak Lane School", pending: false });
+  assert.equal((await admin.api("admin_overview")).data.schools.find((s) => s.id === mine.id).by.name, "Rae Brooks");
 });
 
 test("a student's parent not approved yet shares a link, and confirms families for that student alone", async () => {
@@ -695,11 +683,11 @@ test("a member saves sitters, and nobody else is told", async () => {
 test("the invitations page says how many are left today", async () => {
   const w = await makeWorld();
   const priya = await signedIn(w, "priya@example.com");
-  assert.equal((await priya.api("people")).data.left, 20);
+  assert.equal((await priya.api("people")).data.left, 100);
   await priya.api("invite", { email: "one@example.com", name: "One" });
   await priya.api("invite", { email: "two@example.com", name: "Two" });
   const people = (await priya.api("people")).data;
-  assert.equal(people.left, 18);
+  assert.equal(people.left, 98);
   assert.equal(people.invited.filter((i) => !i.account_id).length, 2);
 });
 

@@ -73,6 +73,12 @@ const GRADES = { Alex: { [ELEMENTARY.id]: [2], [MIDDLE.id]: [8] }, Priya: { [ELE
 const keyOf = (a) => Object.keys(people).find((k) => people[k] === a);
 const tieOf = (a) => ({ known: KNOWN.has(a.id), tapped: KNOWN.has(a.id), parents: PARENTS[keyOf(a)] ? { school: PARENTS[keyOf(a)][0].name, count: PARENTS[keyOf(a)][1] } : null,
   class: a === ME ? [] : ME.schools.flatMap((s) => ((GRADES[keyOf(a)] || {})[s.id] || []).filter((g) => (GRADES.Alex[s.id] || []).includes(g)).map((grade) => ({ school_id: s.id, school: s.name, grade }))) });
+// Where Alex may know a family from.
+const whyOf = (a) => {
+  const [c] = tieOf(a).class;
+  const at = ME.schools.find((s) => a.schools.includes(s));
+  return { why: c ? "class" : at ? "school" : "near", at: c ? c.school : at ? at.name : "", grade: c ? c.grade : null };
+};
 const saying = () => SAYS.map((k) => people[k]).filter((a) => !KNOWN.has(a.id) && !blocked.has(a.id));
 // As on the site, a last name and the schools not shared stay back until the two families have something to do with each other.
 const openTo = (a) => a === ME || KNOWN.has(a.id) || requests.some((r) => (r.from === ME && r.to === a && r.status === "accepted") || (r.from === a && r.to === ME));
@@ -389,7 +395,7 @@ const HANDLE = {
     return { member: { ...personOf(a), tie: tieOf(a), me: a === ME, known: KNOWN.has(a.id), blocked: blocked.has(a.id), trusted: KNOWN.has(a.id), since: a.since, schools: copy(schoolsOf(a)), invited_by: [{ id: people[a.by].id, name: nameOf(people[a.by]), approved: false }],
       sitters: sitters.filter((s) => s.parent === a && !s.draft && !s.paused && !blocked.has(a.id)).map(card) } };
   },
-  people: () => ({ left: 20, known: [...KNOWN].map((k) => ({ id: k, name: nameOf(byId(k)), second: "", tapped: k !== people.Hannah.id && k !== people.Priya.id, how: k === people.Hannah.id ? "invited" : k === people.Priya.id ? "invited_by" : "" })),
+  people: () => ({ left: 100, known: [...KNOWN].map((k) => ({ id: k, name: nameOf(byId(k)), second: "", tapped: k !== people.Hannah.id && k !== people.Priya.id, how: k === people.Hannah.id ? "invited" : k === people.Priya.id ? "invited_by" : "" })),
     invited: [{ id: id("invt", "Dana"), at: ago(2), name: "Dana Price", email: "dana.price@example.com", account_id: null }, { id: id("invt", "Hannah"), at: ago(92), name: people.Hannah.name, email: "hannah@example.com", account_id: people.Hannah.id }], invited_by: [{ id: people.Priya.id, name: people.Priya.name, approved: false }] }),
   family: () => ({ sitters: sitters.filter((s) => s.parent === ME).map((s) => ({ ...card(s), ...copy({ days: [...s.days].sort((a, b) => a.day.localeCompare(b.day)), zips: s.zips, hours: s.hours, steps: s.steps, visible_to: s.visible_to, travel_miles: s.travel_miles }),
     booked: requests.filter((r) => r.sitter === s && r.status === "accepted" && r.day >= dayFrom(0)).map((r) => r.day) })) }),
@@ -429,13 +435,9 @@ const HANDLE = {
   suggest: (p) => ({ suggestions: addressesLike(String(p.text || "")), from: "demo" }),
   classmates: () => {
     const row = (a) => ({ ...personOf(a), second: "", tie: tieOf(a) });
-    return { says: saying().map(row), people: Object.values(people).filter((a) => a !== ME && !blocked.has(a.id) && !saying().includes(a) && tieOf(a).class.length).map(row) };
+    return { says: saying().map((a) => ({ ...row(a), ...whyOf(a) })), people: Object.values(people).filter((a) => a !== ME && !blocked.has(a.id) && !saying().includes(a) && tieOf(a).class.length).map(row) };
   },
-  may_know: () => ({ more: false, people: Object.values(people).filter((a) => a !== ME && !KNOWN.has(a.id) && !blocked.has(a.id) && !saying().includes(a)).map((a) => {
-    const [c] = tieOf(a).class;
-    const at = ME.schools.find((s) => a.schools.includes(s));
-    return { ...personOf(a), second: "", tie: tieOf(a), why: c ? "class" : at ? "school" : "near", at: c ? c.school : at ? at.name : "", grade: c ? c.grade : null };
-  }).sort((x, y) => "csn".indexOf(x.why[0]) - "csn".indexOf(y.why[0])) }),
+  may_know: () => ({ more: false, people: Object.values(people).filter((a) => a !== ME && !KNOWN.has(a.id) && !blocked.has(a.id) && !saying().includes(a)).map((a) => ({ ...personOf(a), second: "", tie: tieOf(a), ...whyOf(a) })).sort((x, y) => "csn".indexOf(x.why[0]) - "csn".indexOf(y.why[0])) }),
   know(p) { KNOWN[p.on ? "add" : "delete"](p.id); return {}; },
   drop_referral(p) { for (const s of sitters) if (s.parent === ME) s.recs = s.recs.filter((r) => r.id !== p.id); return {}; },
 };

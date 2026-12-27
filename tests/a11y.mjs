@@ -164,11 +164,8 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click("#account button[type=submit]");
   await page.waitForSelector("#step");
   await open("/sitters");
-  await page.waitForSelector("[data-offer]");
+  await page.waitForSelector("main h1 >> text=You are on the waitlist");
   await check("waitlist");
-  await page.click("[data-offer]");
-  await page.click("dialog button[type=submit]");
-  await page.waitForSelector("[data-offer]", { state: "detached" });
   await context.clearCookies();
   await open("/join");
   await page.fill("#start input[name=zip]", "11215");

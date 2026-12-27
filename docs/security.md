@@ -59,7 +59,7 @@ what they are allergic to, and the wifi password.
 
 * **Nobody is checked.** An adult can lie about who they are, and a school
   is a member's own word. An invitation, a parent's word or the admin's
-  approval is the only door, and a lead can send 100 invitations a day. The names and schools of the people let in are worth reading.
+  approval is the only door, and an approved member can send 100 invitations a day. The names and schools of the people let in are worth reading.
 * **A member's email is their key.** Whoever is in it is in the account.
 * **The admin's most of all.** It opens everything. So do the Supabase,
   Cloudflare and GitHub accounts. Turn on two-step sign-in for all four,

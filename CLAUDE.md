@@ -178,8 +178,7 @@ Later that day:
 * Anyone may join, from a Join button in the hero, saying whether they need
   a sitter or have a student who babysits, with a ZIP code and a school.
   They wait until someone who knows them invites or confirms them, or the
-  admin approves them. Leads only help get the word out, with more
-  invitations and no emails about who waits (2026-12-26). A Log in button at the top right, which says the same thing to
+  admin approves them. Schools have no leads (ADR 44). A Log in button at the top right, which says the same thing to
   every address.
 
 * Turnstile on Join and Log in, the two forms that send an email or write
@@ -200,7 +199,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 42.
+See ADR 8 to ADR 44.
 
 ## Architecture
 
@@ -311,11 +310,10 @@ has a case for each rule. Add a case with any new rule.
   `sbs_school_key()` makes PS 107 and P.S. 107 the same name, for that and
   for `sbs_school_named()`, which adds one. A `pending`
   one is in nobody's list, is shown only to those
-  who have it (`sbs_own_schools()`, not `sbs_family_schools()`), and has no
-  lead until the admin approves it. `sbs_admin_edit_school()` corrects
+  who have it (`sbs_own_schools()`, not `sbs_family_schools()`), until the admin approves it. `sbs_admin_edit_school()` corrects
   either kind. See ADR 17.
-* `school_leads` are named by the admin. All a lead has is a higher
-  `sbs_invites_a_day()`. Only the admin sees who waits. See ADR 22.
+* An approved member may send 100 invitations a day. Only the admin sees who
+  waits.
 * Whether a name is whole is `sbs_full_name()`: to an approved member, unless
   the other has `accounts.initial_only`, and always once the two have to do
   with each other (`sbs_open_to()`, which still decides schools). In tests the
@@ -399,7 +397,7 @@ has a case for each rule. Add a case with any new rule.
   `connections` or either invited the other.
 * The pages behind the member's menu are grouped in `SECTIONS` in app.js. A
   new one goes in a section, not in the menu. See ADR 31.
-* Daily limits: 20 invitations, 20 referral requests, 50 new addresses
+* Daily limits: 100 invitations, 20 referral requests, 50 new addresses
   from one link, 10 new requests, 200 messages, 10 reports,
   30 address lookups and 300 address suggestions per account, and 5 new schools
   a day. An account has 5 schools at most, and 3 new ones in 30 days.
@@ -444,7 +442,7 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   cannot be skipped, which `sbs_save_sitter()` checks again on publishing. `choice()` is the large
   button with a picture from `PIC`, `picks()` the row of small ones.
 * `adminPage()` has four tabs, each with its own address, such as
-  `/admin/schools`: Waitlist with offers to lead, Schools, People, Reports.
+  `/admin/schools`: Waitlist, Schools, People, Reports.
   The number on a tab is what waits there. Emails link to the right one.
   Each list is `adminTable()`, run by DataTables 3 from `public/vendor/`,
   unchanged and loaded on this page alone. Evan asked for it by name. It

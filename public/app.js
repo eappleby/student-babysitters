@@ -1109,17 +1109,10 @@ function filtersDialog(schoolList, done) {
   $("#f-clear", d).addEventListener("click", () => { Object.assign(f, noFilters()); d.close(); done(); });
 }
 
-/** Asks to be a school's lead. */
-const bindOffers = () => { for (const b of $$("[data-offer]")) b.addEventListener("click", async () => {
-  if (!(await confirmFirst("Offer to lead?", "Leads help tell families at their school about Student Babysitters, and can send more invitations.", "Offer to lead"))) return;
-  await orToast(api("offer_lead", { school_id: b.dataset.offer }).then(() => { toast("Sent to the admin"); render(); }));
-}); };
-
 // What someone sees until a parent who knows them approves them.
 async function waitPage() {
   const [st, d] = await Promise.all([api("standing"), api("sitters", {})]);
-  const line = (x) => "<li>" + (x.pending ? "<span>" + esc(x.name) + '</span><span class="mark wait">Pending</span>' : x.lead ? "<span>You lead " + esc(x.name) + "</span>" : x.led ? "<span>" + esc(x.name) + "</span>"
-    : x.offered ? "<span>You offered to lead " + esc(x.name) + "</span>" : "<span>" + esc(x.name) + ' has no lead yet</span><button type="button" class="btn" data-offer="' + esc(x.id) + '">Offer to lead<span class="sr"> ' + esc(x.name) + "</span></button>") + "</li>";
+  const line = (x) => "<li><span>" + esc(x.name) + "</span>" + (x.pending ? '<span class="mark wait">Pending</span>' : "") + "</li>";
   const sits = S.me.role === "sitter" || S.me.sitters > 0;
   return {
     title: "Waitlist",
@@ -1128,7 +1121,6 @@ async function waitPage() {
       (st.schools.length ? "" : '<div class="actions block-s"><a class="btn" href="/kids">Add your school</a></div>') + "</section>" +
       (sits ? '<section><h2>Your student</h2><p class="block-s">You can share their link with families you know now. Other families see them once you are approved.</p><div class="actions block-s"><a class="btn primary" href="' + (S.me.sitters > 0 ? '/family">My family' : '/family/new">Add your student') + "</a></div></section>" : "") + "</div>" +
       (d.sitters.length ? '<section class="block"><h2>Students who shared a link with you</h2><ul class="tiles">' + d.sitters.map((s) => tile(s)).join("") + "</ul></section>" : ""),
-    bind: bindOffers,
   };
 }
 
@@ -2592,11 +2584,12 @@ const parentsHead = (on) => section(PARENTS, on, S.fresh ? '<a class="btn primar
 const parentsWait = () => ({ title: PARENTS, html: '<div class="head"><h1>' + PARENTS + '</h1></div><p class="panel">You can invite parents once someone who knows you has approved you.</p>' });
 const PICK = '<p class="sub">Parents you know see your full name.</p>';
 
-/** Why a parent is among those the member may know, as a tile says it: a grade of the member's own kid, a school, or living near. */
+/** Where the member may know a parent from, as a tile says it: a grade of the member's own kid, a school, or living near. */
 function whyKnow(p) {
+  if (!p.why) return "";
   const c = p.tie.class[0];
   const mine = c ? S.me.kids.filter((k) => k.grade === c.grade && k.school && k.school.id === c.school_id).map((k) => k.name) : [];
-  const says = p.why === "class" ? (mine.length ? mine.join(" and ") + "'s grade" : gradeName(p.grade)) + " at " + shortest(p.at) : p.why === "school" ? p.at : "Near you";
+  const says = p.why === "class" ? "Child in " + (mine.length ? mine.join(" and ") + "'s grade" : gradeName(p.grade)) + " at " + shortest(p.at) : p.why === "school" ? p.at : "Near you";
   return '<span class="why">' + icon(p.why === "near" ? "pin" : "schoolhouse") + esc(says) + "</span>";
 }
 
@@ -2618,7 +2611,7 @@ async function knowYouPage() {
   try { localStorage.setItem("sbs_says", String(says.length)); } catch { /* private mode */ }
   return {
     title: "Parents who say they know you",
-    html: parentsHead("/parents/know-you") + '<div class="narrow">' + (says.length ? PICK + '<ul class="people block-s">' + says.map((p) => knowRow(p)).join("") + "</ul>"
+    html: parentsHead("/parents/know-you") + '<div class="narrow">' + (says.length ? PICK + '<ul class="people block-s">' + says.map((p) => knowRow(p, whyKnow(p))).join("") + "</ul>"
       : '<p class="empty">Nobody new says they know you.</p>') + "</div>",
   };
 }
@@ -2763,17 +2756,15 @@ async function adminPage(tab) {
   const groups = d.schools.map((x) => ({ ...x, who: d.waiting.filter((w) => w.school_ids.includes(x.id)) })).filter((x) => x.who.length > 1).sort((a, b) => b.who.length - a.who.length);
   const together = groups.length ? '<section class="offers"><h2>Waiting by school</h2>' + groups.map((x) => '<div class="item"><p><strong>' + esc(x.name) + "</strong>, " + x.who.length + " families, " + x.who.filter((w) => w.role === "sitter").length + " with a sitter</p>" +
     '<div class="actions">' + button("Approve all", "at " + x.name, 'data-group="' + esc(x.id) + '"', " primary") + "</div></div>").join("") + "</section>" : "";
-  const waitlist = (d.offers.length ? '<section class="offers"><h2>Offers to lead</h2>' + d.offers.map((f) => '<div class="item"><p class="names"><strong>' + person(f.person) + "</strong>, " + esc(f.school) + (f.person.by_link ? ". Not approved yet." : "") + "</p>" +
-    '<div class="actions">' + button("Make lead", f.person.name, 'data-lead="' + esc(f.person.id) + '" data-at="' + esc(f.school_id) + '" data-on="1"', " primary") +
-    button("Decline", f.person.name, 'data-lead="' + esc(f.person.id) + '" data-at="' + esc(f.school_id) + '"') + "</div></div>").join("") + "</section>" : "") + together + waiting;
-  const schools = adminTable("schools", ["School", "City", "State", "ZIP code", "Families", "Lead", "Status"], d.school_requests.map((q) => ({
-      cells: [esc(q.school), esc(q.city), esc(q.state), esc(q.zip), esc(q.families), "", ['<span class="mark wait">Pending</span>' + (q.by ? '<span class="sub block-line names">Added by ' + person(q.by) + "</span>" : ""), "0"]],
-      does: button("Approve", q.school, 'data-school="' + esc(q.id) + '" data-ok="1"', " primary") + button("Decline", q.school, 'data-school="' + esc(q.id) + '"') + button("Edit", q.school, 'data-edit-school="' + esc(q.id) + '"'), is: { status: "pending", lead: "no", state: q.state } }))
+  const waitlist = together + waiting;
+  const by = (q) => (q.by ? '<span class="names">' + person(q.by) + "</span>" : "");
+  const schools = adminTable("schools", ["School", "City", "State", "ZIP code", "Families", "Added by", "Status"], d.school_requests.map((q) => ({
+      cells: [esc(q.school), esc(q.city), esc(q.state), esc(q.zip), esc(q.families), by(q), ['<span class="mark wait">Pending</span>', "0"]],
+      does: button("Approve", q.school, 'data-school="' + esc(q.id) + '" data-ok="1"', " primary") + button("Decline", q.school, 'data-school="' + esc(q.id) + '"') + button("Edit", q.school, 'data-edit-school="' + esc(q.id) + '"'), is: { status: "pending", state: q.state } }))
       .concat(d.schools.map((x) => ({
-        cells: [esc(x.name), esc(x.city), esc(x.state), esc(x.zip), esc(x.families),
-          x.leads.map((l) => '<span class="lead-row"><span class="names">' + person(l) + '</span><button type="button" class="linkish" data-lead="' + esc(l.id) + '" data-at="' + esc(x.id) + '">Remove<span class="sr"> ' + esc(l.name) + " as lead</span></button></span>").join(""), ["Listed", "1"]],
-        does: (x.leads.some((l) => l.id === S.me.id) ? "" : button("Lead it myself", x.name, 'data-lead="' + esc(S.me.id) + '" data-at="' + esc(x.id) + '" data-on="1"')) + button("Edit", x.name, 'data-edit-school="' + esc(x.id) + '"'), is: { status: "listed", lead: x.leads.length ? "yes" : "no", state: x.state } }))),
-    { top: '<button type="button" class="btn" id="new-school">Add a school</button>', order: [[6, "asc"], [0, "asc"]], none: "No schools yet.", filters: [["status", "Status", [["pending", "Pending"], ["listed", "Listed"]]], ["lead", "Lead", [["yes", "Has a lead"], ["no", "No lead"]]], ["state", "State", uniq(d.schools.concat(d.school_requests).map((x) => x.state))]] });
+        cells: [esc(x.name), esc(x.city), esc(x.state), esc(x.zip), esc(x.families), by(x), ["Listed", "1"]],
+        does: button("Edit", x.name, 'data-edit-school="' + esc(x.id) + '"'), is: { status: "listed", state: x.state } }))),
+    { top: '<button type="button" class="btn" id="new-school">Add a school</button>', order: [[6, "asc"], [0, "asc"]], none: "No schools yet.", filters: [["status", "Status", [["pending", "Pending"], ["listed", "Listed"]]], ["state", "State", uniq(d.schools.concat(d.school_requests).map((x) => x.state))]] });
   const STANDS = { active: "Active", waiting: "Waiting", suspended: "Suspended" };
   const stands = (p) => (p.status === "suspended" ? "suspended" : p.waiting ? "waiting" : "active");
   const people = adminTable("people", ["Name", "Email", "Invited or approved by", "Sitters", "Joined", "Last here", "Status"], d.people.map((p) => ({
@@ -2787,7 +2778,7 @@ async function adminPage(tab) {
     does: (r.sitter ? button(r.sitter.hidden ? "Show" : "Hide", r.sitter.first_name, 'data-hide="' + esc(r.sitter.id) + '" data-on="' + (r.sitter.hidden ? "" : "1") + '"') : "") + button("Close", "report", 'data-close-report="' + esc(r.id) + '"'),
     is: { about: r.sitter ? "sitter" : "parent" } })),
   { order: [[3, "asc"]], none: "No open reports.", filters: [["about", "About", [["sitter", "A sitter"], ["parent", "A parent"]]]] });
-  const PANES = [["waitlist", "Waitlist", waitlist, d.waiting.length + d.offers.length], ["schools", "Schools", schools, d.school_requests.length],
+  const PANES = [["waitlist", "Waitlist", waitlist, d.waiting.length], ["schools", "Schools", schools, d.school_requests.length],
     ["people", "People", people, 0], ["reports", "Reports", reports, d.reports.length]];
   // With no tab in the address, the first with something to do.
   const on = PANES.some(([k]) => k === tab) ? tab : (PANES.find(([, , , n]) => n) || PANES[0])[0];
@@ -2812,7 +2803,6 @@ async function adminPage(tab) {
           },
         });
       });
-      for (const b of $$("[data-lead]")) b.addEventListener("click", () => act("admin_set_lead", { id: b.dataset.lead, school_id: b.dataset.at, on: !!b.dataset.on }, "Saved"));
       for (const b of $$("[data-school]")) b.addEventListener("click", () => act("admin_decide_school", { id: b.dataset.school, approve: !!b.dataset.ok }, b.dataset.ok ? "Approved" : "Declined"));
       for (const b of $$("[data-hide]")) b.addEventListener("click", () => act("admin_set_sitter", { id: b.dataset.hide, hidden: !!b.dataset.on }, b.dataset.on ? "Hidden" : "Shown"));
       for (const b of $$("[data-account]")) {

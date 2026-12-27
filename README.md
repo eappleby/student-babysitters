@@ -40,9 +40,7 @@ sends. Nothing else needs to be installed. The data resets when it stops.
 * **Names.** Members see each other as Marcus C., with only the schools
   they share, until one invites, approves or asks the other, or a request
   is accepted.
-* **Leads** help get the word out at a school, and can send 100 invitations
-  a day where others send 20. They approve nobody and get no emails about
-  who is waiting. Anyone can offer to lead a school of theirs.
+* **Invitations.** An approved member can send 100 a day.
 * **Logging in** is a link or a code sent by email. There are no passwords,
   and the page says the same thing to every address.
 * **Sitters.** A parent adds a page for each student of theirs who
@@ -98,7 +96,7 @@ sends. Nothing else needs to be installed. The data resets when it stops.
   and offered to others when the admin approves it.
 * **Admin** comes in tabs: waitlist, schools, people and reports. Each is a
   table to search, filter and sort. School details can be corrected there. Approve schools, read reports, hide a sitter, suspend an
-  account, approve people waiting, name leads.
+  account, approve people waiting.
 
 ## Setup
 

@@ -745,3 +745,20 @@ test("a tile counts the parents at your school who hired a sitter, each once, af
   await ok(dana, "block", { id: await id("hannah"), on: true });
   assert.equal(await says(), null);
 });
+
+test("a parent who says they know you comes with where you may know them from", async () => {
+  const { w, priya, hannah, ok } = await scene();
+  const id = async (n) => (await w.one("select id from accounts where email = $1", [n + "@example.com"])).id;
+  const [p, h] = [await id("priya"), await id("hannah")];
+  await w.db.exec("delete from requests; delete from connections; delete from invitations; update accounts set kids = '[]'; delete from account_schools");
+  await ok(hannah, "know", { id: p, on: true });
+  const why = async () => { const [x] = (await ok(priya, "classmates")).says; assert.equal(x.id, h); assert.doesNotMatch(JSON.stringify(x), /miles|area_/); return [x.why, x.at, x.grade]; };
+  await w.db.query("update accounts set lat = 42.88, lng = -78.87 where id = $1", [h]);
+  assert.deepEqual(await why(), ["", "", null], "far away, with nothing in common");
+  await w.db.query("update accounts set lat = o.lat, lng = o.lng from (select lat, lng from accounts where id = $2) o where id = $1", [h, p]);
+  assert.deepEqual(await why(), ["near", "", null]);
+  await w.db.query("insert into account_schools (account_id, school_id) select a, s.id from unnest(array[$1, $2]::text[]) a, schools s where s.name = 'Maple Street School'", [p, h]);
+  assert.deepEqual(await why(), ["school", "Maple Street School", null]);
+  await w.db.exec("update account_schools set class_years = array[sbs_school_year() + 9]");
+  assert.deepEqual(await why(), ["class", "Maple Street School", 3]);
+});

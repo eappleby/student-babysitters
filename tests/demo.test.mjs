@@ -65,6 +65,9 @@ test("the demo's answers have the shape of the real ones", async () => {
   same("who you know", known, shown);
   same("a parent in the same grade", known.people[0], shown.people[0]);
   await w.db.exec("insert into accounts (email, name, welcomed_at, lat, lng) select 'near@example.com', 'Nell Nearby', now(), lat, lng from accounts where email = 'dana@example.com'");
+  await w.db.query("insert into connections (account_id, other_id) select id, $1 from accounts where email = 'near@example.com'", [me.me.id]);
+  same("a parent who says they know you", (await real("classmates")).says[0], shown.says[0]);
+  await w.db.query("delete from connections where other_id = $1", [me.me.id]);
   const [may, might] = [await real("may_know"), await fake("may_know")];
   same("parents you may know", may, might);
   same("one of them", may.people[0], might.people[0]);

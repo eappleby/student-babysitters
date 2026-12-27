@@ -80,12 +80,6 @@ export function letter(env, site, m) {
       return { to, subject: "Your account is approved",
         html: page(site, [from + " approved your account. " + (m.role === "sitter" ? "Other families can now find the students you list." : "You can now find a babysitter.")],
         m.role === "sitter" ? "Open your page" : "Find a babysitter", m.role === "sitter" ? "/family" : "/sitters") };
-    case "offer":
-      return { to, subject: subjectFrom + " would like to be a lead for " + school,
-        html: page(site, [from + " would like to be a lead for " + esc(school) + "."], "Accept or decline", "/admin/waitlist") };
-    case "lead":
-      return { to, subject: "You are a lead for " + school,
-        html: page(site, [from + " made you a lead for " + esc(school) + ". You can help get the word out, and invite up to 100 parents a day."], "Invite parents", "/parents/invitations") };
     case "referral":
       return { to, subject: subjectFrom + " would like a referral for " + about,
         html: page(site, [from + " would like you to write a few words about " + sitter + ", who babysits."], "Write a referral",

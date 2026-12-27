@@ -690,7 +690,6 @@ td .btn { padding: 0 14px; }
 .admin-table tbody th { font-size: 1rem; color: var(--ink); }
 .admin-table td .actions { flex-wrap: nowrap; justify-content: flex-end; margin: 0; }
 .admin-table td .btn { white-space: nowrap; }
-.admin-table .lead-row { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
 .admin-table th.dt-orderable-asc, .admin-table th.dt-orderable-desc { cursor: pointer; }
 .dt-column-header { display: flex; align-items: center; gap: 6px; }
 .dt-column-order { display: inline-block; width: 8px; height: 12px; flex: none; color: var(--ink-2); }

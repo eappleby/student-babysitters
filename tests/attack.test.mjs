@@ -233,7 +233,7 @@ test("every action refuses a stranger, and one member cannot act on another's th
   const listed = (name) => [...source.match(new RegExp("const " + name + " = [\\s\\S]*?\\n\\}\\)\\);"))[0].matchAll(/^ {2}(\w+): "/gm)].map((m) => m[1]);
   const [actions, admin] = [listed("ACTIONS"), listed("ADMIN")];
   const danaId = await id("dana");
-  assert.ok(actions.length > 40 && admin.length > 8);
+  assert.ok(actions.length > 40 && admin.length > 7);
   const nobody = w.browser();
   for (const a of actions.concat(admin)) assert.equal((await nobody.api(a)).status, 401, a);
   for (const a of admin) assert.equal((await tomas.api(a, { id: await id("dana"), status: "suspended", hidden: true })).status, 404, a);

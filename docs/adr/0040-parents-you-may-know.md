@@ -19,7 +19,7 @@ recognize.
   Same grades.
 * You know, Know you, You may know and Invitations are a tab each, and none
   repeats another. Know you is parents who say they know the member, who has
-  not said so back.
+  not said so back, with the same line under each name.
 * Invitations lists the ones still pending, with the day each was sent. Whoever
   has joined is under You know, which says who invited whom.
 * An approved member sees whole names everywhere. A parent can tick Show other
