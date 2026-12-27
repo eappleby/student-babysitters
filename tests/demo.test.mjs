@@ -111,7 +111,7 @@ test("a sitter can be added in the demo, and seen only once published", async ()
 
 test("the demo sends nothing: what would reach a real person is refused", async () => {
   const d = demo();
-  for (const action of ["invite", "ask_referral", "sitter_link", "report", "add_partner", "delete_account", "update_account", "admin_overview"]) {
+  for (const action of ["invite", "ask_referral", "sitter_link", "report", "add_partner", "delete_account", "admin_overview"]) {
     const r = await d.api(action, { email: "real@example.com" });
     assert.equal(r.status, 400, action);
     assert.match(r.data.error, /Nothing is sent from the demo/);

@@ -239,19 +239,61 @@ function showError(line, x) {
 /** Runs a form's work, showing what went wrong in its .error line. */
 function onSubmit(form, work) {
   const err = $(".error", form);
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
+  // Gives back whether it went well, for whoever sends the form without its button.
+  form.send = async () => {
     if (err) err.hidden = true;
     busy(form, true);
     try {
       await work(values(form));
+      if (form.clean) form.clean();
+      return true;
     } catch (x) {
       if (!(x instanceof Halt) && err) {
         showError(err, x);
       }
+      return false;
     } finally {
       busy(form, false);
     }
+  };
+  form.addEventListener("submit", (e) => { e.preventDefault(); form.send(); });
+}
+
+/**
+ * Watches a form for changes that are not saved, says so beside its button,
+ * and has mayLeave() ask before they are lost. Called once the form is filled.
+ */
+function watch(form, note = true) {
+  let was = "";
+  const says = document.createElement("span");
+  says.setAttribute("role", "status");
+  if (note) $("button[type=submit]", form).after(says);
+  const look = () => {
+    const on = JSON.stringify(values(form)) !== was;
+    if (on === form.hasAttribute("data-unsaved")) return;
+    form.toggleAttribute("data-unsaved", on);
+    says.innerHTML = on ? '<span class="mark wait">Unsaved changes</span>' : "";
+  };
+  form.clean = () => { was = JSON.stringify(values(form)); look(); };
+  form.clean();
+  // After whatever else the change sets off, such as an address filling the city.
+  for (const e of ["input", "change", "click"]) form.addEventListener(e, () => setTimeout(look, 0));
+}
+const unsaved = () => $("form[data-unsaved]", main);
+
+/** Asks what to do with changes that are not saved. Gives back whether to go on. */
+function mayLeave() {
+  const form = unsaved();
+  if (!form) return true;
+  return new Promise((resolve) => {
+    let then = "stay";
+    const d = dialog({ title: "Save your changes?", body: "", submit: "Save", no: "Keep editing",
+      left: '<button type="button" class="btn left" id="lose">Don\'t save</button>', work: async () => { then = "save"; } });
+    $("#lose", d).addEventListener("click", () => { then = "lose"; d.close(); });
+    d.addEventListener("close", async () => {
+      if (then === "lose") form.clean();
+      resolve(then === "lose" || (then === "save" && await form.send()));
+    });
   });
 }
 
@@ -1672,6 +1714,7 @@ async function housePage() {
       Object.assign(house, v);
       toast("Saved");
     });
+      watch($("#house"));
     },
   };
 }
@@ -1810,6 +1853,7 @@ async function bookingPage(asked) {
       if ($("#move")) $("#move").addEventListener("click", () => moveDialog(r, who));
       if ($("#ics")) $("#ics").addEventListener("click", () => toCalendar(r, ahead.length > 1 ? ahead : [r]));
       if ($("#sit")) onSubmit($("#sit"), async (v) => { await api("set_sit", { id, ...v }); toast("Saved"); render(); });
+      if ($("#sit")) watch($("#sit"));
       // The student is the one who needs it, and has no account.
       if ($("#share-sit")) $("#share-sit").addEventListener("click", async () => {
         const text = [fmtSpan(r), r.sit.address, who + (r.phone ? ", " + r.phone : "")].concat(Object.entries(SIT_INFO).filter(([k]) => r.sit.house[k]).map(([k, [label]]) => label + ": " + r.sit.house[k]), r.sit.note || []).filter(Boolean).join("\n");
@@ -1965,6 +2009,7 @@ function accountForm(welcome) {
         toast("Saved");
         drawNav();
       });
+      if (!welcome) watch($("#account"));
     },
   };
 }
@@ -2206,6 +2251,7 @@ async function sitterFormPage(id, key) {
       for (const b of $$("[data-to]")) b.addEventListener("click", async () => {
         try {
           if (touched) await save();
+          form.clean();
           go(link(Number(b.dataset.to)));
         } catch (x) {
           if (x instanceof Halt) return;
@@ -2213,7 +2259,7 @@ async function sitterFormPage(id, key) {
         }
       });
       const skip = $("#skip");
-      if (skip) skip.addEventListener("click", () => go(link(at + 1)));
+      if (skip) skip.addEventListener("click", async () => { if (await mayLeave()) go(link(at + 1)); });
       const here = $('[aria-current="step"]');
       if (here && here.scrollIntoView) here.closest("ol").scrollLeft = here.offsetLeft - 20;
 
@@ -2235,6 +2281,7 @@ async function sitterFormPage(id, key) {
       });
       const drop = $("#drop");
       if (drop) drop.addEventListener("click", () => dropSitter(v));
+      watch(form, !v.draft);
     },
   };
 }
@@ -2422,10 +2469,14 @@ async function availabilityPage(id) {
         toast("Saved");
         render();
       });
+      watch($("#week"));
+      // Changing a date draws the page again, which would lose the week.
+      const weekFirst = () => { if (unsaved()) toast("Save the usual week first"); return !!unsaved(); };
       calendar($("#cal"), {
         state: (day) => { const w = windowOf(day); return { open: true, struck: !w, dot: days.has(day),
           says: (w ? span(w) : "not free") + (days.has(day) ? ", changed for this date" : "") + (booked.has(day) ? ", booked" : "") }; },
         onPick: (day) => {
+          if (weekFirst()) return;
           const x = days.get(day);
           const u = usual(day);
           const w = windowOf(day) || ["16:00", "20:00"];
@@ -2440,11 +2491,13 @@ async function availabilityPage(id) {
         },
       });
       for (const b of $$("[data-usual]")) b.addEventListener("click", async () => {
+        if (weekFirst()) return;
         const { from, to, days: on } = changed[b.dataset.usual];
         await orToast(api("set_days", { id, from, to, days: on, mode: "week" }));
         render();
       });
       $("#range").addEventListener("click", () => {
+        if (weekFirst()) return;
         const last = addDays(today(), 365);
         const day = (name) => '<input type="date" name="' + name + '" min="' + today() + '" max="' + last + '" required>';
         const d = dialog({
@@ -2749,6 +2802,7 @@ const notFound = () => lost("Wrong address");
 
 // The top: saved sitters, messages with how many are new, and the member's own menu.
 async function signOut() {
+  if (!(await mayLeave())) return;
   if (BASE) return location.assign("/");
   // Saying they are out when they are not would leave the account open to whoever is next.
   const left = await send("/auth/logout").catch(() => null);
@@ -2797,7 +2851,9 @@ function shutMenu(refocus) {
 document.addEventListener("click", (e) => { const m = $(".menu"); if (m && !e.composedPath().includes(m)) shutMenu(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") shutMenu(true); });
 
+let shownAt = "";
 function show(view) {
+  shownAt = location.pathname + location.search;
   if (botBox != null && window.turnstile) { window.turnstile.remove(botBox); botBox = null; }
   document.title = view.title ? view.title + ", Student Babysitters" : "Student Babysitters";
   main.innerHTML = view.html;
@@ -2863,15 +2919,23 @@ function go(to, replace) {
 }
 
 // Links to the site's own pages move without a reload.
-document.addEventListener("click", (e) => {
+document.addEventListener("click", async (e) => {
   const a = e.target.closest && e.target.closest("a[href]");
   if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target) return;
   const href = a.getAttribute("href");
   if (!href.startsWith("/") || href.startsWith("//") || href === "/privacy" || href === "/terms" || href === "/demo" || a.closest(".demo-bar")) return;
   e.preventDefault();
-  go(href);
+  if (await mayLeave()) go(href);
 });
-window.addEventListener("popstate", () => render());
+// Back and forward have moved already, so the address is put back while the question is asked.
+window.addEventListener("popstate", async () => {
+  if (!unsaved()) return render();
+  const to = location.pathname + location.search;
+  history.pushState(null, "", shownAt);
+  if (!$("dialog[open]") && await mayLeave()) go(to);
+});
+// Closing the tab, or a page outside of this one. The browser asks in its own words.
+window.addEventListener("beforeunload", (e) => { if (unsaved()) e.preventDefault(); });
 
 if (BASE) {
   const bar = document.createElement("div");

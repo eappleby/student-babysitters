@@ -349,6 +349,14 @@ const HANDLE = {
     kidSchools();
     return { kids: copy(me.kids), schools: mySchools() };
   },
+  update_account(p) {
+    if (!p.name) throw new No("Enter your name.");
+    ME.name = p.name;
+    ME.phone = p.phone;
+    const h = p.home;
+    Object.assign(me, { phone: p.phone, notify: !!p.notify }, h ? { home: h, zip: h.zip, address: [h.street, h.apt, h.city].filter(Boolean).join(", ") + ", " + h.state + " " + h.zip } : {});
+    return { me: whoAmI() };
+  },
   save_school(p) { others[p.remove ? "delete" : "add"](p.id); kidSchools(); return { schools: mySchools() }; },
   save_house(p) { house = Object.fromEntries(Object.keys(house).map((k) => [k, k in p ? p[k] : house[k]])); return {}; },
   block(p) {

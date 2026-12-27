@@ -200,7 +200,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 35.
+See ADR 8 to ADR 36.
 
 ## Architecture
 
@@ -246,6 +246,9 @@ See ADR 8 to ADR 35.
   not offered until a home is whole. See ADR 34.
 * When a map service fails, `ask()` writes its name and status to the Pages
   log and never what was typed. The demo makes up its own list.
+* Every form with a Save button calls `watch()` at the end of its bind. Links,
+  back, forward and signing out go through `mayLeave()`. `go()` itself does
+  not ask, so a new button that leaves such a page has to. See ADR 36.
 * `suggestAddresses()` in `app.js` puts the list under a field, for the
   search and the profile. A search with no address is from home.
 * `functions/_turnstile.js` checks Turnstile's token for `/auth/start` and

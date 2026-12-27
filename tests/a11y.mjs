@@ -319,6 +319,38 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await check("classmates");
   await open("/account");
   await check("account");
+  // What is not saved is said beside the button, and asked about before it is lost.
+  await page.click('.tabs a[href="/house"]');
+  await page.waitForSelector("#house");
+  await page.click('.tabs a[href="/account"]');
+  const phoneBox = "#account input[name=phone]";
+  const had = await page.inputValue(phoneBox);
+  const other = size === "phone" ? "718 555 0101" : "718 555 0100";
+  await page.fill(phoneBox, other);
+  await page.waitForSelector("#account .mark.wait");
+  await check("account-unsaved");
+  await page.fill(phoneBox, had);
+  await page.waitForSelector("#account .mark.wait", { state: "detached" });
+  await page.fill(phoneBox, other);
+  await page.click('.tabs a[href="/house"]');
+  await page.waitForSelector("dialog[open]");
+  await check("account-leave");
+  await page.click("dialog [data-close]");
+  if (await page.inputValue(phoneBox) !== other) problems.push(size + ": staying did not keep what was typed");
+  await page.goBack();
+  await page.waitForSelector("dialog[open]");
+  if (!page.url().endsWith("/account")) problems.push(size + ": going back left before asking");
+  await page.click("dialog [data-close]");
+  await page.click('.tabs a[href="/house"]');
+  await page.click("dialog button[type=submit]");
+  await page.waitForSelector("#house");
+  await page.click('.tabs a[href="/account"]');
+  await page.waitForSelector("#account");
+  if (await page.inputValue(phoneBox) !== other) problems.push(size + ": saving on the way out did not save");
+  await page.fill(phoneBox, had);
+  await page.click('.tabs a[href="/house"]');
+  await page.click("#lose");
+  await page.waitForSelector("#house");
   await open("/family");
   await check("family");
   // A new sitter, a step at a time. One step is skipped, and the page is left as a draft.
