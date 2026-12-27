@@ -131,7 +131,7 @@ test("the list shows other families' sitters, with who vouches for them", async 
   assert.equal(maya.parent.name, "Dana Rivera");
   assert.equal(maya.recs, 2);
   assert.equal(maya.known, true, "Dana invited Priya");
-  assert.equal(list.find((s) => s.first_name === "Zoe").known, true, "Marcus is in her contacts");
+  assert.equal(list.find((s) => s.first_name === "Zoe").known, true, "she said she knows Marcus");
   assert.equal(list.find((s) => s.first_name === "Nora").known, true, "Priya invited Leah");
   const leo = list.find((s) => s.first_name === "Leo");
   assert.equal(leo.repeat, 1);
@@ -457,20 +457,6 @@ test("an invitation's name cannot inject markup into the email", async () => {
   assert.doesNotMatch(w.outbox.at(-1).html, /<img/);
 });
 
-test("checking contacts returns members only and keeps nothing else", async () => {
-  const w = await makeWorld();
-  const hannah = await signedIn(w, "hannah@example.com");
-  const hash = async (e) => Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(e))).toString("hex");
-  const hashes = [await hash("leah@example.com"), await hash("stranger@example.com"), await hash("hannah@example.com"), "junk"];
-  const r = await hannah.api("match_contacts", { hashes });
-  assert.deepEqual(r.data.matches.map((m) => m.name), ["Leah Kim"]);
-  assert.ok((await hannah.api("people")).data.known.some((p) => p.name === "Leah Kim"));
-  const kept = await w.one("select count(*)::int n from audit_log where detail::text like '%' || $1 || '%'", [hashes[1]]);
-  assert.equal(kept.n, 0);
-  for (let i = 0; i < 4; i++) await hannah.api("match_contacts", { hashes });
-  assert.equal((await hannah.api("match_contacts", { hashes })).status, 429);
-});
-
 test("the admin pages are the platform admin's alone", async () => {
   const w = await makeWorld();
   const dana = await signedIn(w, "dana@example.com");
@@ -730,12 +716,12 @@ test("a parent limits who sees their sitter", async () => {
   await dana.api("know", { id: (await who.evan.get("/auth/me")).data.me.id, on: true });
   await who.leah.api("cancel_request", { id: asked });
   assert.deepEqual(await seenBy(), ["evan", "priya", "hannah", "marcus"]);
-  // Tomas cannot let himself in by finding Dana in his own contacts.
-  const sha256 = async (e) => Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(e))).toString("hex");
-  assert.equal((await who.tomas.api("match_contacts", { hashes: [await sha256("dana@example.com")] })).data.matches.length, 1);
+  // Tomas cannot let himself in by saying he knows Dana.
+  const idOf = async (b) => (await b.get("/auth/me")).data.me.id;
+  await who.tomas.api("know", { id: await idOf(dana), on: true });
   assert.deepEqual(await seenBy(), ["evan", "priya", "hannah", "marcus"]);
-  // Dana lets him in by adding him to hers.
-  await dana.api("match_contacts", { hashes: [await sha256("tomas@example.com")] });
+  // Dana lets him in by saying she knows him.
+  await dana.api("know", { id: await idOf(who.tomas), on: true });
   assert.deepEqual(await seenBy(), ["evan", "priya", "hannah", "marcus", "tomas"]);
   // The count of sitters on Dana's own page follows the same rule, and only Dana is told the setting.
   const danaId = (await dana.get("/auth/me")).data.me.id;
@@ -908,7 +894,7 @@ test("a sitter's link lets someone join and see that sitter alone", async () => 
   assert.equal((await b.api("sitter", { id: leo })).status, 200);
   await w.db.query("update sitters set visible_to = 'school' where id = $1", [maya]);
   assert.equal((await b.api("sitter", { id: maya })).status, 404, "a school they say is theirs opens nothing");
-  for (const [action, body] of [["invite", { email: "x@example.com", name: "X" }], ["match_contacts", { hashes: [] }], ["recommend", { sitter_id: leo, relation: "friend", note: "Great" }],
+  for (const [action, body] of [["invite", { email: "x@example.com", name: "X" }], ["recommend", { sitter_id: leo, relation: "friend", note: "Great" }],
     ["message_parent", { account_id: await accountId(w, "marcus@example.com"), body: "Hi" }]]) {
     assert.equal((await b.api(action, body)).data.reason, "by_link", action);
   }

@@ -105,7 +105,7 @@ async function me(env, request) {
     // Not an error: a signed out visitor is the ordinary case, and a 401 would fill their console.
     return json({ me: null, reason: who.reason, turnstile }, 200, who.setCookies);
   }
-  return json({ me: who.me, admin: who.admin, google: env.GOOGLE_CLIENT_ID ? String(env.GOOGLE_CLIENT_ID) : null, turnstile }, 200, who.setCookies);
+  return json({ me: who.me, admin: who.admin, turnstile }, 200, who.setCookies);
 }
 
 // A 1 by 1 clear GIF, for a member with no picture. The page shows their initial under it.

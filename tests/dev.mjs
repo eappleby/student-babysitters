@@ -24,9 +24,9 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=
 
 // Addresses are looked up for real, so any one can be typed. OFFLINE=1 keeps to the sample ones.
 const w = await makeWorld({ origin, live: !process.env.OFFLINE });
-// These two keys may be tried here, from the shell or from .env. Nothing else in that file is used.
+// This key may be tried here, from the shell or from .env. Nothing else in that file is used.
 const vars = await readFile(path.join(ROOT, ".env"), "utf8").catch(() => "");
-for (const key of ["GEOAPIFY_KEY", "GOOGLE_CLIENT_ID"]) {
+for (const key of ["GEOAPIFY_KEY"]) {
   const value = process.env[key] || (vars.match(new RegExp("^" + key + "[ \\t]*=[ \\t]*[\"']?([^\"'\\r\\n]+)", "m")) || [])[1];
   if (value) w.env[key] = value.trim();
 }

@@ -89,8 +89,7 @@ sends. Nothing else needs to be installed. The data resets when it stops.
 * **Saving.** A heart keeps a sitter on the member's Saved page. Nobody
   else is told.
 * **Invitations.** Invite by email, see who has joined and how many
-  invitations are left today, and find who is already here from Google
-  contacts, a phone's contacts or a contacts file.
+  invitations are left today.
 * **The top** is a heart for Saved, Bookings and Messages with the number new, and the
   member's picture, from Gravatar when they have one, which opens their
   menu.
@@ -149,12 +148,11 @@ shows what it is about to change and asks first.
 | `CLOUDMAILIN_USERNAME`, `CLOUDMAILIN_API_KEY`, `FROM_EMAIL` | CloudMailin, Outbound. `FROM_EMAIL` has to be on a domain verified there. Once all three are filled in they are used and Gmail is not. With neither, nobody can sign in from the page. |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | The bot check on Join and Log in. In Cloudflare, Turnstile, Add widget, Managed, with `student-babysitters.pages.dev` as the hostname, and studentbabysitters.com when it is connected. Free. Without both there is no check. |
 | `GEOAPIFY_KEY` | Optional. Address suggestions while typing. Without it they come from a free server that promises nothing. Get a free key at geoapify.com before launch. |
-| `GOOGLE_CLIENT_ID` | Optional. Shows "Connect Google contacts" on Invitations. |
 | `CANONICAL_URL` | Optional. `https://studentbabysitters.com`, once that domain opens the site. The pages.dev address then redirects. Change `site_url` in `supabase/config.toml` with it. |
 
 The Supabase secret key is read from the project and passed to Cloudflare,
 so it is never copied by hand. The two access tokens stay on this computer.
-`npm run dev` reads `GEOAPIFY_KEY` and `GOOGLE_CLIENT_ID` from `.env` too.
+`npm run dev` reads `GEOAPIFY_KEY` from `.env` too.
 
 ### Signing in the first time
 
@@ -174,17 +172,6 @@ studentbabysitters.com. Then set `CANONICAL_URL` and `site_url` and run
 Street addresses are looked up with the Census Bureau's geocoder, which
 needs no account and no key, and ZIP codes in a table in the site. Both
 cover the United States only. See ADR 7 and ADR 11.
-
-### Google contacts, optional
-
-In Google Cloud, turn on the People API, then create an OAuth client of
-type Web application with the site's address, and http://localhost:8788
-for trying it, as authorized JavaScript origins, and put its client id in
-`GOOGLE_CLIENT_ID`. The consent screen needs the scopes `contacts.readonly`
-and `contacts.other.readonly`. Google treats both as sensitive, so the app
-must pass Google's verification before anyone outside your test users can
-use it, and that asks for a published privacy policy. The contacts are
-read in the browser. Only hashes of the addresses are sent to the site.
 
 ## Photos
 
@@ -339,7 +326,7 @@ By the OWASP Top 10:
   addresses exist, and the link needs a press so mail scanners cannot use
   it up or sign anyone in.
 * **Integrity failures.** No third party script except Turnstile's on Join
-  and Log in, and Google's sign-in script when contacts are checked. A change must come from the site's own
+  and Log in. A change must come from the site's own
   origin as JSON.
 * **Logging.** Admin actions and contact checks are written to
   `audit_log`.

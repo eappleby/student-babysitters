@@ -52,7 +52,6 @@ const ACTIONS = new Map(Object.entries({
   feedback: "sbs_feedback",
   people: "sbs_people",
   invite: "sbs_invite",
-  match_contacts: "sbs_match_contacts",
   member: "sbs_member",
   report: "sbs_report",
   change_request: "sbs_change_request",
@@ -161,8 +160,7 @@ export async function onRequest(context) {
   if (!fn) return json({ error: "Not found." }, 404, who.setCookies);
   // An address added as a second parent may be mistyped, so it opens nothing until whoever has it says they are the one.
   if (!who.agreed && !["partner_agree", "remove_partner"].includes(action)) return json({ error: "Say that you are joining this family first.", reason: "partner" }, 403, who.setCookies);
-  // A list of contacts is the one large body.
-  const body = await readBody(request, action === "match_contacts" ? 512 * 1024 : 64 * 1024);
+  const body = await readBody(request, 64 * 1024);
   if (!body) return json({ error: "That request could not be read." }, 400, who.setCookies);
   // Suggestions for an address have no database function of their own to answer them.
   if (action === "suggest") {

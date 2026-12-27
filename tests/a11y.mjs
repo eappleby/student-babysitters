@@ -268,10 +268,6 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await check("booking-past");
   if (await page.$("[data-do=cancel]")) problems.push(size + ": a past sit can be canceled");
   await open("/invites");
-  // A contacts file: one person who is here, one who is not.
-  await page.setInputFiles("#file", { name: "contacts.vcf", mimeType: "text/vcard",
-    buffer: Buffer.from("BEGIN:VCARD\nFN:Leah Kim\nEMAIL;TYPE=home:leah@example.com\nEND:VCARD\nBEGIN:VCARD\nFN:A Friend\nEMAIL:friend@example.com\nEND:VCARD\n") });
-  await page.waitForSelector("#found h3");
   await check("invites");
   await open("/saved");
   await check("saved");

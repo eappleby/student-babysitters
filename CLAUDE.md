@@ -50,8 +50,8 @@ emails, and replies in chat:
 
 The sentences that are in the interface on purpose, because each says
 something a parent could not otherwise know: "Your name stays on the page
-of everyone you invite", who sees a hire again answer, that contacts stay
-in the browser, and who answers messages about a sitter. Evan has cut the
+of everyone you invite", who sees a hire again answer, that parents you
+pick on Who you know can see your full name, and who answers messages about a sitter. Evan has cut the
 others, on the profile, in the sitter form and when sharing a link, so do not bring them back.
 
 ## What Evan decided on 2026-12-24
@@ -69,7 +69,6 @@ others, on the profile, in the sitter form and when sharing a link, so do not br
   Say who approved someone. See ADR 16.
 * The school is not a hard boundary. Anyone can contact anyone, with
   filters by school. He dropped the district on 2026-12-25.
-* Seeing who you already know from Google contacts.
 * WCAG AA, the OWASP Top 10, Apple's and Google's mobile guidance.
 * UrbanSitter and Students Who Sit as the general design to follow.
 
@@ -118,8 +117,7 @@ Later that day:
   with the number unread.
 * People need not be its own page. A list of invitations and how many are
   left.
-* Contacts from Google or some other way when setting up. No box for
-  pasting email addresses.
+* No box for pasting email addresses, and no asking for contacts.
 * No Anywhere button in the search.
 * Ages 5 to 7 and 8 and up in place of school age.
 * A tile like Airbnb's: name and a number in bold, one line of key facts
@@ -202,7 +200,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 30.
+See ADR 8 to ADR 31.
 
 ## Architecture
 
@@ -371,8 +369,8 @@ has a case for each rule. Add a case with any new rule.
   are counted on the sitter's page.
 * `known` on a sitter or member is true when they are in the viewer's
   `connections` or either invited the other.
-* Checking contacts sends SHA-256 hashes of addresses, never the addresses.
-  Matches become `connections`. Limit: five checks a day, 5,000 hashes.
+* The pages behind the member's menu are grouped in `SECTIONS` in app.js. A
+  new one goes in a section, not in the menu. See ADR 31.
 * Daily limits: 20 invitations, 20 referral requests, 50 new addresses
   from one link, 10 new requests, 200 messages, 10 reports,
   30 address lookups and 300 address suggestions per account, and 5 new schools
@@ -540,9 +538,7 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   back on the samples. Run it as `OFFLINE=1 npm run dev` for `npm run a11y`.
 * The functions cache who is who in module memory. A test that changes an
   account's standing calls `w.forget()` first.
-* Not covered by any test: the Google contacts button, which needs a real
-  Google client id, the phone's contact picker, and real Supabase,
-  CloudMailin, Gmail, Gravatar and Census geocoder.
+* Not covered by any test: real Supabase, CloudMailin, Gmail, Gravatar and Census geocoder.
 
 ## Migrations
 

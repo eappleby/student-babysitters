@@ -395,7 +395,7 @@ const whoAmI = () => copy({ ...me, id: ME.id, name: ME.name, login: me.email, ca
 
 /** Answers what app.js would have sent to the site, as { status, data }. */
 window.studentBabysittersDemo = async (path, body) => {
-  if (path === "/auth/me") return { status: 200, data: { me: whoAmI(), admin: false, google: null, turnstile: null } };
+  if (path === "/auth/me") return { status: 200, data: { me: whoAmI(), admin: false, turnstile: null } };
   const action = path.replace(/^\/api\//, "");
   try {
     if (!Object.hasOwn(HANDLE, action)) notHere();

@@ -15,7 +15,7 @@ const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
 // q is the search a parent last ran: where, when and who. The sitter's page
 // picks it up. f is the filters over its results.
-const S = { me: null, admin: false, google: null, turnstile: null, down: "", signin: null,
+const S = { me: null, admin: false, turnstile: null, down: "", signin: null,
   q: { where: "", day: "", start: "", end: "", touched: false, who: { infant: 0, toddler: 0, preschool: 0, school: 0, older: 0 } },
   box: { tab: "", who: "" },
   f: noFilters() };
@@ -198,7 +198,6 @@ async function loadMe() {
   if (resp && resp.ok && data) {
     S.me = data.me || null;
     S.admin = !!data.admin;
-    S.google = data.google || null;
     S.turnstile = data.turnstile || null;
   } else {
     S.down = (data && data.error) || "The site could not be reached. Try again in a minute.";
@@ -369,7 +368,7 @@ function tile(s, { hours = null, kids = 1, foot = "" } = {}) {
   return '<li class="tile">' + heart(s) + avatar(s, "small") + '<div class="tile-in">' +
     '<div class="tile-top"><h2><a href="/sitters/' + esc(s.id) + '">' + esc(s.first_name) + "</a></h2>" + (s.tie.known ? '<span class="tile-known">' + icon("known_mark") + '<span class="sr">You know this family</span></span>' : "") +
     (gradeOf(s) ? '<span class="tile-grade">' + esc(gradeOf(s)) + "</span>" : "") + "</div>" +
-    "<p>" + (kind ? esc(kind) + " \u00b7 " : "") + (s.sits > 0 ? plural(s.sits, "sit", "sits") : "<em>New</em>") + "</p>" +
+    "<p>" + (kind ? esc(kind) + " \u00b7 " : "") + (s.sits > 0 ? plural(s.sits, "sit", "sits") : '<em class="tile-new">New</em>') + "</p>" +
     '<p class="tile-price">' + (s.rate == null ? "No price yet" : hours ? "$" + esc(s.total) + " total" : "$" + esc(price) + " per hour") + "</p>" +
     marks(s) + (foot ? '<div class="tile-foot">' + foot + "</div>" : "") + "</div>" + connection(s) + "</li>";
 }
@@ -491,6 +490,15 @@ function stepper(box, items, counts, { max = 9, onChange = () => {} } = {}) {
   });
   draw();
 }
+
+/** The pages behind the member's menu, by section. Each section's pages are tabs of links. */
+const SECTIONS = {
+  "Saved and hired": [["/saved", "Saved"], ["/hired", "Hired"]],
+  People: [["/classmates", "Who you know"], ["/invites", "Invitations"]],
+  Settings: [["/account", "Profile"], ["/house", "House info"]],
+};
+const section = (name, on, more = "") => '<div class="head"><h1>' + name + "</h1>" + more + '</div><nav class="tabs" aria-label="' + name + '">' +
+  SECTIONS[name].map(([href, label]) => '<a href="' + href + '"' + (href === on ? ' aria-current="page"' : "") + ">" + label + "</a>").join("") + "</nav>";
 
 /** Tabs over panes. panes is [key, label, html, count]. The arrow keys move between them. */
 const tabs = (name, panes, on) => '<div class="tabs" role="tablist" aria-label="' + name + '">' + panes.map(([k, label, , n]) =>
@@ -1047,7 +1055,10 @@ const seenAt = (key) => { try { return Number(localStorage.getItem(key)) || 0; }
 /** Parents with a kid in the same grade, to say which of them the member knows. */
 async function classmatesPage() {
   if (S.me.by_link) return waitPage();
-  const { people, says } = await api("classmates");
+  const [{ people, says }, { known }] = await Promise.all([api("classmates"), api("people")]);
+  // The rest of the ones they said they know, who can be taken back here too.
+  const shown = new Set(people.concat(says).map((p) => p.id));
+  const others = known.filter((p) => !shown.has(p.id));
   // A new member goes on to invitations when there is nobody to choose from.
   if (S.fresh && !people.length && !says.length) return go("/invites", true);
   try { localStorage.setItem("sbs_classmates", "1"); localStorage.setItem("sbs_says", String(says.length)); } catch { /* private mode */ }
@@ -1057,9 +1068,10 @@ async function classmatesPage() {
   const graded = S.me.schools.some((x) => x.grades.length);
   return {
     title: "Who do you know?",
-    html: '<div class="chat"><div class="head"><h1>Who do you know?</h1>' + (S.fresh ? '<a class="btn primary" href="/invites">Next</a>' : "") + "</div>" +
-      (people.length || says.length ? '<p class="sub">Parents you pick can see your full name, and that you know them.</p>' + (says.length ? '<section class="block"><h2>They say they know you</h2><ul class="people">' + says.map(row).join("") + "</ul></section>" : "") +
-        [...by.values()].sort((a, b) => a.g - b.g || a.t.localeCompare(b.t)).map((x) => '<section class="block"><h2>' + esc(x.t) + '</h2><ul class="people">' + x.people.map(row).join("") + "</ul></section>").join("")
+    html: section("People", "/classmates", S.fresh ? '<a class="btn primary" href="/invites">Next</a>' : "") + '<div class="narrow">' +
+      (people.length || says.length || others.length ? '<p class="sub">Parents you pick can see your full name, and that you know them.</p>' + (says.length ? '<section class="block"><h2>They say they know you</h2><ul class="people">' + says.map(row).join("") + "</ul></section>" : "") +
+        [...by.values()].sort((a, b) => a.g - b.g || a.t.localeCompare(b.t)).map((x) => '<section class="block"><h2>' + esc(x.t) + '</h2><ul class="people">' + x.people.map(row).join("") + "</ul></section>").join("") +
+        (others.length ? '<section class="block"><h2>Others you know</h2><ul class="people">' + others.map((p) => row({ ...p, tie: { known: true, tapped: true } })).join("") + "</ul></section>" : "")
         : !graded || !S.me.show_grades ? '<p class="empty">' + (graded ? "Turn on grades" : "Add your kids' grades") + ' in <a href="/account">your profile</a> to see parents you may know.</p>'
         : '<p class="empty">Nobody else in your kids\' grades is here yet. <a href="/invites">Invite someone</a></p>') + "</div>",
   };
@@ -1540,7 +1552,7 @@ async function housePage() {
   const { house } = await api("house");
   return {
     title: "House info",
-    html: '<div class="chat"><div class="head"><div><h1>House info</h1><p class="lead">A sitter\'s parent sees this from when they accept until the day after the sit.</p></div></div><section><h2>Kids</h2>' +
+    html: section("Settings", "/house") + '<div class="narrow"><p class="sub">A sitter\'s parent sees this from when they accept until the day after the sit.</p><section class="block"><h2>Kids</h2>' +
       (S.me.kids.length ? '<ul class="people block-s">' + S.me.kids.map((k) => "<li><span><strong>" + esc(k.name) + "</strong>, " + esc(ageOf(k)) + (k.usual ? "" : '<span class="sub">, not usually</span>') + '</span><span class="kid-does"><button type="button" class="linkish" data-kid="' + esc(k.id) + '">Edit<span class="sr"> ' + esc(k.name) + '</span></button><button type="button" class="linkish" data-drop-kid="' + esc(k.id) + '">Remove<span class="sr"> ' + esc(k.name) + "</span></button></span></li>").join("") + "</ul>" : "") +
       (S.me.kids.length < 8 ? '<div class="actions block-s"><button type="button" class="btn" id="add-kid">Add a kid</button></div>' : "") + '</section><form id="house" class="block" novalidate>' +
       Object.entries(HOUSE).map(([k, [label, hint, size]]) => field(label, size > 80 ? '<textarea name="' + k + '" maxlength="' + size + '">' + esc(house[k]) + "</textarea>"
@@ -2197,7 +2209,7 @@ async function hiredPage(id) {
   const days = [...byDay.keys()].sort();
   return {
     title: "Sitters hired",
-    html: '<div class="head"><h1>Sitters hired</h1></div>' + (!sits.length ? '<p class="empty">Nobody yet. <a href="/sitters">Find a sitter</a></p>'
+    html: section("Saved and hired", "/hired") + (!sits.length ? '<p class="empty">Nobody yet. <a href="/sitters">Find a sitter</a></p>'
       : '<div class="split wide-right"><section><h2 class="sr">Sitters</h2><ul class="hires">' +
         row("/hired", !id, '<span class="ava small all">' + icon("people") + "</span>", "Everyone", plural(sits.filter((x) => x.day <= now).length, "sit", "sits")) +
         [...people.values()].map((p) => row(p.sitter_id ? "/hired/" + p.sitter_id : "/hired", p.key === id, avatar(p, "small"), p.first_name, says(p))).join("") + "</ul></section>" +
@@ -2229,7 +2241,7 @@ async function accountPage() {
   const blocked = me.blocked.length ? '<section class="block"><h2>Blocked</h2>' + me.blocked.map((x) => blockButton(x, true)).join("") + "</section>" : "";
   return {
     title: "Profile",
-    html: '<div class="head"><h1>Profile</h1></div>' + acct.html + '<div class="split block"><div>' + second + blocked + "</div>" +
+    html: section("Settings", "/account") + acct.html + '<div class="split block"><div>' + second + blocked + "</div>" +
       (me.owner ? '<section><h2>Delete your account</h2><p class="block-s">Your profile, student pages, requests and messages are deleted for good.</p><div class="actions block-s"><button type="button" class="btn danger" id="delete-me">Delete account</button></div></section>' : "") + "</div>",
     bind() {
       acct.bind();
@@ -2295,7 +2307,7 @@ async function savedPage() {
   const d = await api("sitters", { saved: true });
   return {
     title: "Saved",
-    html: '<div class="head"><h1>Saved</h1></div>' + (d.sitters.length ? '<ul class="tiles">' + d.sitters.map((s) => tile(s)).join("") + "</ul>"
+    html: section("Saved and hired", "/saved") + (d.sitters.length ? '<ul class="tiles">' + d.sitters.map((s) => tile(s)).join("") + "</ul>"
       : '<p class="empty">The heart on a sitter keeps them here. <a href="/sitters">Find a sitter</a></p>'),
   };
 }
@@ -2411,31 +2423,7 @@ async function welcomePage() {
 
 // ---- people ----
 
-async function hashEmail(email) {
-  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(email));
-  return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-/**
- * Finds which of these contacts are members. Only SHA-256 hashes of the
- * addresses leave the browser, so the site never learns who else is in
- * someone's contacts.
- */
-async function checkContacts(contacts) {
-  const seen = new Map();
-  for (const c of contacts) {
-    const email = String(c.email || "").trim().toLowerCase();
-    if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) && email !== S.me.email && !seen.has(email)) seen.set(email, c.name || "");
-    if (seen.size >= 5000) break;
-  }
-  const emails = [...seen.keys()];
-  const hashes = await Promise.all(emails.map(hashEmail));
-  const d = await api("match_contacts", { hashes });
-  const hit = new Set(d.matches.map((m) => m.hash));
-  return { total: emails.length, here: d.matches, rest: emails.filter((_, i) => !hit.has(hashes[i])).map((e) => ({ email: e, name: seen.get(e) })) };
-}
-
-function loadScript(src, failed = "Google could not be reached.") {
+function loadScript(src, failed = "That could not be loaded.") {
   return new Promise((resolve, reject) => {
     const s = document.createElement("script");
     s.src = src;
@@ -2445,114 +2433,30 @@ function loadScript(src, failed = "Google could not be reached.") {
   });
 }
 
-// Reads the names and addresses in someone's Google contacts, in their own
-// browser, with a token that is dropped as soon as the list is read.
-async function googleContacts() {
-  if (!(window.google && google.accounts && google.accounts.oauth2)) await loadScript("https://accounts.google.com/gsi/client");
-  const token = await new Promise((resolve, reject) => {
-    const client = google.accounts.oauth2.initTokenClient({
-      client_id: S.google,
-      scope: "https://www.googleapis.com/auth/contacts.readonly https://www.googleapis.com/auth/contacts.other.readonly",
-      callback: (r) => (r && r.access_token ? resolve(r.access_token) : reject(new Error("Google did not share your contacts."))),
-      error_callback: () => reject(new Error("Google did not share your contacts.")),
-    });
-    client.requestAccessToken();
-  });
-  const out = [];
-  const read = async (url, key) => {
-    let page = "";
-    for (let i = 0; i < 10; i++) {
-      const resp = await fetch(url + (page ? "&pageToken=" + encodeURIComponent(page) : ""), { headers: { Authorization: "Bearer " + token } });
-      if (!resp.ok) break;
-      const data = await resp.json();
-      for (const p of data[key] || []) {
-        const name = (p.names && p.names[0] && p.names[0].displayName) || "";
-        for (const e of p.emailAddresses || []) out.push({ email: e.value, name });
-      }
-      page = data.nextPageToken || "";
-      if (!page) break;
-    }
-  };
-  try {
-    await read("https://people.googleapis.com/v1/people/me/connections?personFields=names,emailAddresses&pageSize=1000", "connections");
-    await read("https://people.googleapis.com/v1/otherContacts?readMask=names,emailAddresses&pageSize=1000", "otherContacts");
-  } finally {
-    google.accounts.oauth2.revoke(token, () => {});
-  }
-  return out;
-}
-
-/** The names and addresses in a contacts file: a vCard, or any text with addresses in it, such as a CSV export. */
-function readContacts(text) {
-  const out = [];
-  if (/BEGIN:VCARD/i.test(text)) {
-    for (const card of text.split(/BEGIN:VCARD/i).slice(1)) {
-      const flat = card.replace(/\r?\n[ \t]/g, "");
-      const name = ((flat.match(/^FN[^:\n]*:(.*)$/mi) || [])[1] || "").trim();
-      for (const m of flat.matchAll(/^(?:[\w-]+\.)?EMAIL[^:\n]*:(.*)$/gmi)) out.push({ email: m[1].trim(), name });
-    }
-    return out;
-  }
-  for (const email of text.match(/[^\s<>,;:"'()]+@[^\s<>,;:"'()]+\.[^\s<>,;:"'()]+/g) || []) out.push({ email, name: "" });
-  return out;
-}
-
 // Invitations, and the people someone already knows here. A new member lands here after their profile.
 async function invitesPage() {
-  if (S.me.by_link) return { title: "Invitations", html: '<div class="head"><h1>Invitations</h1></div><p class="panel">You can invite parents once someone who knows you has approved you.</p>' };
+  if (S.me.by_link) return { title: "Invitations", html: section("People", "/invites") + '<p class="panel">You can invite parents once someone who knows you has approved you.</p>' };
   const d = await api("people");
   const fresh = S.fresh;
   S.fresh = false;
-  let left = d.left;
-  const phone = "contacts" in navigator && navigator.contacts && "select" in navigator.contacts;
-  const row = (p) => '<li><span class="names">' + person(p) + "</span>" + (p.sitters ? '<span class="sub">' + plural(p.sitters, "sitter", "sitters") + "</span>" : "") + "</li>";
+  const left = d.left;
+  const row = (p) => '<li><span class="names">' + person(p) + "</span></li>";
   const says = () => { $("#left").textContent = plural(left, "invitation", "invitations") + " left today"; };
-  function showFound(r) {
-    $("#found").innerHTML = "<h3>" + (r.here.length ? plural(r.here.length, "person", "people") + " you know " + (r.here.length === 1 ? "is" : "are") + " here" : "Nobody from your contacts is here yet") + "</h3>" +
-      (r.here.length ? '<ul class="people">' + r.here.map(row).join("") + "</ul>" : "") +
-      (r.rest.length ? '<h3 class="block">Not here yet</h3><ul class="people">' + r.rest.slice(0, 100).map((c) => "<li><span>" + (c.name ? esc(c.name) + '<span class="sub">, ' + esc(c.email) + "</span>" : esc(c.email)) + "</span>" +
-        '<button type="button" class="btn" data-invite="' + esc(c.email) + '" data-name="' + esc(c.name) + '">Invite</button></li>').join("") + "</ul>" : "");
-    for (const b of $$("[data-invite]")) {
-      b.addEventListener("click", async () => {
-        b.disabled = true;
-        try {
-          const r2 = await api("invite", { email: b.dataset.invite, name: b.dataset.name });
-          b.textContent = "Invited";
-          if (!r2.member && !r2.again) { left = Math.max(0, left - 1); says(); }
-        } catch (x) { if (!(x instanceof Halt)) { toast(x.message); b.disabled = false; } }
-      });
-    }
-    $("#found").focus();
-  }
-  const from = async (b, get) => {
-    b.disabled = true;
-    try {
-      const list = await get();
-      if (list) showFound(await checkContacts(list));
-    } catch (x) { if (!(x instanceof Halt)) toast(x.message); }
-    b.disabled = false;
-  };
   const invited = d.invited.length ? '<ul class="people">' + d.invited.map((i) => "<li>" +
     (i.account_id ? '<span class="names">' + person({ id: i.account_id, name: i.name }) + "</span>" : "<span>" + esc(i.name || i.email) + (i.name ? '<span class="sub">, ' + esc(i.email) + "</span>" : "") + "</span>") +
     '<span class="mark ' + (i.account_id ? "accepted" : "wait") + '">' + (i.account_id ? "Joined" : "Not yet") + "</span></li>").join("") + "</ul>"
     : '<p class="sub">Nobody yet.</p>';
   return {
     title: "Invitations",
-    html: '<div class="head"><h1>Invitations</h1>' + (fresh ? '<a class="btn primary" href="/sitters">Find a sitter</a>' : "") + "</div>" +
+    html: section("People", "/invites", fresh ? '<a class="btn primary" href="/sitters">Find a sitter</a>' : "") +
       '<div class="split"><div><section><h2>Invite a parent</h2><p class="sub" id="left" role="status"></p><form id="invite" class="block-s" novalidate><div class="row">' +
       field("Name", '<input type="text" name="name" maxlength="80" autocomplete="off" required>') +
       field("Email", '<input type="email" name="email" autocomplete="off" autocapitalize="none" spellcheck="false" required>') + "</div>" +
       '<p class="sub">Your name stays on the page of everyone you invite.</p>' +
       '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Send invitation</button></div></form></section>' +
-      '<section class="block"><h2>From your contacts</h2><div class="actions">' +
-      (S.google ? '<button type="button" class="btn primary" id="google">Connect Google contacts</button>' : "") +
-      (phone ? '<button type="button" class="btn" id="phone">Phone contacts</button>' : "") +
-      '<button type="button" class="btn" id="pick">Contacts file</button><input type="file" id="file" accept=".vcf,.csv,text/vcard,text/csv" hidden></div>' +
-      '<p class="sub small block-s">Your contacts stay in your browser. Only a scrambled form of each address is checked.</p>' +
-      '<div id="found" class="block" tabindex="-1"></div></section></div>' +
+      "</div>" +
       '<div>' + '<section><h2>You invited</h2><div class="block-s">' + invited + "</div></section>" +
       (d.invited_by.length ? '<section class="block"><h2>Invited you</h2><ul class="people">' + d.invited_by.map(row).join("") + "</ul></section>" : "") +
-      (d.known.length ? '<section class="block"><h2>People you know here</h2><ul class="people">' + d.known.map(row).join("") + "</ul></section>" : "") +
       "</div></div>",
     bind() {
       says();
@@ -2562,22 +2466,6 @@ async function invitesPage() {
         toast(r.member ? r.member.name + " is already here" : r.again ? "You already invited them" : "Invitation sent");
         render();
       });
-      const g = $("#google");
-      if (g) g.addEventListener("click", () => from(g, googleContacts));
-      const ph = $("#phone");
-      if (ph) ph.addEventListener("click", () => from(ph, async () => (await navigator.contacts.select(["name", "email"], { multiple: true }))
-        .flatMap((c) => (c.email || []).map((email) => ({ email, name: (c.name || [])[0] || "" })))));
-      const file = $("#file");
-      $("#pick").addEventListener("click", () => file.click());
-      file.addEventListener("change", () => from($("#pick"), async () => {
-        const f = file.files[0];
-        file.value = "";
-        if (!f) return null;
-        if (f.size > 5 * 1024 * 1024) throw new Error("That file is too large. Export fewer contacts.");
-        const list = readContacts(await f.text());
-        if (!list.length) throw new Error("No email addresses were found in that file.");
-        return list;
-      }));
     },
   };
 }
@@ -2799,8 +2687,7 @@ function drawNav() {
     '<div class="menu"><button type="button" class="me" id="me" aria-expanded="false" aria-controls="me-list" aria-label="Your account">' + icon("menu") +
     '<span class="face" aria-hidden="true">' + esc(initial) + (BASE ? "" : '<img src="/auth/avatar" alt="" width="36" height="36">') + "</span></button>" +
     '<div class="menu-list" id="me-list" hidden><p class="menu-name">' + esc(S.me.called || S.me.name || S.me.email) + "</p>" +
-    '<a href="/account"' + at("account") + ">Profile</a><a href=\"/family\"" + at("family") + ">My family</a><a href=\"/house\"" + at("house") + ">House info</a><a href=\"/hired\"" + at("hired") + ">Sitters hired</a>" +
-    '<a class="narrow-only" href="/saved"' + at("saved") + ">Saved</a><a href=\"/classmates\"" + at("classmates") + ">Who you know</a><a href=\"/invites\"" + at("invites") + ">Invitations</a>" +
+    [["My family", [["/family"]]], ...Object.entries(SECTIONS)].map(([name, pages]) => '<a href="' + pages[0][0] + '"' + (pages.some(([href]) => at(href.slice(1))) ? ' aria-current="page"' : "") + ">" + name + "</a>").join("") +
     (S.admin ? '<a href="/admin"' + at("admin") + ">Admin</a>" : "") + '<button type="button" id="out">' + (BASE ? "Leave the demo" : "Sign out") + "</button></div></div>";
   const me = $("#me");
   me.addEventListener("click", () => {

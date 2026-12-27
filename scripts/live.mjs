@@ -26,7 +26,7 @@ const CLOUDMAILIN = ["CLOUDMAILIN_USERNAME", "CLOUDMAILIN_API_KEY", "FROM_EMAIL"
 const GMAIL = ["GMAIL_USER", "GMAIL_APP_PASSWORD"];
 const SITE_NEEDS = ["SUPERADMIN_EMAILS"];
 const BOTS = ["TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY"];
-const SITE_MAY = ["GEOAPIFY_KEY", "GOOGLE_CLIENT_ID", "CANONICAL_URL"];
+const SITE_MAY = ["GEOAPIFY_KEY", "CANONICAL_URL"];
 
 const stop = (text) => { console.error("\n" + text); process.exit(1); };
 const file = path.join(ROOT, ".env");

@@ -16,7 +16,6 @@
 //   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
 //   SUPERADMIN_EMAILS   comma separated emails of the platform admin. They
 //                       need no invitation and may open /admin.
-//   GOOGLE_CLIENT_ID    optional. Turns on "Check Google contacts".
 
 const MONTH = 30 * 24 * 60 * 60;
 const SEEN_TTL = 60 * 1000;
