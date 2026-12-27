@@ -60,7 +60,10 @@ test("the demo's answers have the shape of the real ones", async () => {
   same("what it was written with", one.messages.find((m) => m.about).about, two.messages.find((m) => m.about).about);
   same("house info", (await real("house")).house, (await fake("house")).house);
   await w.db.query("update account_schools set class_years = array[sbs_school_year() + 9]");
-  same("a parent in the same grade", (await real("classmates")).people[0], (await fake("classmates")).people[0]);
+  await w.db.query("insert into connections (account_id, other_id) select id, $1 from accounts where email in ('hannah@example.com', 'leah@example.com') on conflict do nothing", [me.me.id]);
+  const [known, shown] = [await real("classmates"), await fake("classmates")];
+  same("who you know", known, shown);
+  same("a parent in the same grade", known.people[0], shown.people[0]);
   const kid = { name: "Sam", born: "2020-03", usual: true };
   const [kidsA, kidsB] = [(await real("save_kids", kid)).kids, (await fake("save_kids", kid)).kids];
   same("a kid", kidsA[0], kidsB[0]);

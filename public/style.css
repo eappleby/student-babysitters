@@ -346,9 +346,9 @@ form .actions { margin-top: 20px; }
 
 /* A sitter as a tile: the avatar, with everything else lined up beside it. */
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 20px; }
-.tile { position: relative; display: flex; align-items: flex-start; gap: 14px; min-width: 0; padding: 20px; border: 1px solid var(--line); border-radius: 20px; background: #fff; }
+.tile { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto 1fr; align-items: start; gap: 0 14px; min-width: 0; padding: 20px; border: 1px solid var(--line); border-radius: 20px; background: #fff; }
 .tile:hover { border-color: var(--edge); }
-.tile-in { flex: 1; min-width: 0; }
+.tile-in { min-width: 0; }
 .tile-in p { color: var(--ink-2); }
 .tile-in .tile-price { color: var(--ink); font-weight: 600; }
 .tile-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; }
@@ -357,7 +357,7 @@ form .actions { margin-top: 20px; }
 .tile-known .icon { width: 16px; height: 16px; stroke-width: 2; }
 .tile-grade { color: var(--ink-2); }
 .tile-grade::before { content: "\b7"; margin-right: 6px; }
-.tile-tie { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 0.875rem; }
+.tile-tie { grid-column: 1 / -1; align-self: end; display: flex; align-items: center; gap: 8px; min-width: 0; margin-top: 18px; color: var(--ink-2); font-size: 0.875rem; }
 .tile-tie .icon { flex: none; width: 18px; height: 18px; }
 .tile-tie > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tile h2 { font-size: 1.125rem; }

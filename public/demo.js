@@ -45,12 +45,15 @@ adult("Joan", "Joan Whitaker", 75, [HIGH], "Hannah");
 adult("Wei", "Wei Zhang", 14, [MIDDLE, HIGH], "Priya");
 const ME = people.Alex;
 const KNOWN = new Set([people.Priya.id, people.Hannah.id]);
-// Who the families Alex knows also know, Leah's three more being in nobody's list here, and the grades their kids are in at each school.
-const FRIENDS = { Priya: ["Marcus", "Leah"], Hannah: ["Leah"] };
+// How many parents at Alex's schools know each family, and the grades their kids are in at each school.
+const PARENTS = { Priya: [ELEMENTARY, 12], Leah: [MIDDLE, 10], Marcus: [MIDDLE, 6] };
+// Who says they know Alex.
+const SAYS = ["Tomas"];
 const GRADES = { Alex: { [ELEMENTARY.id]: [2], [MIDDLE.id]: [7] }, Priya: { [ELEMENTARY.id]: [2] }, Hannah: { [ELEMENTARY.id]: [1] }, Tomas: { [MIDDLE.id]: [7, 8] }, Wei: { [MIDDLE.id]: [7] }, Marcus: { [MIDDLE.id]: [6] } };
 const keyOf = (a) => Object.keys(people).find((k) => people[k] === a);
-const tieOf = (a) => ({ known: KNOWN.has(a.id), tapped: KNOWN.has(a.id), friends: a === ME ? [] : Object.keys(FRIENDS).filter((k) => KNOWN.has(people[k].id) && FRIENDS[k].includes(keyOf(a))).map((k) => personOf(people[k])), friend_count: a === ME ? 0 : Object.keys(FRIENDS).filter((k) => KNOWN.has(people[k].id) && FRIENDS[k].includes(keyOf(a))).length + (a === people.Leah ? 3 : 0),
+const tieOf = (a) => ({ known: KNOWN.has(a.id), tapped: KNOWN.has(a.id), parents: PARENTS[keyOf(a)] ? { school: PARENTS[keyOf(a)][0].name, count: PARENTS[keyOf(a)][1] } : null,
   class: a === ME ? [] : ME.schools.flatMap((s) => ((GRADES[keyOf(a)] || {})[s.id] || []).filter((g) => (GRADES.Alex[s.id] || []).includes(g)).map((grade) => ({ school_id: s.id, school: s.name, grade }))) });
+const saying = () => SAYS.map((k) => people[k]).filter((a) => !KNOWN.has(a.id) && !blocked.has(a.id));
 // As on the site, a last name and the schools not shared stay back until the two families have something to do with each other.
 const openTo = (a) => a === ME || KNOWN.has(a.id) || requests.some((r) => (r.from === ME && r.to === a && r.status === "accepted") || (r.from === a && r.to === ME));
 const nameOf = (a) => (openTo(a) ? a.name : a.name.replace(/^(\S+).*\s(\S)\S*$/, "$1 $2."));
@@ -191,7 +194,7 @@ const HANDLE = {
       if (hours !== null && hours > s.max_hours) return false;
       return !p.day || !!free(s, p.day, p.start, p.end);
     });
-    return { kids, hours, to_know: 0, sitters: rows.map((s) => {
+    return { kids, hours, to_know: 0, says: saying().length, sitters: rows.map((s) => {
       const price = s.rate + s.rate_extra * (kids - 1);
       return { ...card(s), free: p.day ? free(s, p.day, p.start, p.end) : null, price, total: hours === null ? null : Math.round(price * hours) };
     }) };
@@ -220,7 +223,7 @@ const HANDLE = {
     return { unread: unread(), request: { id: r.id, ...faceOf(r), ...who, day: r.day, start: r.start, end: r.end, who: r.who, kids: r.kids, pets: r.pets, rate: r.rate, status: r.status, phone: r.status === "accepted" ? byId(who.other.id).phone : null,
       note: t.messages.length && t.messages[0].by === t.from ? t.messages[0].body : "", needs_ride: r.sitter ? r.sitter.needs_ride : null, level: r.sitter ? r.sitter.level : null,
       blocked: blocked.has(who.other.id), writable: ["sent", "accepted"].includes(r.status) && !blocked.has(who.other.id), change: r.change ? { mine: r.change.by === ME, day: r.change.day, start: r.change.start, end: r.change.end } : null,
-      tie: { ...tieOf(other(r)), says: r.from !== ME && !!r.says }, area: "Fairview, NY", sit: r.day && (r.from === ME || r.status === "accepted") ? { address: r.address, note: r.note, house: copy(r.from === ME ? { ...house, kids: kidsSay(r) } : THEIRS) } : null, dates: r.series ? together(r).map((x) => ({ id: x.id, day: x.day, start: x.start, end: x.end, status: x.status })) : [], confirmed: false, parent_is: r.sitter && who.asked ? r.sitter.parent_is : null, hire_again: r.hire_again, parent_home: r.parent_home, feedback_note: r.feedback_note } };
+      tie: { ...tieOf(other(r)), says: r.from !== ME && saying().includes(other(r)) }, area: "Fairview, NY", sit: r.day && (r.from === ME || r.status === "accepted") ? { address: r.address, note: r.note, house: copy(r.from === ME ? { ...house, kids: kidsSay(r) } : THEIRS) } : null, dates: r.series ? together(r).map((x) => ({ id: x.id, day: x.day, start: x.start, end: x.end, status: x.status })) : [], confirmed: false, parent_is: r.sitter && who.asked ? r.sitter.parent_is : null, hire_again: r.hire_again, parent_home: r.parent_home, feedback_note: r.feedback_note } };
   },
   send_request(p) {
     const s = find(p.sitter_id);
@@ -379,7 +382,10 @@ const HANDLE = {
   schools: () => ({ schools: copy([MIDDLE, ELEMENTARY, HIGH]) }),
   standing: () => ({ schools: [] }),
   suggest: (p) => ({ suggestions: ["24 Cedar Lane, Fairview", "8 Orchard Street, Fairview", "310 Lake Avenue, Fairview"].filter((x) => x.toLowerCase().includes(String(p.text || "").toLowerCase())), from: "demo" }),
-  classmates: () => ({ people: Object.values(people).filter((a) => a !== ME && !blocked.has(a.id) && tieOf(a).class.length).map((a) => ({ ...personOf(a), second: "", tie: tieOf(a) })) }),
+  classmates: () => {
+    const row = (a) => ({ ...personOf(a), second: "", tie: tieOf(a) });
+    return { says: saying().map(row), people: Object.values(people).filter((a) => a !== ME && !blocked.has(a.id) && !saying().includes(a) && tieOf(a).class.length).map(row) };
+  },
   know(p) { KNOWN[p.on ? "add" : "delete"](p.id); return {}; },
   drop_referral(p) { for (const s of sitters) if (s.parent === ME) s.recs = s.recs.filter((r) => r.id !== p.id); return {}; },
 };

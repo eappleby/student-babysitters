@@ -301,23 +301,19 @@ const gradeLine = (s) => esc([gradeOf(s), PRONOUNS[s.pronouns], LEVEL_TILE[s.lev
 
 // ---- how two families are connected ----
 
-const listed = (names) => (names.length < 2 ? names.join("") : names.slice(0, -1).join(", ") + " and " + names.at(-1));
 const ordinal = (n) => n + (n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th");
 const gradeName = (g) => (g < 0 ? "Pre-K" : g === 0 ? "Kindergarten" : ordinal(g) + " grade");
-/** Friends in common, short enough for one line: Priya and 4 others know them. */
-const friendsSay = (tie) => {
-  const n = tie.friend_count;
-  const names = n > 2 ? [first(tie.friends[0].name), n - 1 + " others"] : tie.friends.map((x) => first(x.name));
-  return names.length ? listed(names) + (names.length > 1 ? " know them" : " knows them") : "";
-};
-/** Cedar Hill Middle, for Cedar Hill Middle School. */
+/** How many parents at the reader's own school know a family: 10 parents at Cedar Elementary know them. */
+const parentsSay = (tie, at = (x) => x) => (tie.parents ? plural(tie.parents.count, "parent", "parents") + " at " + at(tie.parents.school) + (tie.parents.count === 1 ? " knows them" : " know them") : "");
+/** Cedar Hill Middle, for Cedar Hill Middle School, and at its shortest Cedar Hill. */
 const briefly = (school) => school.replace(/^(\S+ .+) School$/, "$1");
+const shortest = (school) => briefly(school).replace(/^(.+) (Elementary|Middle|High)$/, "$1");
 const graderOf = (g) => (g < 0 ? "a kid in Pre-K" : g === 0 ? "a kindergartner" : (g === 8 || g === 11 ? "an " : "a ") + ordinal(g) + " grader");
 const classSay = (tie) => tie.class.map((c) => "They also have " + graderOf(c.grade) + " at " + c.school);
 /** A tile is about the sitter, so there the grade is their sibling's, or their own. */
 const siblingSay = (s) => (!s.tie.class.length ? "" : s.tie.class.some((c) => c.grade !== s.grade) ? "Sibling in your kid's grade" : "In your kid's grade");
 /** The ways a family is connected to the reader, the closest first. A grade is only ever what they say. */
-const tieLines = (tie, who) => [tie.known ? "You know " + who : tie.says ? who + " says they know you" : "", friendsSay(tie)]
+const tieLines = (tie, who) => [tie.known ? "You know " + who : tie.says ? who + " says they know you" : "", parentsSay(tie)]
   .concat(classSay(tie)).filter(Boolean);
 const tieList = (tie, who) => { const l = tieLines(tie, who); return '<ul class="tie">' + (l.length ? l : ["You have no connection to " + who + " yet"]).map((x) => "<li>" + esc(x) + "</li>").join("") + "</ul>"; };
 const knowButton = (p, tie) => (S.me.by_link ? "" : '<button type="button" class="know" data-know="' + esc(p.id) + '" aria-pressed="' + tie.known + '" aria-label="I know them, ' + esc(p.name) + '"' + (tie.known && !tie.tapped ? " disabled" : "") + ">" + icon("check") + "<span>I know them</span></button>");
@@ -333,13 +329,13 @@ document.addEventListener("click", async (e) => {
 });
 
 /** How close a family is, from 0 to 4. The closest are listed first. */
-const closeness = (s) => (s.tie.known ? 4 : s.tie.friends.length ? 3 : s.tie.class.length ? 2 : shared(s) ? 1 : 0);
-/** The one line of a tile that says how the families are connected: friends in common if there are any, or else a grade or a school. */
+const closeness = (s) => (s.tie.known ? 4 : s.tie.parents ? 3 : s.tie.class.length ? 2 : shared(s) ? 1 : 0);
+/** The one line of a tile that says how the families are connected: how many parents at the reader's school know them, or else a grade or the school. */
 function connection(s) {
   if (s.mine || S.me.by_link) return "";
-  const friends = friendsSay(s.tie);
-  const says = friends || (s.tie.known ? "" : siblingSay(s) || (shared(s) ? "Family at " + shared(s).split(", ").map(briefly).join(", ") : ""));
-  return says ? '<p class="tile-tie">' + icon(friends ? "handshake" : "schoolhouse") + "<span>" + esc(says) + "</span></p>" : "";
+  const known = parentsSay(s.tie, shortest);
+  const says = known || (s.tie.known ? "" : siblingSay(s) || (shared(s) ? "Family at " + shared(s).split(", ").map(briefly).join(", ") : ""));
+  return says ? '<p class="tile-tie">' + icon(known ? "handshake" : "schoolhouse") + "<span>" + esc(says) + "</span></p>" : "";
 }
 
 /** Whether others may see the page, so that sharing it is any use. */
@@ -362,8 +358,8 @@ const heart = (s, text) => (s.mine ? "" : '<button type="button" class="' + (tex
 
 /**
  * A sitter as a tile: the avatar on the left, and beside it the name and
- * grade, what kind of sitter and how many sits, the price, and how the
- * families are connected. With a search behind it the price is for that many
+ * grade, what kind of sitter and how many sits, and the price. How the families
+ * are connected runs along the bottom. With a search behind it the price is for that many
  * kids, and the total when the search had both times.
  */
 const shared = (s) => { const mine = new Set(S.me.schools.map((x) => x.id)); return s.mine ? "" : s.schools.filter((x) => mine.has(x.id)).map((x) => x.name).join(", "); };
@@ -375,7 +371,7 @@ function tile(s, { hours = null, kids = 1, foot = "" } = {}) {
     (gradeOf(s) ? '<span class="tile-grade">' + esc(gradeOf(s)) + "</span>" : "") + "</div>" +
     "<p>" + (kind ? esc(kind) + " \u00b7 " : "") + (s.sits > 0 ? plural(s.sits, "sit", "sits") : "<em>New</em>") + "</p>" +
     '<p class="tile-price">' + (s.rate == null ? "No price yet" : hours ? "$" + esc(s.total) + " total" : "$" + esc(price) + " per hour") + "</p>" +
-    connection(s) + marks(s) + (foot ? '<div class="tile-foot">' + foot + "</div>" : "") + "</div></li>";
+    marks(s) + (foot ? '<div class="tile-foot">' + foot + "</div>" : "") + "</div>" + connection(s) + "</li>";
 }
 
 // One handler for every heart on every page.
@@ -1046,23 +1042,24 @@ async function waitPage() {
   };
 }
 
-const knowSeen = () => { try { return localStorage.getItem("sbs_classmates") === "1"; } catch { return false; } };
+const seenAt = (key) => { try { return Number(localStorage.getItem(key)) || 0; } catch { return 0; } };
 
 /** Parents with a kid in the same grade, to say which of them the member knows. */
 async function classmatesPage() {
   if (S.me.by_link) return waitPage();
-  const { people } = await api("classmates");
+  const { people, says } = await api("classmates");
   // A new member goes on to invitations when there is nobody to choose from.
-  if (S.fresh && !people.length) return go("/invites", true);
-  try { localStorage.setItem("sbs_classmates", "1"); } catch { /* private mode */ }
+  if (S.fresh && !people.length && !says.length) return go("/invites", true);
+  try { localStorage.setItem("sbs_classmates", "1"); localStorage.setItem("sbs_says", String(says.length)); } catch { /* private mode */ }
   const by = new Map();
   for (const p of people) { const c = p.tie.class[0]; const t = gradeName(c.grade) + ", " + c.school; if (!by.has(t)) by.set(t, { g: c.grade, t, people: [] }); by.get(t).people.push(p); }
+  const row = (p) => '<li><span class="names">' + person(p) + (p.second ? '<span class="sub">, ' + esc(p.second) + "</span>" : "") + "</span>" + knowButton(p, p.tie) + "</li>";
   const graded = S.me.schools.some((x) => x.grades.length);
   return {
     title: "Who do you know?",
     html: '<div class="chat"><div class="head"><h1>Who do you know?</h1>' + (S.fresh ? '<a class="btn primary" href="/invites">Next</a>' : "") + "</div>" +
-      (people.length ? '<p class="sub">Parents you pick can see your full name.</p>' + [...by.values()].sort((a, b) => a.g - b.g || a.t.localeCompare(b.t)).map((x) => '<section class="block"><h2>' + esc(x.t) + '</h2><ul class="people">' + x.people.map((p) =>
-        '<li><span class="names">' + person(p) + (p.second ? '<span class="sub">, ' + esc(p.second) + "</span>" : "") + "</span>" + knowButton(p, p.tie) + "</li>").join("") + "</ul></section>").join("")
+      (people.length || says.length ? '<p class="sub">Parents you pick can see your full name, and that you know them.</p>' + (says.length ? '<section class="block"><h2>They say they know you</h2><ul class="people">' + says.map(row).join("") + "</ul></section>" : "") +
+        [...by.values()].sort((a, b) => a.g - b.g || a.t.localeCompare(b.t)).map((x) => '<section class="block"><h2>' + esc(x.t) + '</h2><ul class="people">' + x.people.map(row).join("") + "</ul></section>").join("")
         : !graded || !S.me.show_grades ? '<p class="empty">' + (graded ? "Turn on grades" : "Add your kids' grades") + ' in <a href="/account">your profile</a> to see parents you may know.</p>'
         : '<p class="empty">Nobody else in your kids\' grades is here yet. <a href="/invites">Invite someone</a></p>') + "</div>",
   };
@@ -1105,7 +1102,7 @@ async function sittersPage() {
       (!f.grade || (f.grade === "middle" ? s.grade <= 8 : s.grade >= 9)) && (!f.level || s.level === f.level) &&
       (!f.max || s.price <= Number(f.max)) && f.training.every((t) => s.training.includes(t)) && f.helps.every((h) => s.helps.includes(h)) &&
       (!f.known || s.known))
-      .sort((a, b) => (closeness(b) - closeness(a)) || (b.sits - a.sits) || a.first_name.localeCompare(b.first_name));
+      .sort((a, b) => (closeness(b) - closeness(a)) || ((b.tie.parents || { count: 0 }).count - (a.tie.parents || { count: 0 }).count) || (b.sits - a.sits) || a.first_name.localeCompare(b.first_name));
   }
   function draw(focus) {
     const rows = pick();
@@ -1126,7 +1123,8 @@ async function sittersPage() {
     title: "Find a sitter",
     html: '<h1 class="sr">Find a sitter</h1>' + bar.html + '<div class="chips" id="chips"></div>' +
       (problem ? '<p class="error" role="alert">' + esc(problem) + "</p>" : "") +
-      (d.to_know && !knowSeen() ? '<p class="note to-know"><a href="/classmates">' + (d.to_know === 1 ? "A parent in your kids' grades is here. Do you know them?" : d.to_know + " parents in your kids' grades are here. Who do you know?") + "</a></p>" : "") +
+      (d.says > seenAt("sbs_says") ? '<p class="note to-know"><a href="/classmates">' + plural(d.says, "parent says they know", "parents say they know") + " you</a></p>"
+        : d.to_know && !seenAt("sbs_classmates") ? '<p class="note to-know"><a href="/classmates">' + (d.to_know === 1 ? "A parent in your kids' grades is here. Do you know them?" : d.to_know + " parents in your kids' grades are here. Who do you know?") + "</a></p>" : "") +
       '<p class="tally" id="tally" role="status"></p><ul class="tiles" id="rows"></ul><p class="empty" id="none" hidden></p>',
     bind() {
       bar.bind();

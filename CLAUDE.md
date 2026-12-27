@@ -202,7 +202,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 29.
+See ADR 8 to ADR 30.
 
 ## Architecture
 
@@ -472,12 +472,14 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   never goes to another member. `groupOf()` in app.js and demo.js must agree
   with `sbs_age_group()`.
 * **How two families are connected is `sbs_tie(p_me, p_other)`**, always from
-  the reader's side. A friend of a friend counts only connections both sides
-  made, `sbs_circle()`. One family's claim is shown to nobody but the family
-  it asks to hire from. Grades are `account_schools.class_years`, read
-  through `sbs_classes()`, which also checks that both families show theirs.
-  A tile says it with `connection()`, and every I know them button is
-  `knowButton()`. See ADR 27 to ADR 29.
+  the reader's side. `sbs_circle()` is everyone a family knows and is known
+  by: both said so, an invitation, or a finished sit. Others are told only how
+  many of them are at the reader's own school, `sbs_known_at()`, never who.
+  Whoever says they know a member is shown to that member alone,
+  `sbs_says()`. Grades are `account_schools.class_years`, read through
+  `sbs_classes()`, which also checks that both families show theirs. A tile
+  says it with `connection()`, and every I know them button is
+  `knowButton()`. See ADR 27 to ADR 30.
 * **What moves a sit** calls `sbs_lock_sit()` before it reads the request,
   and is sent the date and time its page showed, so a parent never agrees
   to what they did not see. Sits are called off through `sbs_call_off()`,

@@ -543,12 +543,12 @@ test("the admin lets in the families of a school together", async () => {
 
 test("families are connected by what both of them say, or by a grade, seen from the reader's side", async () => {
   const { w, dana, priya, marcus, hannah, leah, leo, ok } = await scene();
-  await w.db.exec("delete from invitations; delete from connections");
+  await w.db.exec("delete from invitations; delete from connections; delete from requests");
   const idOf = async (n) => (await w.one("select id from accounts where email = $1", [n + "@example.com"])).id;
   const id = Object.fromEntries(await Promise.all(["dana", "priya", "marcus", "hannah", "leah"].map(async (n) => [n, await idOf(n)])));
   const tie = async (b, other) => (await ok(b, "member", { id: id[other] })).member.tie;
   const know = (b, other, on = true) => ok(b, "know", { id: id[other], on });
-  assert.deepEqual(await tie(priya, "dana"), { known: false, tapped: false, friends: [], friend_count: 0, class: [] });
+  assert.deepEqual(await tie(priya, "dana"), { known: false, tapped: false, class: [], parents: null });
 
   // One side's word changes only what that side sees.
   await know(priya, "leah");
@@ -557,22 +557,29 @@ test("families are connected by what both of them say, or by a grade, seen from 
   assert.equal((await tie(priya, "leah")).known, false, "and it can be taken back");
   await know(priya, "leah");
   assert.equal((await tie(leah, "priya")).known, false);
-  await know(leah, "dana");
-  await know(dana, "leah");
-  assert.deepEqual((await tie(priya, "dana")).friends, [], "Leah has not said she knows Priya");
-  assert.deepEqual((await tie(dana, "priya")).friends, []);
+  // Leah is told, and says it back from there.
+  assert.deepEqual((await ok(leah, "classmates")).says.map((x) => [x.id, x.name]), [[id.priya, "Priya Shah"]]);
+  assert.equal((await ok(leah, "sitters")).says, 1);
   await know(leah, "priya");
-  assert.deepEqual((await tie(priya, "dana")).friends.map((x) => x.id), [id.leah]);
-  assert.deepEqual((await tie(dana, "priya")).friends.map((x) => x.id), [id.leah], "and the same from the other side");
-  // Two are named, and all are counted.
-  for (const [n, b] of [["marcus", marcus], ["hannah", hannah]]) { await know(b, "priya"); await know(b, "dana"); await know(priya, n); await know(dana, n); }
-  const many = await tie(priya, "dana");
-  assert.deepEqual([many.friends.length, many.friend_count], [2, 3]);
-  for (const [n, b] of [["marcus", marcus], ["hannah", hannah]]) { await know(b, "dana", false); await know(dana, n, false); await know(priya, n, false); await know(b, "priya", false); }
-  assert.deepEqual((await tie(marcus, "dana")).friends, [], "nobody else is told");
-  await ok(leah, "block", { id: id.dana, on: true });
-  assert.deepEqual((await tie(priya, "dana")).friends, []);
-  await ok(leah, "block", { id: id.dana, on: false });
+  assert.deepEqual((await ok(leah, "classmates")).says, []);
+
+  // Parents at the reader's own school who know a family are counted, and never named.
+  await know(hannah, "dana");
+  assert.equal((await tie(priya, "dana")).parents, null, "Dana has not said she knows Hannah");
+  await know(dana, "hannah");
+  assert.deepEqual((await tie(priya, "dana")).parents, { school: "Maple Street School", count: 1 });
+  assert.doesNotMatch(JSON.stringify(await tie(priya, "dana")), /Hannah/);
+  assert.equal((await tie(leah, "dana")).parents, null, "Leah has no kid at that school");
+  await ok(hannah, "block", { id: id.dana, on: true });
+  assert.equal((await tie(priya, "dana")).parents, null);
+  await ok(hannah, "block", { id: id.dana, on: false });
+  // A sit counts once it has happened, and not before.
+  await w.db.query("insert into requests (sitter_id, sitter_name, from_id, to_id, day, start_time, end_time, kids, status) values ($1, 'Leo', $2, $3, current_date + 3, '12:00', '15:00', 1, 'accepted')", [leo, id.hannah, id.dana]);
+  assert.equal((await tie(priya, "dana")).parents, null);
+  await w.db.query("update requests set day = current_date - 3 where from_id = $1", [id.hannah]);
+  assert.equal((await tie(priya, "dana")).parents.count, 1);
+  const met = await tie(hannah, "dana");
+  assert.deepEqual([met.known, met.tapped], [true, false]);
 
   // A request tells the sitter's parent that they are said to be known, and not the one asking.
   await know(priya, "dana");
