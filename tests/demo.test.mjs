@@ -52,7 +52,13 @@ test("the demo's answers have the shape of the real ones", async () => {
   const [q, r] = [await real("request", { id: m.requests[0].id }), await fake("request", { id: n.requests[0].id })];
   same("an opened request", q, r);
   same("a request", q.request, r.request);
-  same("a message", q.request.messages[0], r.request.messages[0]);
+  const [x, y] = [await real("talks"), await fake("talks")];
+  same("a conversation in the list", x.talks[0], y.talks[0]);
+  const [one, two] = [(await real("talk", { id: q.request.other.id })).talk, (await fake("talk", { id: r.request.other.id })).talk];
+  same("a conversation", one, two);
+  same("a message", one.messages[0], two.messages[0]);
+  same("what it was written with", one.messages.find((m) => m.about).about, two.messages.find((m) => m.about).about);
+  same("the numbers at the top", me.me.unread, (await d.me()).me.unread);
 
   const [f, g] = [await real("family"), await fake("family")];
   same("family", f.sitters[0], g.sitters[0]);

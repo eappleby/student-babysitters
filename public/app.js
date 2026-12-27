@@ -71,7 +71,8 @@ const avatar = (s, cls = "") => '<span class="ava bg-' + (COLORS[s.color] ? s.co
 
 const ICON = {
   sitters: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
-  requests: '<path d="M21 12a8 8 0 0 1-11.8 7L4 20l1.1-4.5A8 8 0 1 1 21 12z"/>',
+  bookings: '<rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10.5h16M8.5 3.5v4M15.5 3.5v4"/>',
+  messages: '<path d="M21 12a8 8 0 0 1-11.8 7L4 20l1.1-4.5A8 8 0 1 1 21 12z"/>',
   family: '<path d="M4 11 12 4l8 7"/><path d="M6 10v10h12V10"/>',
   people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><circle cx="17.5" cy="9" r="2.5"/><path d="M17 14.6c2.4.2 4 1.8 4.5 4.4"/>',
   admin: '<path d="M12 3 5 6v6c0 4.2 2.9 7.6 7 9 4.1-1.4 7-4.8 7-9V6z"/>',
@@ -1078,7 +1079,7 @@ function requestDialog(s, pick) {
       if (v.animals === "yes" && !total(pets)) throw new Error("Add the animals that will be home.");
       const r = await api("send_request", { note: v.note, address: v.address, repeat: v.repeat, parent_home: v.parent_home === "true", sitter_id: s.id, day: pick.day, start: pick.start, end: pick.end, who: pick.who, pets: v.animals === "yes" ? pets : {} });
       toast("Request sent to " + who + (r.skipped.length ? ". " + s.first_name + " is not free on " + r.skipped.map(fmtDay).join(" or ") : ""));
-      go("/requests/" + r.id);
+      go("/bookings/" + r.id);
     },
   });
   $("select[name=repeat]", d).addEventListener("change", (e) => { $(".bill .sum dt", d).textContent = e.target.value === "1" ? "Total" : "Each time"; });
@@ -1100,7 +1101,7 @@ function messageDialog(what, parent, called) {
     work: async (v) => {
       if (!v.body) throw new Error("Write a message first.");
       const r = await api("message_parent", { ...what, body: v.body });
-      go("/requests/" + r.id);
+      go("/messages/" + r.with);
     },
   });
 }
@@ -1217,7 +1218,7 @@ async function sitterPage(id, then) {
       '<div class="book-who" id="b-who" role="group" aria-label="Kids" hidden><div></div><p class="sub small max">Max ' + esc(s.max_kids) + "</p></div>" +
       area + '<button type="button" class="btn primary" id="ask"' + (s.in_area === false ? " disabled" : "") + ">Request</button>" +
       '<p class="book-sum" id="b-sum" role="status"></p>' +
-      (s.my_request ? '<a class="btn" href="/requests/' + esc(s.my_request) + '">Open your request</a>' : "") +
+      (s.my_request ? '<a class="btn" href="/bookings/' + esc(s.my_request) + '">Open your request</a>' : "") +
       '<button type="button" class="btn" id="msg">Message ' + esc(parentOf(s.first_name, s.parent_is)) + "</button>" +
       '<p class="sub small center">' + esc(parentOf(s.first_name, s.parent_is)) + ", " + esc(who) + ", answers messages" + (S.me.by_link && !s.parent.by_link ? " and has to confirm you before accepting a request" : "") + "</p>";
   const num = (n, label) => "<div><dt>" + label + "</dt><dd>" + esc(n) + "</dd></div>";
@@ -1337,7 +1338,7 @@ async function sitterPage(id, then) {
   };
 }
 
-// ---- requests ----
+// ---- bookings ----
 
 /** Whether a sit is over, by the reader's own clock. */
 function isOver(r) {
@@ -1349,25 +1350,25 @@ function isOver(r) {
 /** What a request's state is called, as its reader sees it. */
 const stateOf = (r) => (r.change === "theirs" && !isOver(r) ? ["sent", "Change asked"] : r.status === "accepted" && isOver(r) ? ["done", "Done"] : r.status === "sent" && isOver(r) ? ["declined", "Never answered"]
   : r.status === "sent" && !r.asked ? ["sent", "Needs your answer"] : [r.status, STATUS[r.status]]);
-const markOf = (r) => (r.status === "chat" ? "" : '<span class="mark ' + stateOf(r)[0] + '">' + stateOf(r)[1] + "</span>");
+const markOf = (r) => '<span class="mark ' + stateOf(r)[0] + '">' + stateOf(r)[1] + "</span>";
 
-const BOXES = { waiting: "Waiting", upcoming: "Upcoming", chats: "Chats", past: "Past" };
-const boxOf = (r) => (r.status === "chat" ? "chats" : r.status === "declined" || r.status === "canceled" || isOver(r) ? "past" : r.status === "sent" || r.change === "theirs" ? "waiting" : "upcoming");
+const BOXES = { waiting: "Waiting", upcoming: "Upcoming", past: "Past" };
+const boxOf = (r) => (r.status === "declined" || r.status === "canceled" || isOver(r) ? "past" : r.status === "sent" || r.change === "theirs" ? "waiting" : "upcoming");
 
-// Requests and conversations, sorted by what they need. A member who both
+// Every sit asked for, sorted by what it needs. A member who both
 // hires and has sitters, or has several sitters, can look at one at a time.
 const CAME_FOR = { sitter: "Has a student who babysits", family: "Looking for a sitter" };
-async function requestsPage() {
+async function bookingsPage() {
   const { requests, asks, joined } = await api("requests");
   const mine = new Map();
   for (const r of requests) if (!r.asked && r.sitter_id) mine.set(r.sitter_id, r);
   const hires = requests.some((r) => r.asked);
   const views = [["", "All", ""]].concat(hires ? [["hire", "Sitters I hire", ""]] : [], [...mine.values()].map((r) => [r.sitter_id, r.sitter, avatar(r, "tiny")]));
   if (!views.some(([k]) => k === S.box.who)) S.box.who = "";
-  const row = (r) => '<li class="thread"><a href="/requests/' + esc(r.id) + '">' + (r.avatar ? avatar(r, "small") : '<span class="ava small all">' + icon("one") + "</span>") +
-    '<span class="thread-text"><span class="thread-title">' + esc(r.sitter || r.other.name) + (r.unread ? ' <span class="mark new">New</span>' : "") + "</span>" +
-    (r.day ? '<span class="thread-when">' + esc(fmtSpan(r)) + (r.more ? " and " + r.more + " more" : "") + "</span>" : "") + (r.preview ? '<span class="thread-preview">' + esc(r.preview) + "</span>" : "") + "</span>" + markOf(r) + "</a></li>";
-  const NONE = { waiting: "Nothing is waiting for an answer.", upcoming: "Nothing coming up.", chats: "No chats.", past: "Nothing yet." };
+  const row = (r) => '<li class="thread"><a href="/bookings/' + esc(r.id) + '">' + (r.avatar ? avatar(r, "small") : '<span class="ava small all">' + icon("one") + "</span>") +
+    '<span class="thread-text"><span class="thread-title">' + esc(r.sitter) + (r.unread ? ' <span class="mark new">New</span>' : "") + "</span>" +
+    (r.day ? '<span class="thread-when">' + esc(fmtSpan(r)) + (r.more ? " and " + r.more + " more" : "") + "</span>" : "") + '<span class="thread-preview">' + esc(r.asked ? r.other.name : "For " + r.other.name) + "</span></span>" + markOf(r) + "</a></li>";
+  const NONE = { waiting: "Nothing is waiting for an answer.", upcoming: "Nothing coming up.", past: "Nothing yet." };
   function draw(focus) {
     const some = requests.filter((r) => !S.box.who || (S.box.who === "hire" ? r.asked : !r.asked && r.sitter_id === S.box.who));
     const boxes = Object.fromEntries(Object.keys(BOXES).map((k) => [k, some.filter((r) => boxOf(r) === k)]));
@@ -1376,14 +1377,14 @@ async function requestsPage() {
     const fresh = some.find((r) => r.unread);
     const on = S.box.tab && boxes[S.box.tab].length ? S.box.tab : fresh ? boxOf(fresh) : Object.keys(BOXES).find((k) => boxes[k].length) || "waiting";
     $("#boxes").innerHTML = (views.length > 2 ? '<div class="chips">' + views.map(([k, label, face]) => '<button type="button" class="chip" data-view="' + esc(k) + '" aria-pressed="' + (k === S.box.who) + '">' + face + esc(label) + "</button>").join("") + "</div>" : "") +
-      tabs("Messages", Object.entries(BOXES).map(([k, label]) => [k, label, boxes[k].length ? '<ul class="threads">' + boxes[k].map(row).join("") + "</ul>" : '<p class="empty">' + NONE[k] + "</p>", boxes[k].length]), on);
+      tabs("Bookings", Object.entries(BOXES).map(([k, label]) => [k, label, boxes[k].length ? '<ul class="threads">' + boxes[k].map(row).join("") + "</ul>" : '<p class="empty">' + NONE[k] + "</p>", boxes[k].length]), on);
     bindTabs($("#boxes"), (k) => { S.box.tab = k; });
     for (const b of $$("[data-view]")) b.addEventListener("click", () => { S.box.who = b.dataset.view; draw(b.dataset.view); });
     if (focus !== undefined) $('[data-view="' + focus + '"]').focus();
   }
   return {
-    title: "Messages",
-    html: '<div class="head"><h1>Messages</h1></div>' + (asks.length || joined.length ? '<ul class="asks">' + joined.map((j) => "<li>" + avatar(j, "small") + '<div><h2><span class="names">' + person(j) + "</span> joined from " + esc(j.sitters) + "'s link</h2>" + confirmButtons(j) + "</div></li>").join("") + asks.map((a) => "<li>" + avatar(a, "small") + "<div><h2>" + esc(parentOf(a.sitter, a.parent_is)) + ", " + esc(first(a.parent.name)) + ", asked you for a referral</h2>" +
+    title: "Bookings",
+    html: '<div class="head"><h1>Bookings</h1></div>' + (asks.length || joined.length ? '<ul class="asks">' + joined.map((j) => "<li>" + avatar(j, "small") + '<div><h2><span class="names">' + person(j) + "</span> joined from " + esc(j.sitters) + "'s link</h2>" + confirmButtons(j) + "</div></li>").join("") + asks.map((a) => "<li>" + avatar(a, "small") + "<div><h2>" + esc(parentOf(a.sitter, a.parent_is)) + ", " + esc(first(a.parent.name)) + ", asked you for a referral</h2>" +
       '<div class="actions"><a class="btn primary" href="/sitters/' + esc(a.sitter_id) + '/refer">Write it</a><button type="button" class="btn" data-not-now="' + esc(a.sitter_id) + '">No thanks<span class="sr"> for ' + esc(a.sitter) + "</span></button></div></div></li>").join("") + "</ul>" : "") +
       (requests.length ? '<div id="boxes"></div>' : asks.length || joined.length ? "" : '<p class="empty">Nothing yet. <a href="/sitters">Find a sitter</a></p>'),
     bind() {
@@ -1444,7 +1445,7 @@ function toCalendar(r, sits) {
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Student Babysitters//EN"].concat(sits.flatMap((x) => ["BEGIN:VEVENT", "UID:" + x.id + "@studentbabysitters.com", "DTSTAMP:" + stamp,
     "DTSTART:" + at(x.day, x.start), "DTEND:" + at(endOf(x.start, x.end) >= 1440 ? addDays(x.day, 1) : x.day, x.end),
     "SUMMARY:" + text(r.sitter + (r.asked ? " babysits" : " babysits for " + r.other.name))].concat(r.sit && r.sit.address ? ["LOCATION:" + text(r.sit.address)] : [],
-    ["DESCRIPTION:" + text(r.other.name + (r.phone ? ", " + r.phone : "") + "\n" + location.origin + BASE + "/requests/" + x.id), "END:VEVENT"])), ["END:VCALENDAR"]);
+    ["DESCRIPTION:" + text(r.other.name + (r.phone ? ", " + r.phone : "") + "\n" + location.origin + BASE + "/bookings/" + x.id), "END:VEVENT"])), ["END:VCALENDAR"]);
   // A line of a calendar file holds 75 bytes, and a longer one goes on after a space.
   const fold = (l) => { const out = []; let line = ""; for (const c of l) { if (new TextEncoder().encode(line + c).length > 73) { out.push(line); line = " "; } line += c; } return out.concat(line).join("\r\n"); };
   const a = document.createElement("a");
@@ -1454,56 +1455,59 @@ function toCalendar(r, sits) {
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 
-async function requestPage(id) {
+async function bookingPage(id) {
   const d = await api("request", { id });
   const r = d.request;
+  // A conversation with no date has a page of its own.
+  if (r.status === "chat") return go("/messages/" + r.other.id, true);
   S.me.unread = d.unread;
   drawNav();
   const who = first(r.other.name);
   const over = isOver(r);
-  const open = r.status === "sent" || r.status === "accepted" || r.status === "chat";
   const role = r.parent_is ? parentOf(r.sitter, r.parent_is) : "";
-  // The one thing to do now, over everything else.
+  const answer = r.status === "sent" && !r.asked && !over;
+  const booked = r.status === "accepted";
+  // What this is, in one line.
+  const says = booked ? r.sitter + (over ? " babysat for " : " babysits for ") + (r.asked ? "you" : who) : r.asked ? "You asked for " + r.sitter : who + (answer ? " would like " + r.sitter + " to babysit" : " asked for " + r.sitter);
   const unknown = r.other.by_link && !r.asked && !r.confirmed;
+  const write = !r.blocked && (r.status === "sent" || booked) ? '<a class="btn" href="/messages/' + esc(r.other.id) + '">Message ' + esc(who) + "</a>" : "";
   const move = r.change ? '<div class="status sent"><h2>' + (r.change.mine ? "You asked " + esc(who) + " to move this to " : esc(who) + " asked to move this to ") + esc(fmtSpan(r.change)) + '</h2><div class="actions">' +
     (r.change.mine ? '<button type="button" class="btn" data-change="">Take it back</button>' : '<button type="button" class="btn primary" data-change="1">Agree</button><button type="button" class="btn" data-change="">Keep it as it is</button>') + "</div></div>" : "";
-  const bare = r.asked && r.sit && !(r.sit.contact || r.sit.health || r.sit.routine || r.sit.other);
-  const act = over || unknown ? "" : move ? move : r.status === "sent" && !r.asked
-    ? '<div class="status sent"><h2>' + esc(who) + ' is waiting for your answer</h2><div class="actions"><button type="button" class="btn primary" data-do="accept">Accept</button><button type="button" class="btn" data-do="decline">Decline</button></div></div>'
-    : r.status === "sent" ? '<div class="status sent"><h2>Waiting for ' + esc(role || who) + " to answer</h2></div>"
-    : r.status === "accepted" && r.phone ? '<div class="status accepted"><h2>' + esc(role ? role + ", " + who : who) + ': <a href="tel:' + esc(r.phone.replace(/[^0-9+]/g, "")) + '">' + esc(r.phone) + "</a></h2>" + (bare ? '<div class="actions"><button type="button" class="btn" id="tell">Add what ' + esc(r.sitter) + " needs to know</button></div>" : "") + "</div>" : "";
-  // Someone who came by a link has nobody's name behind them, which the parent answering should know.
-  const guest = unknown ? '<div class="note guest"><p>' + esc(first(r.other.name)) + " has not been approved by anyone yet. Confirm them before you accept a request.</p>" + confirmButtons(r.other) + "</div>" : "";
-  const hours = hoursBetween(r.start, r.end);
   const ahead = r.dates.filter((x) => x.status === r.status && !isOver(x));
+  const act = over || unknown ? "" : move ? move : answer
+    ? '<div class="status sent"><h2>Can ' + esc(r.sitter) + " babysit?</h2>" + '<div class="actions"><button type="button" class="btn primary" data-do="accept">Yes, ' + esc(r.sitter) + ' can babysit</button><button type="button" class="btn" data-do="decline">No, decline</button></div></div>'
+    : r.status === "sent" ? '<div class="status sent"><h2>Waiting for ' + esc(role || who) + " to answer</h2></div>" : "";
+  // Someone who came by a link has nobody's name behind them, which the parent answering should know.
+  const guest = unknown ? '<div class="note guest"><p>' + esc(who) + " has not been approved by anyone yet. Confirm them before you accept a request.</p>" + confirmButtons(r.other) + "</div>" : "";
+  const hours = hoursBetween(r.start, r.end);
+  const total = r.rate == null || !hours ? "" : "$" + Math.round(r.rate * hours);
   const fact = (label, value) => (value ? "<dt>" + label + "</dt><dd>" + value + "</dd>" : "");
-  const details = '<dl class="facts">' + fact("Date", esc(fmtDay(r.day))) + fact("Time", r.start && r.end ? esc(fmtTime(r.start) + " to " + fmtTime(r.end)) : "") +
-    fact("Kids", r.status === "chat" ? "" : esc(inWords(r.who, WHO_ONE) || plural(r.kids, "kid", "kids"))) +
-    fact("Adult at home", r.status === "chat" ? "" : r.parent_home ? "Yes" : "No") + fact("Animals", r.pets ? esc(inWords(r.pets, PETS)) || "None" : "") +
-    fact("Price", r.rate == null ? "" : "$" + esc(r.rate) + " an hour") + fact("Total", r.rate == null || !hours ? "" : "$" + Math.round(r.rate * hours)) +
+  const map = r.sit && r.sit.address ? '<a href="https://www.google.com/maps/search/?api=1&amp;query=' + encodeURIComponent(r.sit.address) + '" target="_blank" rel="noopener">' + esc(r.sit.address) + '<span class="sr">, opens a map in a new tab</span></a>' : "";
+  const details = '<h2>Details</h2><dl class="facts block-s">' + fact("Sitter", r.sitter_id ? '<a href="/sitters/' + esc(r.sitter_id) + '">' + esc(r.sitter) + "</a>" : esc(r.sitter)) +
+    fact("Date", esc(fmtDay(r.day))) + fact("Time", r.start && r.end ? esc(fmtTime(r.start) + " to " + fmtTime(r.end)) : "") +
+    fact("Price", total ? total + ' <span class="sub">$' + esc(r.rate) + " an hour, " + esc(fmtHours(hours)) + "</span>" : r.rate == null ? "" : "$" + esc(r.rate) + " an hour") +
+    fact("Kids", esc(inWords(r.who, WHO_ONE) || plural(r.kids, "kid", "kids"))) +
+    fact("Address", map || (answer ? "You see it once you accept" : "")) +
+    fact("Getting home", r.level === "with_adult" ? "Comes and goes with their parent" : r.needs_ride === null ? "" : r.needs_ride ? "Needs a ride home" : "Gets home on their own") +
+    fact("Adult at home", r.parent_home ? "Yes" : "No") + fact("Animals", r.pets ? esc(inWords(r.pets, PETS)) || "None" : "") +
     fact(role ? esc(capital(role.slice(r.sitter.length + 3))) : "Parent", '<span class="names">' + person(r.other) + "</span>") +
-    fact("Phone", r.phone ? '<a href="tel:' + esc(r.phone.replace(/[^0-9+]/g, "")) + '">' + esc(r.phone) + "</a>" : r.status === "accepted" && !over ? "None on file" : "") + "</dl>" +
-    (r.dates.length > 1 ? '<h3 class="block">All the dates</h3><ul class="people">' + r.dates.map((x) => "<li>" + (x.id === r.id ? "<strong>" + esc(fmtSpan(x)) + "</strong>" : '<a href="/requests/' + esc(x.id) + '">' + esc(fmtSpan(x)) + "</a>") + markOf({ ...x, asked: r.asked }) + "</li>").join("") + "</ul>" : "") +
-    (!over && (r.status === "accepted" || (r.status === "sent" && r.asked)) ? '<div class="actions block">' + (r.status === "accepted" ? '<button type="button" class="btn" id="ics">Add to calendar</button>' : "") +
-      (r.status === "accepted" || r.dates.length < 2 ? '<button type="button" class="btn" id="move">Change date or time</button>' : "") +
-      '<button type="button" class="btn" data-do="cancel">' + (ahead.length > 1 && r.status === "accepted" ? "Cancel this sit" : "Cancel request") + "</button>" +
-      (ahead.length > 1 && r.status === "accepted" ? '<button type="button" class="btn" data-do="cancel_all">Cancel all ' + ahead.length + "</button>" : "") + "</div>" : "") +
-    reportButton({ request_id: r.id, account_id: r.other.id }) + blockButton(r.other, r.blocked);
-  const talk = '<div class="talk" id="talk">' + (r.messages.length ? r.messages.map((m) =>
-    '<p class="msg' + (m.mine ? " mine" : "") + '"><span class="sr">' + (m.mine ? "You" : esc(who)) + ": </span>" + esc(m.body) + "<small>" + (m.signed ? esc(m.signed) + ", " : "") + esc(fmtStamp(m.at, true)) + "</small></p>").join("")
-    : '<p class="sub">No messages yet.</p>') + "</div>" +
-    (r.blocked ? '<p class="note">You blocked ' + esc(who) + ".</p>" : open ? '<form id="say" class="say" novalidate>' + field("Message", '<textarea name="body" maxlength="2000" required></textarea>') +
-      '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Send</button></div></form>' : "");
+    fact("Phone", r.phone ? '<a href="tel:' + esc(r.phone.replace(/[^0-9+]/g, "")) + '">' + esc(r.phone) + "</a>" : booked && !over ? "None on file" : "") + "</dl>" +
+    (r.note ? '<h3 class="block">' + (r.asked ? "Your note" : "Note from " + esc(who)) + '</h3><p class="prose block-s">' + esc(r.note) + "</p>" : "") +
+    (r.dates.length > 1 ? '<h3 class="block">All the dates</h3><ul class="people">' + r.dates.map((x) => "<li>" + (x.id === r.id ? "<strong>" + esc(fmtSpan(x)) + "</strong>" : '<a href="/bookings/' + esc(x.id) + '">' + esc(fmtSpan(x)) + "</a>") + markOf({ ...x, asked: r.asked }) + "</li>").join("") + "</ul>" : "") +
+    '<div class="actions block">' + write + (!over && (booked || (r.status === "sent" && r.asked)) ? (booked ? '<button type="button" class="btn" id="ics">Add to calendar</button>' : "") +
+      (booked || r.dates.length < 2 ? '<button type="button" class="btn" id="move">Change date or time</button>' : "") +
+      '<button type="button" class="btn" data-do="cancel">' + (booked ? "Cancel this sit" : "Cancel request") + "</button>" +
+      (ahead.length > 1 && booked ? '<button type="button" class="btn" data-do="cancel_all">Cancel all ' + ahead.length + "</button>" : "") : "") + "</div>";
   // What the sitter needs to know: written by the parent who hires, read by the sitter's parent.
-  const sit = !r.sit ? "" : r.asked && open && !over ? '<form id="sit" novalidate>' +
+  const told = r.sit && Object.keys(SIT).some((k) => r.sit[k]);
+  const sit = !r.sit ? "" : r.asked && !over && (r.status === "sent" || booked) ? "<h2>What " + esc(r.sitter) + ' needs to know</h2><form id="sit" class="block-s" novalidate>' +
       field("Address", '<input type="text" name="address" maxlength="200" autocomplete="street-address" value="' + esc(r.sit.address) + '">') +
       Object.entries(SIT).map(([k, [label, hint, size]]) => field(label, size > 200 ? '<textarea name="' + k + '" maxlength="' + size + '">' + esc(r.sit[k]) + "</textarea>" : '<input type="text" name="' + k + '" maxlength="' + size + '" value="' + esc(r.sit[k]) + '">', hint)).join("") +
       '<p class="sub small block-s">' + esc(who) + " sees this once they accept, until the day after the sit.</p>" +
       '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Save</button></div></form>'
-    : ["address", ...Object.keys(SIT)].some((k) => r.sit[k]) ? '<dl class="facts">' + fact("Address", r.sit.address ? '<a href="https://www.google.com/maps/search/?api=1&amp;query=' + encodeURIComponent(r.sit.address) + '" target="_blank" rel="noopener">' + esc(r.sit.address) + '<span class="sr">, opens a map in a new tab</span></a>' : "") +
-      Object.entries(SIT).map(([k, [label]]) => fact(label, r.sit[k] ? '<span class="prose">' + esc(r.sit[k]) + "</span>" : "")).join("") + "</dl>"
-    : '<p class="sub">' + (r.asked ? "Nothing was added." : esc(who) + " has not added anything yet.") + "</p>";
-  const rates = r.status === "accepted" && r.asked && (over || !r.day || r.day <= today());
+    : told ? "<h2>What " + esc(r.sitter) + ' needs to know</h2><dl class="facts block-s">' + Object.entries(SIT).map(([k, [label]]) => fact(label, r.sit[k] ? '<span class="prose">' + esc(r.sit[k]) + "</span>" : "")).join("") + "</dl>"
+    : booked && !over && !r.asked ? "<h2>What " + esc(r.sitter) + ' needs to know</h2><p class="sub block-s">' + esc(who) + " has not added anything yet.</p>" : "";
+  const rates = booked && r.asked && (over || !r.day || r.day <= today());
   const went = rates ? '<h2>Would you hire ' + esc(r.sitter) + ' again?</h2><form id="feedback" class="block-s" novalidate>' +
       '<fieldset class="picks"><legend class="sr">Would you hire ' + esc(r.sitter) + " again?</legend>" +
       '<label><input type="radio" name="hire_again" value="true"' + (r.hire_again === true ? " checked" : "") + "><span>Yes</span></label>" +
@@ -1511,24 +1515,22 @@ async function requestPage(id) {
       field("Note to " + (role || who), '<textarea name="note" maxlength="500">' + esc(r.feedback_note) + "</textarea>", "Only " + who + " sees your answer and this note. A yes adds to " + r.sitter + "'s count of families who would hire again.") +
       '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Save</button></div></form>'
     : !r.asked && r.hire_again !== null ? "<h2>" + esc(who) + (r.hire_again ? " would hire " : " would not hire ") + esc(r.sitter) + " again</h2>" + (r.feedback_note ? '<p class="prose block-s">' + esc(r.feedback_note) + "</p>" : "") : "";
-  const name = r.status === "chat" && !r.sitter ? person(r.other) : r.sitter_id ? '<a href="/sitters/' + esc(r.sitter_id) + '">' + esc(r.sitter) + "</a>" : esc(r.sitter);
-  const panes = [["talk", "Messages", talk]].concat([["details", r.status === "chat" ? "About" : "Details", details]], sit ? [["sit", "For the sit", sit]] : [], went ? [["went", "How it went", went]] : []);
+  const beside = [went, sit].filter(Boolean).map((x, i) => "<section" + (i ? ' class="block"' : "") + ">" + x + "</section>").join("");
   return {
-    title: r.sitter || r.other.name,
-    html: '<a class="back" href="/requests">Messages</a><div class="head"><div class="who">' + (r.avatar ? avatar(r, "small") : "") + '<div><h1 class="names">' + name + '</h1><p class="lead">' +
-      esc(r.day ? fmtSpan(r) : r.sitter ? r.other.name : "") + "</p></div></div>" + markOf(r) + "</div>" + act + guest + tabs("Request", panes, rates && r.hire_again === null ? "went" : "talk"),
+    title: says,
+    html: '<a class="back" href="/bookings">Bookings</a><div class="head"><div class="who">' + (r.avatar ? avatar(r, "small") : "") + "<div><h1>" + esc(says) + '</h1><p class="lead">' + esc(fmtSpan(r)) + "</p></div></div>" + markOf(r) + "</div>" +
+      act + guest + (beside ? '<div class="split block"><section>' + details + "</section><div>" + beside + "</div></div>" : '<section class="block">' + details + "</section>") + reportButton({ request_id: r.id, account_id: r.other.id }) + blockButton(r.other, r.blocked),
     bind() {
-      bindTabs(main);
       for (const b of $$("[data-do]")) {
         b.addEventListener("click", async () => {
           const what = b.dataset.do;
           if (what === "cancel_all" && !(await confirmFirst("Cancel all " + ahead.length + " sits?", "Cancel them all"))) return;
-          if (what === "cancel" && !(await confirmFirst("Cancel this request?", "Cancel request"))) return;
+          if (what === "cancel" && !(await confirmFirst(booked ? "Cancel this sit?" : "Cancel this request?", booked ? "Cancel this sit" : "Cancel request"))) return;
           b.disabled = true;
           try {
             if (what === "cancel" || what === "cancel_all") await api("cancel_request", { id, all: what === "cancel_all" });
             else await api("decide_request", { id, accept: what === "accept" });
-            toast(what === "accept" ? "Accepted" : what === "decline" ? "Declined" : "Canceled");
+            toast(what === "accept" ? r.sitter + " is booked" : what === "decline" ? "Declined" : "Canceled");
           } catch (x) { if (!(x instanceof Halt)) toast(x.message); }
           render();
         });
@@ -1540,18 +1542,9 @@ async function requestPage(id) {
         try { await api("answer_change", { id, accept: !!b.dataset.change }); toast(b.dataset.change ? "Moved" : r.change.mine ? "Taken back" : "Kept as it was"); } catch (x) { if (!(x instanceof Halt)) toast(x.message); }
         render();
       });
-      if ($("#tell")) $("#tell").addEventListener("click", () => { const t = $("#tab-sit"); t.click(); t.focus(); });
       if ($("#move")) $("#move").addEventListener("click", () => moveDialog(r, who));
       if ($("#ics")) $("#ics").addEventListener("click", () => toCalendar(r, ahead.length > 1 ? ahead : [r]));
-      if ($("#sit")) onSubmit($("#sit"), async (v) => { await api("set_sit", { id, ...v }); toast("Saved"); });
-      const say = $("#say");
-      if (say) onSubmit(say, async (v) => {
-        if (!v.body) throw new Error("Write a message first.");
-        await api("send_message", { id, body: v.body });
-        await render();
-        const box = $("#say textarea");
-        if (box) box.focus();
-      });
+      if ($("#sit")) onSubmit($("#sit"), async (v) => { await api("set_sit", { id, ...v }); toast("Saved"); render(); });
       const fb = $("#feedback");
       if (fb) onSubmit(fb, async (v) => {
         if (!v.hire_again) throw new Error("Choose yes or no.");
@@ -1559,6 +1552,57 @@ async function requestPage(id) {
         toast("Saved");
       });
       bindReport(main);
+    },
+  };
+}
+
+// ---- messages ----
+
+const initialOf = (name) => '<span class="ava small all" aria-hidden="true"><span class="initial">' + esc(String(name || "?").trim().charAt(0).toUpperCase()) + "</span></span>";
+
+// One line for each family someone has written with.
+async function messagesPage() {
+  const { talks } = await api("talks");
+  return {
+    title: "Messages",
+    html: '<div class="head"><h1>Messages</h1></div>' + (talks.length ? '<ul class="threads">' + talks.map((t) => '<li class="thread"><a href="/messages/' + esc(t.other.id) + '">' + initialOf(t.other.name) +
+      '<span class="thread-text"><span class="thread-title">' + esc(t.other.name) + (t.unread ? ' <span class="mark new">New</span>' : "") + '</span><span class="thread-preview">' + (t.mine ? "You: " : "") + esc(t.preview) + '</span></span><span class="sub small thread-at">' + esc(fmtStamp(t.at)) + "</span></a></li>").join("") + "</ul>"
+      : '<p class="empty">No messages yet.</p>'),
+  };
+}
+
+async function talkPage(id) {
+  const d = await api("talk", { id });
+  const t = d.talk;
+  S.me.unread = d.unread;
+  drawNav();
+  const who = first(t.other.name);
+  const row = (b) => '<li><a class="hire" href="/bookings/' + esc(b.id) + '">' + (b.avatar ? avatar(b, "tiny") : "") + "<span><strong>" + esc(b.sitter) + "</strong><span>" + esc(fmtSpan(b)) + "</span></span></a>" + markOf(b) + "</li>";
+  // What a message was written with: a request, which is a link to it, or a question about a sitter.
+  const about = (a) => (!a || !a.sitter ? "" : '<p class="about-line">' + (a.booking ? '<a href="/bookings/' + esc(a.booking) + '">' + esc(a.sitter + ", " + fmtSpan(a)) + "</a>" : "About " + esc(a.sitter)) + "</p>");
+  return {
+    title: "Messages with " + t.other.name,
+    html: '<div class="chat"><a class="back" href="/messages">Messages</a><div class="head"><h1 class="names">' + person(t.other) + "</h1></div>" +
+      (t.bookings.length ? '<ul class="people talk-bookings">' + t.bookings.map(row).join("") + "</ul>" : "") +
+      (t.unconfirmed ? '<div class="note guest"><p>' + esc(who) + " has not been approved by anyone yet.</p>" + confirmButtons(t.other) + "</div>" : "") +
+      '<div class="talk" id="talk">' + (t.messages.length ? t.messages.map((m) => about(m.about) +
+        '<p class="msg' + (m.mine ? " mine" : "") + '"><span class="sr">' + (m.mine ? "You" : esc(who)) + ": </span>" + esc(m.body) + "<small>" + (m.signed ? esc(m.signed) + ", " : "") + esc(fmtStamp(m.at, true)) + "</small></p>").join("")
+        : '<p class="sub">No messages yet.</p>') + "</div>" +
+      (t.blocked ? '<p class="note">You blocked ' + esc(who) + ".</p>" : t.open ? '<form id="say" class="say" novalidate>' + field("Message", '<textarea name="body" maxlength="2000" required></textarea>') +
+        '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Send</button></div></form>' : '<p class="sub block">This conversation is closed.</p>') +
+      reportButton({ account_id: t.other.id }) + blockButton(t.other, t.blocked) + "</div>",
+    bind() {
+      bindConfirm([t.other]);
+      bindBlock(main);
+      bindReport(main);
+      const say = $("#say");
+      if (say) onSubmit(say, async (v) => {
+        if (!v.body) throw new Error("Write a message first.");
+        await api("send_message", { account_id: t.other.id, body: v.body });
+        await render();
+        const box = $("#say textarea");
+        if (box) box.focus();
+      });
     },
   };
 }
@@ -1992,7 +2036,7 @@ async function hiredPage(id) {
     bind() {
       if (!sits.length) return;
       const list = (title, some) => {
-        $("#month").innerHTML = some.length ? some.map((x) => { const h = hoursBetween(x.start, x.end); return '<li><a class="hire" href="/requests/' + esc(x.id) + '">' + avatar(x, "tiny") + "<span><strong>" + esc(x.sitter) + "</strong><span>" + esc(fmtSpan(x)) + "</span></span></a>" +
+        $("#month").innerHTML = some.length ? some.map((x) => { const h = hoursBetween(x.start, x.end); return '<li><a class="hire" href="/bookings/' + esc(x.id) + '">' + avatar(x, "tiny") + "<span><strong>" + esc(x.sitter) + "</strong><span>" + esc(fmtSpan(x)) + "</span></span></a>" +
           (h && x.rate != null ? "<span>$" + Math.round(x.rate * h) + "</span>" : "") + "</li>"; }).join("") : '<li class="sub">No sits in ' + esc(title) + "</li>";
       };
       const month = (ym, title) => list(title, mine.filter((x) => x.day.startsWith(ym)).reverse());
@@ -2555,11 +2599,10 @@ function drawNav() {
   document.body.classList.toggle("signed-in", signed);
   if (!signed) { nav.innerHTML = out ? '<a class="btn" href="/login">Log in</a>' : ""; return; }
   const at = (key) => (path === "/" + key || path.startsWith("/" + key + "/") ? ' aria-current="page"' : "");
-  const n = Number(S.me.unread) || 0;
   const initial = (S.me.called || S.me.name || S.me.email || "?").trim().charAt(0).toUpperCase();
   nav.innerHTML = '<a class="top-link wide-only" href="/saved"' + at("saved") + ' aria-label="Saved sitters">' + icon("heart") + "</a>" +
-    '<a class="top-link" href="/requests"' + at("requests") + ' aria-label="Messages' + (n ? ", " + n + " new" : "") + '">' + icon("requests") +
-    (n ? '<span class="count" aria-hidden="true">' + esc(n) + "</span>" : "") + "</a>" +
+    [["bookings", "Bookings"], ["messages", "Messages"]].map(([key, label]) => { const n = S.me.unread[key]; return '<a class="top-link" href="/' + key + '"' + at(key) + ' aria-label="' + label + (n ? ", " + n + " new" : "") + '">' + icon(key) +
+      (n ? '<span class="count" aria-hidden="true">' + esc(n) + "</span>" : "") + "</a>"; }).join("") +
     '<div class="menu"><button type="button" class="me" id="me" aria-expanded="false" aria-controls="me-list" aria-label="Your account">' + icon("menu") +
     '<span class="face" aria-hidden="true">' + esc(initial) + (BASE ? "" : '<img src="/auth/avatar" alt="" width="36" height="36">') + "</span></button>" +
     '<div class="menu-list" id="me-list" hidden><p class="menu-name">' + esc(S.me.called || S.me.name || S.me.email) + "</p>" +
@@ -2601,7 +2644,9 @@ function show(view) {
 
 const ROUTES = [
   [/^\/sitters$/, sittersPage], [new RegExp("^/sitters/" + ID + "(?:/(refer))?$"), sitterPage], [/^\/s\/([0-9A-Za-z]{16})$/, openLinkPage],
-  [/^\/requests$/, requestsPage], [new RegExp("^/requests/" + ID + "$"), requestPage],
+  [/^\/bookings$/, bookingsPage], [new RegExp("^/bookings/" + ID + "$"), bookingPage], [/^\/messages$/, messagesPage], [new RegExp("^/messages/" + ID + "$"), talkPage],
+  // Where both were together, for emails and calendars that still say so.
+  [/^\/requests$/, () => go("/bookings", true)], [new RegExp("^/requests/" + ID + "$"), (id) => go("/bookings/" + id, true)],
   [/^\/family$/, familyPage], [/^\/family\/new$/, () => sitterFormPage()], [new RegExp("^/family/" + ID + "$"), availabilityPage],
   [new RegExp("^/family/" + ID + "/edit/([a-z]+)$"), sitterFormPage], [/^\/hired$/, () => hiredPage()], [new RegExp("^/hired/" + ID + "$"), hiredPage], [/^\/welcome$/, welcomePage],
   [/^\/saved$/, savedPage], [/^\/account$/, accountPage], [/^\/invites$/, invitesPage], [/^\/people$/, () => go("/invites", true)],
@@ -2680,7 +2725,7 @@ if (BASE) {
   // A made up parent has answered. The page is drawn again unless something is being written on it.
   document.addEventListener("demo", async (e) => {
     toast("Your request was accepted");
-    if (here() === "/requests/" + e.detail && !$("dialog[open]") && !($("#say textarea") || {}).value) return render(true);
+    if (/^\/(bookings|messages)/.test(here()) && !$("dialog[open]") && !($("#say textarea") || {}).value) return render(true);
     await loadMe();
     drawNav();
   });

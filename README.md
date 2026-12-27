@@ -75,10 +75,12 @@ sends. Nothing else needs to be installed. The data resets when it stops.
   whether an adult will be home, and any animals. The sitter's parent
   accepts or declines. The two parents message each other, and see each
   other's phone number once accepted. A sit that is over stays on record.
-* **Messages** come in tabs: waiting, upcoming, chats and past, with a
-  filter for a member who hires or has several sitters.
-* **Messages.** A parent can also write to another parent without asking
-  for a date.
+* **Bookings** are every sit asked for, in tabs: waiting, upcoming and
+  past, with a filter for a member who hires or has several sitters. Each
+  has a page with the date, time, price, kids, address, how the sitter gets
+  home, and a question to answer: can Maya babysit?
+* **Messages** are one conversation with each family, with links to the
+  bookings between them. A parent can write without asking for a date.
 * **A link to share.** Each sitter has one. Someone new makes an account
   and lands on that sitter's page. The student's parent confirms or
   declines each one. Until then they see no other sitters, and a request
@@ -91,7 +93,7 @@ sends. Nothing else needs to be installed. The data resets when it stops.
 * **Invitations.** Invite by email, see who has joined and how many
   invitations are left today, and find who is already here from Google
   contacts, a phone's contacts or a contacts file.
-* **The top** is a heart for Saved, Messages with the number new, and the
+* **The top** is a heart for Saved, Bookings and Messages with the number new, and the
   member's picture, from Gravatar when they have one, which opens their
   menu.
 * **Schools** are offered by distance from a parent's ZIP code. One that is
@@ -282,7 +284,7 @@ Built to WCAG 2.1 AA, and checked on every page by `npm run a11y`:
 
 ## Phones
 
-* The top holds two things on a phone: Messages and the member's picture,
+* The top holds three things on a phone: Bookings, Messages and the member's picture,
   which opens the menu. The search bar is one line until tapped.
 * Fields ask for the right keyboard and offer autofill: email, phone,
   one time code, name.
@@ -339,4 +341,4 @@ By the OWASP Top 10:
 * The yearly fee for families who hire
 * Changing an email address
 * Limiting a sitter to certain streets. Distance and ZIP codes are built.
-* Notifications on a phone. Email and the number on Messages are what there is
+* Notifications on a phone. Email and the numbers on Bookings and Messages are what there is

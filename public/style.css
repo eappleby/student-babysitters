@@ -490,6 +490,10 @@ form .actions { margin-top: 20px; }
 .msg { max-width: min(520px, 86%); padding: 10px 14px; border-radius: 16px; background: var(--wash); align-self: flex-start; white-space: pre-line; overflow-wrap: anywhere; }
 .msg.mine { align-self: flex-end; background: var(--teal-wash); }
 .msg small { display: block; color: var(--ink-2); font-size: 0.875rem; margin-top: 4px; }
+.about-line { align-self: center; margin-top: 10px; color: var(--ink-2); font-size: 0.9375rem; text-align: center; }
+.chat { max-width: 720px; margin: 0 auto; }
+.talk-bookings { margin-bottom: 24px; }
+.initial { font-size: 1.25rem; font-weight: 700; }
 .say { margin-top: 16px; }
 .say textarea { min-height: 80px; }
 
@@ -579,7 +583,7 @@ td .btn { padding: 0 14px; }
 }
 @media (max-width: 759px) {
   .thread a { grid-template-columns: 56px minmax(0, 1fr); align-items: start; }
-  .thread .mark:not(.new) { grid-column: 2; justify-self: start; }
+  .thread .mark:not(.new), .thread-at { grid-column: 2; justify-self: start; }
   .tabs button { padding: 0 12px; }
   .choices:not(.small) .choice-in { flex-direction: row; align-items: center; }
   .choices:not(.small) .choice-pic { flex: none; width: 88px; height: 88px; }

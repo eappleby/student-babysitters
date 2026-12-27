@@ -57,7 +57,7 @@ export function letter(env, site, m) {
   const subjectFrom = oneLine(m.from, 80) || "A parent";
   const about = oneLine(m.sitter, 40);
   const school = oneLine(m.school, 120);
-  const thread = "/requests/" + encodeURIComponent(String(m.id || ""));
+  const thread = "/bookings/" + encodeURIComponent(String(m.id || ""));
   switch (m.kind) {
     case "invite":
       return { to, subject: subjectFrom + " invited you to Student Babysitters",
@@ -71,7 +71,7 @@ export function letter(env, site, m) {
         "Sign in", "/login?token_hash=" + encodeURIComponent(m.hash), "If you did not ask to sign in, you can ignore this email.") };
     case "joined":
       return { to, subject: "Do you know " + subjectFrom + "?",
-        html: page(site, [from + " signed up from the link you shared for " + sitter + ". Do you know them?", "If you do, confirm them so they can hire " + sitter + ". If not, decline."], "Confirm or decline", "/requests") };
+        html: page(site, [from + " signed up from the link you shared for " + sitter + ". Do you know them?", "If you do, confirm them so they can hire " + sitter + ". If not, decline."], "Confirm or decline", "/bookings") };
     case "waiting":
       return { to, subject: "Do you know " + subjectFrom + "?",
         html: page(site, [from + " would like to join Student Babysitters." + (school ? " They say they are a parent at " + esc(school) + "." : "") + " Do you know them?",
@@ -120,10 +120,10 @@ export function letter(env, site, m) {
         html: page(site, [from + " cannot make the change. " + sitter + " will still babysit on " + whenOf(m) + "."], "See the details", thread) };
     case "left":
       return { to, subject: about + "'s sit is canceled",
-        html: page(site, [from + " deleted their account. " + sitter + " will not babysit on " + whenOf(m) + (m.repeats ? ", or on any later date you had planned" : "") + "."], "Open Messages", "/requests") };
+        html: page(site, [from + " deleted their account. " + sitter + " will not babysit on " + whenOf(m) + (m.repeats ? ", or on any later date you had planned" : "") + "."], "Open Bookings", "/bookings") };
     case "message":
       return { to, subject: subjectFrom + " sent a message" + (sitter ? " about " + about : ""),
-        html: page(site, [from + " sent you a message" + (sitter ? " about " + sitter : "") + "."], "Read the message", thread) };
+        html: page(site, [from + " sent you a message" + (sitter ? " about " + sitter : "") + "."], "Read the message", "/messages/" + encodeURIComponent(String(m.from_id || ""))) };
     case "looks":
       return { to, subject: subjectFrom + " has looked at a lot of students today",
         html: page(site, [from + " opened 200 lists and pages today, the most allowed. If you do not know why, suspend their account."], "Open Admin", "/admin/people") };

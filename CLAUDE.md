@@ -144,7 +144,9 @@ Later that day:
 
 * Sitting alone goes without saying. Only Mother's Helper and Student +
   Parent are named.
-* Messages in tabs, with the students' avatars, a filter by student and by
+* Bookings and messages on pages of their own. What accepting does has to be
+  plain, with every detail there (2026-12-26).
+* Bookings in tabs, with the students' avatars, a filter by student and by
   hiring, and no parents' names in the list. Past sits cannot be canceled.
 * Kids by age on a sitter's page, as in the search. A request that lays
   out the date, time and price first, then the message, whether an adult
@@ -201,7 +203,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 22.
+See ADR 8 to ADR 23.
 
 ## Architecture
 
@@ -301,7 +303,7 @@ has a case for each rule. Add a case with any new rule.
   and are for admins and for a name given on purpose. See ADR 22.
 * `referral_asks` is who was asked for a referral. `sbs_asks()` gives a
   member their own open ones. Those and the parents waiting to be
-  confirmed count in the number on Messages, all from `sbs_unread()`.
+  confirmed count in the number on Bookings, all from `sbs_new()`.
 * Inviting an address that is already a member makes no invitation. It adds
   that member to the inviter's private `connections`, so nobody can put
   their name on a stranger's page.
@@ -322,8 +324,14 @@ has a case for each rule. Add a case with any new rule.
 * A row in `requests` with status `chat` is a conversation with no date
   asked for, started by `sbs_message_parent()` about a sitter or to a
   parent alone. Writing again goes into the same one. It cannot be accepted
-  or declined, shares no phone number, and is never counted as a sit. The
-  menu calls requests and chats together Messages, at `/requests`.
+  or declined, shares no phone number, and is never counted as a sit.
+* **Bookings and messages are apart.** `/bookings` is requests with a date,
+  `/messages/<account>` is all that two families wrote, whichever request it
+  was written on (`sbs_talk()`). `state_at` and the `seen` columns are the
+  booking's, moved by `sbs_touch()`. The `read` columns are for messages
+  alone. A booking counts at the top until it is seen, and until answered
+  when it needs an answer. The note with a request is one written in the
+  same moment as it, and counts as part of the booking. See ADR 23.
 * The search, `sbs_sitters()`, takes where, when and who. It leaves a
   sitter out when they watch fewer kids or not those ages, when the
   address is outside their area (`sbs_in_area()`: within `travel_miles` of
@@ -380,7 +388,7 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
 * The look follows Airbnb, as Evan asked: white, thin lines, a lot of
   room. The search bar has three parts, Where, When and Who, each opening
   a panel under it. Then a row of filter chips, then tiles.
-* The top is the name, a heart for Saved, a speech bubble for Messages
+* The top is the name, a heart for Saved, a calendar for Bookings, a speech bubble for Messages
   with the number new, and the member's picture, which opens their menu.
   `drawNav()` builds it. While the menu is open `main` is inert. There is
   no bar along the bottom of a phone any more. See ADR 8.
@@ -398,7 +406,7 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   parent's words from `quote` or else the start of `about`, the hours in
   `free` when a date was searched, and the price. Not the sitter's parent,
   the schools or the skills. See ADR 10.
-* `boxOf()` puts a request in one of the four tabs of Messages, and
+* `boxOf()` puts a request in one of the three tabs of Bookings, and
   `stateOf()` names its state. `tabs()` with `bindTabs()` is the one tab
   control, `stepper()` the one plus and minus, for kids and animals.
 * Adding and changing a sitter is `sitterFormPage()`, one page for each

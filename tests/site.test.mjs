@@ -329,7 +329,7 @@ test("a request is between two parents and nobody else", async () => {
   assert.equal(seen.other.name, "Hannah Goldberg");
   assert.equal(seen.phone, "", "no phone number before it is accepted");
   assert.equal(seen.rate, 21, "18 an hour for one kid and 3 more for the second");
-  assert.equal(seen.messages.length, 1);
+  assert.ok(seen.note, "what she wrote with it");
   assert.equal((await dana.api("decide_request", { id, accept: true })).status, 200);
   seen = (await hannah.api("request", { id })).data.request;
   assert.equal(seen.status, "accepted");
@@ -349,16 +349,37 @@ test("messages mark the other parent's list, with one email for a run of them", 
   const w = await makeWorld();
   const hannah = await signedIn(w, "hannah@example.com");
   const marcus = await signedIn(w, "marcus@example.com");
-  assert.equal((await marcus.get("/auth/me")).data.me.unread, 1);
-  const id = (await marcus.api("requests")).data.requests[0].id;
-  assert.equal((await marcus.api("request", { id })).data.unread, 0);
+  const news = async (b) => (await b.get("/auth/me")).data.me.unread;
+  assert.deepEqual(await news(marcus), { bookings: 1, messages: 0 }, "a request is a booking, and its note is read there");
+  const { id, other } = (await marcus.api("requests")).data.requests[0];
+  // Looking is not answering, so it goes on counting.
+  assert.deepEqual((await marcus.api("request", { id })).data.unread, { bookings: 1, messages: 0 });
   const before = w.outbox.length;
-  await marcus.api("send_message", { id, body: "She is free." });
-  await marcus.api("send_message", { id, body: "I can drop her off." });
+  await marcus.api("send_message", { account_id: other.id, body: "She is free." });
+  await marcus.api("send_message", { account_id: other.id, body: "I can drop her off." });
   assert.equal(w.outbox.length, before + 1);
-  const row = (await hannah.api("requests")).data.requests.find((r) => r.id === id);
-  assert.equal(row.unread, true);
-  assert.equal(row.preview, "I can drop her off.");
+  assert.match(w.outbox.at(-1).plain, /\/messages\/acct_/);
+  // Messages do not touch the booking, and the booking does not read the messages.
+  assert.deepEqual(await news(hannah), { bookings: 0, messages: 1 });
+  assert.equal((await hannah.api("requests")).data.requests.find((r) => r.id === id).unread, false);
+  await hannah.api("request", { id });
+  assert.equal((await news(hannah)).messages, 1);
+  const line = (await hannah.api("talks")).data.talks[0];
+  assert.deepEqual([line.other.name, line.preview, line.mine, line.unread], ["Marcus C.", "I can drop her off.", false, true]);
+  const { talk, unread } = (await hannah.api("talk", { id: line.other.id })).data;
+  assert.equal(unread.messages, 0);
+  assert.deepEqual([talk.messages.length, talk.messages[0].about.booking, talk.messages[1].about, talk.bookings[0].id], [3, id, null, id]);
+  // The answer is news on the booking alone.
+  await marcus.api("decide_request", { id, accept: true });
+  assert.deepEqual([await news(hannah), (await news(marcus)).bookings], [{ bookings: 1, messages: 0 }, 0]);
+  await hannah.api("request", { id });
+  assert.equal((await news(hannah)).bookings, 0);
+  // Nobody else has this conversation, and a stranger to both has none.
+  const dana = await signedIn(w, "dana@example.com");
+  const tomas = await signedIn(w, "tomas@example.com");
+  assert.doesNotMatch(JSON.stringify((await dana.api("talks")).data), /drop her off/);
+  assert.equal((await tomas.api("talk", { id: line.other.id })).status, 404);
+  assert.equal((await tomas.api("send_message", { account_id: other.id, body: "Hi" })).status, 404);
 });
 
 test("one parent can write to another without asking for a date", async () => {
@@ -377,7 +398,8 @@ test("one parent can write to another without asking for a date", async () => {
   assert.deepEqual([seen.status, seen.sitter, seen.other.name, seen.phone], ["chat", "Eli", "Priya Shah", ""]);
   assert.equal((await tomas.api("send_message", { id, body: "Most of them." })).status, 200);
   assert.equal((await priya.api("message_parent", { sitter_id: eli, body: "Thank you." })).data.id, id, "the same conversation");
-  assert.equal((await priya.api("request", { id })).data.request.messages.length, 3);
+  assert.equal((await priya.api("talk", { id: await accountId(w, "tomas@example.com") })).data.talk.messages.length, 3);
+  assert.ok(!(await priya.api("requests")).data.requests.some((r) => r.id === id), "and it is no booking");
   // Nobody else reads it, nothing in it can be accepted, and it is not a sit.
   assert.equal((await hannah.api("request", { id })).status, 404);
   assert.equal((await tomas.api("decide_request", { id, accept: true })).status, 404);
@@ -953,7 +975,7 @@ test("a parent asks people they know for a referral", async () => {
   const evan = await signedIn(w, ADMIN_EMAIL);
   assert.equal((await evan.api("ask_referral", { id: maya, account_id: await accountId(w, "dana@example.com") })).status, 404, "only their own sitter");
 
-  const before = (await evan.get("/auth/me")).data.me.unread;
+  const before = (await evan.get("/auth/me")).data.me.unread.bookings;
   assert.equal((await dana.api("ask_referral", { id: maya, account_id: await accountId(w, ADMIN_EMAIL) })).status, 200);
   const mail = w.outbox.at(-1);
   assert.equal(mail.to, ADMIN_EMAIL);
@@ -961,7 +983,7 @@ test("a parent asks people they know for a referral", async () => {
   const n = w.outbox.length;
   assert.equal((await dana.api("ask_referral", { id: maya, account_id: await accountId(w, ADMIN_EMAIL) })).data.again, true);
   assert.equal(w.outbox.length, n, "asked once, emailed once");
-  assert.equal((await evan.get("/auth/me")).data.me.unread, before + 1);
+  assert.equal((await evan.get("/auth/me")).data.me.unread.bookings, before + 1);
   assert.deepEqual((await evan.api("requests")).data.asks.map((a) => a.sitter), ["Maya"]);
   await evan.api("recommend", { sitter_id: maya, relation: "neighbor", note: "Kind." });
   assert.equal((await evan.api("requests")).data.asks.length, 0);
@@ -974,7 +996,7 @@ test("a parent asks people they know for a referral", async () => {
   assert.equal(me.by_link, false);
   assert.equal(me.start, "/sitters/" + maya + "/refer");
   await bell.api("decline_ask", { id: maya });
-  assert.equal((await bell.get("/auth/me")).data.me.unread, 0);
+  assert.equal((await bell.get("/auth/me")).data.me.unread.bookings, 0);
 });
 
 test("a range of dates is set at once, on the days chosen", async () => {
@@ -1046,9 +1068,9 @@ test("a parent turned away loses the page and cannot come back by the link", asy
   await b.post("/auth/verify", { email: "new@example.com", code: w.otps.get("new@example.com").code });
   await b.api("update_account", { name: "Nina New" });
   const { id } = (await b.api("send_request", { sitter_id: leo, day: saturday(), start: "18:00", end: "21:00", who: { school: 1 } })).data;
-  const before = (await dana.get("/auth/me")).data.me.unread;
+  const before = (await dana.get("/auth/me")).data.me.unread.bookings;
   const who = (await dana.api("requests")).data.joined[0].id;
-  assert.equal((await dana.api("confirm", { id: who })).data.unread, before - 2, "the request and the person are both answered");
+  assert.equal((await dana.api("confirm", { id: who })).data.unread.bookings, before - 2, "the request and the person are both answered");
   assert.equal((await b.api("request", { id })).data.request.status, "declined");
   assert.equal((await b.api("sitter", { id: leo })).status, 404);
   assert.equal((await b.api("open_link", { token })).data.reason, "link");

@@ -149,7 +149,12 @@ function lines() {
   }
   return [...seen.values()];
 }
-const unread = () => requests.filter((r) => !r.seen).length;
+const isOver = (r) => r.day < dayFrom(0);
+const other = (r) => (r.from === ME ? r.to : r.from);
+const needs = (r) => !isOver(r) && ((r.to === ME && r.status === "sent") || (r.change && r.change.by !== ME));
+const unread = () => ({ bookings: new Set(requests.filter((r) => r.status !== "chat" && (!talk(r).seen || needs(r))).map((r) => talk(r))).size, messages: new Set(requests.filter((r) => r.unheard).map(other)).size });
+/** Every message with a parent, with the request each was written on. */
+const written = (a) => requests.filter((r) => other(r) === a).flatMap((r) => r.messages.map((m, i) => ({ ...m, r, opens: i === 0 }))).sort(byNew).reverse();
 const parties = (r) => ({ asked: r.from === ME, other: personOf(r.from === ME ? r.to : r.from) });
 const faceOf = (r) => (r.sitter ? { sitter: r.sitter.first_name, sitter_id: r.sitter.id, avatar: r.sitter.avatar, color: r.sitter.color } : { sitter: "", sitter_id: null, avatar: null, color: null });
 const mineRequest = (key) => { const r = requests.find((x) => x.id === key); if (!r) throw new No("That is no longer here.", 404); return r; };
@@ -157,7 +162,7 @@ function say(r, by, body) {
   const m = { id: id("mesg"), by, at: new Date().toISOString(), body };
   r.messages.push(m);
   r.last = m.at;
-  r.seen = by === ME;
+  r.unheard = by !== ME;
 }
 
 const notHere = () => { throw new No("Nothing is sent from the demo. Join to use this."); };
@@ -190,15 +195,15 @@ const HANDLE = {
       recommendations: [...s.recs].sort(byNew).map((r) => ({ id: r.id, author: personOf(r.author), relation: r.relation, note: r.note, at: r.at, mine: r.author === ME })) } };
   },
   save(p) { find(p.sitter_id); saved[p.on ? "add" : "delete"](p.sitter_id); return { saved: !!p.on }; },
-  requests: () => ({ asks: [], joined: [], requests: lines().map((r) => ({ id: r.id, ...faceOf(r), ...parties(r), day: r.day, start: r.start, end: r.end, status: r.status, last_at: talk(r).last, more: r.more,
-    change: r.change ? (r.change.by === ME ? "mine" : "theirs") : null, preview: talk(r).messages.length ? talk(r).messages[talk(r).messages.length - 1].body.slice(0, 90) : null, unread: !talk(r).seen })) }),
+  requests: () => ({ asks: [], joined: [], requests: lines().filter((r) => r.status !== "chat").map((r) => ({ id: r.id, ...faceOf(r), ...parties(r), day: r.day, start: r.start, end: r.end, status: r.status, last_at: talk(r).last, more: r.more,
+    change: r.change ? (r.change.by === ME ? "mine" : "theirs") : null, unread: !talk(r).seen })) }),
   request(p) {
     const r = mineRequest(p.id);
     const t = talk(r);
     t.seen = true;
     const who = parties(r);
     return { unread: unread(), request: { id: r.id, ...faceOf(r), ...who, at: r.at, day: r.day, start: r.start, end: r.end, who: r.who, kids: r.kids, pets: r.pets, rate: r.rate, status: r.status, phone: r.status === "accepted" ? byId(who.other.id).phone : null,
-      messages: t.messages.map((m) => ({ id: m.id, at: m.at, body: m.body, mine: m.by === ME, signed: "" })),
+      note: t.messages.length && t.messages[0].by === t.from ? t.messages[0].body : "", needs_ride: r.sitter ? r.sitter.needs_ride : null, level: r.sitter ? r.sitter.level : null,
       blocked: blocked.has(who.other.id), change: r.change ? { mine: r.change.by === ME, day: r.change.day, start: r.change.start, end: r.change.end } : null,
       sit: r.day && (r.from === ME || r.status === "accepted") ? { ...r.info, address: r.address } : null, dates: r.series ? together(r).map((x) => ({ id: x.id, day: x.day, start: x.start, end: x.end, status: x.status })) : [], confirmed: false, parent_is: r.sitter && who.asked ? r.sitter.parent_is : null, hire_again: r.hire_again, parent_home: r.parent_home, feedback_note: r.feedback_note } };
   },
@@ -224,6 +229,7 @@ const HANDLE = {
     setTimeout(() => {
       if (r.status !== "sent") return;
       for (const x of all) if (x.status === "sent") x.status = "accepted";
+      r.seen = false;
       say(r, s.parent, "Yes, " + s.first_name + " can do it. See you then!");
       document.dispatchEvent(new CustomEvent("demo", { detail: r.id }));
     }, 5000);
@@ -239,9 +245,26 @@ const HANDLE = {
       requests.push(r);
     }
     say(r, ME, p.body);
-    return { id: r.id };
+    return { id: r.id, with: to.id };
   },
-  send_message(p) { say(talk(mineRequest(p.id)), ME, p.body); return {}; },
+  send_message(p) {
+    const r = requests.filter((x) => other(x).id === p.account_id && ["sent", "accepted", "chat"].includes(x.status)).sort((a, b) => talk(b).last.localeCompare(talk(a).last))[0];
+    if (!r) throw new No("This request is closed.");
+    say(talk(r), ME, p.body);
+    return {};
+  },
+  talks: () => ({ talks: Object.values(people).map((a) => [a, written(a).pop()]).filter(([, m]) => m).sort((x, y) => byNew(x[1], y[1]))
+    .map(([a, m]) => ({ other: personOf(a), at: m.at, mine: m.by === ME, preview: m.body.slice(0, 240), unread: requests.some((r) => other(r) === a && r.unheard) })) }),
+  talk(p) {
+    const a = byId(p.id);
+    const all = requests.filter((r) => other(r) === a);
+    if (!a || !all.length) throw new No("That is no longer here.", 404);
+    for (const r of all) r.unheard = false;
+    return { unread: unread(), talk: { other: personOf(a), blocked: blocked.has(a.id), open: all.some((r) => ["sent", "accepted", "chat"].includes(r.status)), unconfirmed: false,
+      bookings: all.filter((r) => ["sent", "accepted"].includes(r.status) && !isOver(r)).sort((x, y) => x.day.localeCompare(y.day)).map((r) => { const f = faceOf(r);
+        return { id: r.id, sitter: f.sitter, avatar: f.avatar, color: f.color, asked: r.from === ME, day: r.day, start: r.start, end: r.end, status: r.status, change: r.change ? (r.change.by === ME ? "mine" : "theirs") : null }; }),
+      messages: written(a).map((m) => ({ id: m.id, mine: m.by === ME, body: m.body, at: m.at, signed: "", about: m.opens ? { sitter: faceOf(m.r).sitter, booking: m.r.status === "chat" ? null : m.r.id, day: m.r.day, start: m.r.start, end: m.r.end } : null })) } };
+  },
   decide_request(p) { const r = mineRequest(p.id); r.status = p.accept ? "accepted" : "declined"; return {}; },
   cancel_request(p) {
     const r = mineRequest(p.id);

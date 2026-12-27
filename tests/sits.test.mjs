@@ -102,8 +102,8 @@ test("sits that repeat are one request, one conversation and one answer", async 
   assert.deepEqual(r.dates.map((x) => x.status), ["accepted", "declined", "accepted"]);
   const last = r.dates[2].id;
   await ok(priya, "send_message", { id: last, body: "Thank you" });
-  assert.deepEqual((await ok(dana, "request", { id: sent.id })).request.messages.map((m) => m.body), ["Every Saturday?", "Thank you"]);
-  assert.equal((await ok(priya, "request", { id: last })).request.messages.length, 2);
+  assert.deepEqual((await ok(dana, "talk", { id: (await ok(dana, "request", { id: sent.id })).request.other.id })).talk.messages.map((m) => m.body).slice(-2), ["Every Saturday?", "Thank you"]);
+  assert.equal((await ok(priya, "request", { id: last })).request.note, "Every Saturday?");
   assert.equal((await ok(dana, "requests")).requests.filter((x) => x.unread).length, 0);
   await ok(priya, "cancel_request", { id: sent.id });
   assert.equal((await ok(priya, "request", { id: last })).request.status, "accepted", "one date alone");
@@ -199,7 +199,7 @@ test("a second parent signs in to the same account, hears what the first does, a
   const [id, to] = await mail();
   assert.deepEqual(to, ["dana", "sam"]);
   await ok(sam, "send_message", { id, body: "He is free", _by: "dana@example.com" });
-  assert.deepEqual((await ok(priya, "request", { id })).request.messages.map((m) => [m.body, m.signed]), [["He is free", "Sam Rivera"]]);
+  assert.deepEqual((await ok(priya, "talk", { id: (await ok(priya, "request", { id })).request.other.id })).talk.messages.slice(-1).map((m) => [m.body, m.signed]), [["He is free", "Sam Rivera"]]);
   await no(sam, "delete_account", {}, "owner");
   await no(sam, "add_partner", { name: "X", email: "x@example.net" }, "owner");
   await no(sam, "delete_account", { _by: "dana@example.com" }, "owner");

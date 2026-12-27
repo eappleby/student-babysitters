@@ -145,4 +145,5 @@ begin
   insert into account_schools (account_id, school_id) select tomas, id from schools where name = 'Parkside Elementary';
   insert into reports (reporter_id, sitter_id, reason, created_at) values
     (hannah, eli, 'The page says CPR trained, but his dad told me the class is next month.', now() - interval '6 hours');
+  update requests set state_at = last_at, state_by = last_by, from_seen_at = from_read_at, to_seen_at = to_read_at;
 end $$;

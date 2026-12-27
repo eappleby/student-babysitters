@@ -76,12 +76,8 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click("#ask");
   await page.click("dialog label:has(input[name=animals][value=no])");
   await page.click("dialog button[type=submit]");
-  await page.waitForSelector(".status.accepted", { timeout: 15000 });
+  await page.waitForSelector("#ics", { timeout: 15000 });
   await check("demo-accepted");
-  await page.click("#tab-sit");
-  await check("demo-for-the-sit");
-  await page.click("#tab-details");
-  await check("demo-details");
   await page.click("#move");
   await check("demo-move");
   await page.click("dialog [data-close]");
@@ -234,7 +230,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await check("sitter-recommend");
   await page.keyboard.press("Escape");
   // Leah asked Priya for a referral for Nora.
-  await open("/requests");
+  await open("/bookings");
   if (size === "phone" || (await page.$(".asks"))) {
     await check("requests-asked");
     await page.click(".asks a.primary");
@@ -251,22 +247,25 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click("dialog button[type=submit]");
   await page.waitForSelector("#talk .msg");
   await check("message");
-  await open("/requests");
-  await check("requests");
+  await open("/messages");
+  await page.waitForSelector(".thread");
+  await check("messages");
+  await open("/bookings");
+  await check("bookings");
   await page.click("#tab-upcoming");
-  await check("requests-upcoming");
+  await check("bookings-upcoming");
   await page.click("#pane-upcoming .thread a >> nth=0");
-  await page.waitForSelector(".status");
-  await check("request-accepted");
-  await page.click("#tab-details");
-  await check("request-details");
-  await open("/requests");
+  await page.waitForSelector(".facts");
+  await check("booking-accepted");
+  await page.click(".btn >> text=Message");
+  await page.waitForSelector("#talk .msg");
+  await check("talk");
+  await open("/bookings");
   await page.click("#tab-past");
-  await check("requests-past");
+  await check("bookings-past");
   await page.click("#pane-past .thread a:has(.mark.done) >> nth=0");
-  await page.waitForSelector("#tab-went");
-  await page.click("#tab-went");
-  await check("request-past");
+  await page.waitForSelector("#feedback");
+  await check("booking-past");
   if (await page.$("[data-do=cancel]")) problems.push(size + ": a past sit can be canceled");
   await open("/invites");
   // A contacts file: one person who is here, one who is not.
@@ -386,11 +385,11 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await as("dana@example.com");
   await open("/invites");
   await check("invites-came");
-  await open("/requests");
+  await open("/bookings");
   await page.waitForSelector("[data-confirm]");
   await check("requests-confirm");
-  await page.click("#tab-chats");
-  await page.click("#pane-chats .thread a:has-text('Sundays')");
+  await open("/messages");
+  await page.click(".thread a:has-text('Sundays')");
   await page.waitForSelector("[data-confirm]");
   await check("request-guest");
   await page.click("[data-confirm]");
@@ -405,14 +404,14 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await check("member");
 
   await as("marcus@example.com");
-  await open("/requests");
+  await open("/bookings");
   await page.click("#pane-waiting .thread a >> nth=0");
   await page.waitForSelector(".status");
   await check("request-to-answer");
 
   // Dana hires and has two sitters, so she can look at one at a time.
   await as("dana@example.com");
-  await open("/requests");
+  await open("/bookings");
   await page.waitForSelector("[data-view]");
   await page.click("[data-view] >> text=Leo");
   await check("requests-filtered");

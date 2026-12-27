@@ -42,6 +42,8 @@ const ACTIONS = new Map(Object.entries({
   offer_lead: "sbs_offer_lead",
   requests: "sbs_requests",
   request: "sbs_request",
+  talks: "sbs_talks",
+  talk: "sbs_talk",
   hired: "sbs_hired",
   send_request: "sbs_send_request",
   decide_request: "sbs_decide_request",
