@@ -2,7 +2,7 @@
 
 Date: 2026-12-27
 
-Status: accepted by Evan
+Status: accepted by Evan. ADR 42 replaces the first point
 
 ## Decision
 

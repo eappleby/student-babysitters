@@ -337,7 +337,7 @@ form .actions { margin-top: 20px; }
 .chip[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); background: var(--wash); }
 .chip .icon { width: 20px; height: 20px; }
 .chip .count { background: var(--ink); min-width: 22px; height: 22px; }
-.tally { padding: 20px 0 16px; font-weight: 600; }
+#rows { margin-top: 20px; }
 .people li:has(.kid-does) { flex-wrap: nowrap; }
 .kid-does { display: flex; gap: 16px; }
 

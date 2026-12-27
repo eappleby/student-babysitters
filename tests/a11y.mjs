@@ -64,11 +64,16 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click(".hero-card a[href='/demo']");
   await page.waitForSelector(".tile");
   await check("demo-sitters");
-  // A Mother's Helper is offered once a parent will be home.
-  if (await page.$('.tile >> text=June')) problems.push(size + ": a Mother's Helper is listed before a parent says they will be home");
-  await page.click(".chip >> text=A parent will be home");
+  // The buttons over the results only ever narrow them. A Mother's Helper is listed with the rest, and their page asks for a parent at home.
+  const everyone = (await page.$$(".tile")).length;
   await page.waitForSelector(".tile >> text=June");
-  await check("demo-parent-home");
+  await page.click(".chip >> text=Mother's Helper");
+  await check("demo-helpers");
+  if ((await page.$$(".tile")).length >= everyone) problems.push(size + ": a button over the results did not narrow them");
+  await page.click(".tile-top a >> text=June");
+  await page.waitForSelector("#b-home:not(:checked)");
+  await page.goBack();
+  await page.click('.chip[aria-pressed="true"]');
   await page.click(".tile-top a >> text=Theo");
   await page.waitForSelector("#cal button:not([disabled])");
   await check("demo-sitter");

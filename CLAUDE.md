@@ -200,7 +200,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 41.
+See ADR 8 to ADR 42.
 
 ## Architecture
 
@@ -248,8 +248,9 @@ See ADR 8 to ADR 41.
   log and never what was typed. The demo makes up its own list.
 * A start and an end chosen together are `start` and `end` in one form, or
   `s1` and `e1` in a `.dayrow`: one listener keeps the ends after the start.
-* `S.q.home` is a parent saying they will be home. `pick()` in
-  `sittersPage()` leaves Mother's Helpers out without it, and their page asks.
+* The buttons over the results are filters and only ever narrow them. A
+  Mother's Helper is listed with the rest, and `#b-home` on their page has to
+  be ticked before a request. See ADR 42.
 * Repeat sits are off in the pages and still whole in the database: a
   `repeat` in `send_request`, `requests.series`. `sitters.about` is kept and
   shown nowhere. See ADR 38.

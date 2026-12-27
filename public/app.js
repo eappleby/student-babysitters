@@ -16,7 +16,7 @@ const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 // q is the search a parent last ran: where, when and who. The sitter's page
 // picks it up. f is the filters over its results.
 const S = { me: null, admin: false, turnstile: null, down: "", signin: null,
-  q: { where: "", day: "", start: "", end: "", home: false, touched: false, who: { infant: 0, toddler: 0, preschool: 0, school: 0, older: 0 } },
+  q: { where: "", day: "", start: "", end: "", touched: false, who: { infant: 0, toddler: 0, preschool: 0, school: 0, older: 0 } },
   box: { tab: "", who: "" },
   f: noFilters() };
 let turn = 0;
@@ -982,7 +982,6 @@ function queryString(q) {
   for (const k of ["where", "day", "start", "end"]) if (q[k]) p.set(k, q[k]);
   for (const k of Object.keys(q.who)) if (q.who[k]) p.set(k, q.who[k]);
   if (q.touched && !kidsOf(q)) p.set("kids", "0");
-  if (q.home) p.set("home", "1");
   const s = p.toString();
   return s ? "?" + s : "";
 }
@@ -993,12 +992,10 @@ function readQuery(q, url) {
   q.start = get("start", /^\d\d:\d\d$/);
   q.end = get("end", /^\d\d:\d\d$/);
   for (const k of Object.keys(q.who)) q.who[k] = Math.min(6, Math.max(0, parseInt(url.get(k), 10) || 0));
-  q.home = url.has("home");
   q.touched = url.has("kids") || total(q.who) > 0;
   usualKids(q);
 }
 
-const HOME_SAYS = "A parent will be home the whole time";
 /** The search bar: three parts that each open a panel, and a button. It edits S.q and goes to the results. */
 function searchBar() {
   const q = S.q;
@@ -1015,7 +1012,7 @@ function searchBar() {
     field("Start", '<select name="start"><option value="">Any time</option>' + startOptions(q.start) + "</select>") +
     field("End", '<select name="end"><option value="">Any time</option>' + endOptions(q.end, q.start) + "</select>") +
     '</div><div class="actions"><button type="button" class="linkish" id="when-clear">Clear</button></div></div>' +
-    '<div class="pop pop-who" id="pop-who" role="group" aria-label="Who" hidden><div id="who-steps"></div><label class="check"><input type="checkbox" name="home"' + (q.home ? " checked" : "") + "><span>" + HOME_SAYS + "<small>Needed for a Mother's Helper.</small></span></label></div></form>";
+    '<div class="pop pop-who" id="pop-who" role="group" aria-label="Who" hidden><div id="who-steps"></div></div></form>';
   return {
     html,
     bind() {
@@ -1082,7 +1079,6 @@ function searchBar() {
         shut();
         go("/sitters" + queryString(q));
       });
-      bar.elements.home.addEventListener("change", (e) => { q.home = e.target.checked; });
       say();
     },
   };
@@ -1108,14 +1104,7 @@ function filtersDialog(schoolList, done) {
       '<label class="check"><input type="checkbox" name="known"' + (f.known ? " checked" : "") + "><span>Families I know</span></label>",
     submit: "Show sitters",
     left: '<button type="button" class="btn left" id="f-clear">Clear all</button>',
-    work: async (v) => {
-      if (v.level === "helper" && !S.q.home) {
-        if (!(await confirmFirst("Will a parent be home the whole time?", "Yes", "No"))) throw new Error("A Mother's Helper needs a parent at home.");
-        S.q.home = true;
-      }
-      Object.assign(f, v);
-      done();
-    },
+    work: async (v) => { Object.assign(f, v); done(); },
   });
   $("#f-clear", d).addEventListener("click", () => { Object.assign(f, noFilters()); d.close(); done(); });
 }
@@ -1174,14 +1163,13 @@ async function sittersPage() {
   if (f.school && !schools.has(f.school)) f.school = "";
   const bar = searchBar();
   // The chips are the filters people reach for most. The rest are behind Filters.
-  const CHIPS = [["Babysitter", () => f.level === "sitter", () => { f.level = f.level === "sitter" ? "" : "sitter"; }],
+  const kind = (k) => [LEVEL[k], () => f.level === k, () => { f.level = f.level === k ? "" : k; }];
+  const CHIPS = [kind("sitter"), kind("helper"),
     ["CPR trained", () => f.training.includes("cpr"), () => { f.training = f.training.includes("cpr") ? f.training.filter((t) => t !== "cpr") : f.training.concat("cpr"); }],
-    ["A parent will be home", () => q.home, () => { q.home = !q.home; if (!q.home && f.level === "helper") f.level = ""; }],
     ["Families I know", () => f.known, () => { f.known = !f.known; }]];
 
-  // A Mother's Helper is listed once a parent has said they will be home.
-  function pick(home = q.home) {
-    return all.filter((s) => (home || s.level !== "helper") && (!f.school || s.schools.some((x) => x.id === f.school)) &&
+  function pick() {
+    return all.filter((s) => (!f.school || s.schools.some((x) => x.id === f.school)) &&
       (!f.grade || (f.grade === "middle" ? s.grade <= 8 : s.grade >= 9)) && (!f.level || s.level === f.level) &&
       (!f.max || s.price <= Number(f.max)) && f.training.every((t) => s.training.includes(t)) && f.helps.every((h) => s.helps.includes(h)) &&
       (!f.known || s.known))
@@ -1189,15 +1177,13 @@ async function sittersPage() {
   }
   function draw(focus) {
     const rows = pick();
-    const more = pick(true).length - rows.length;
-    $("#bar").elements.home.checked = q.home;
-    history.replaceState(null, "", BASE + "/sitters" + queryString(q));
     const n = filterCount(f);
     $("#chips").innerHTML = '<button type="button" class="chip" id="more">' + icon("filters") + "Filters" + (n ? '<span class="count">' + n + '<span class="sr"> on</span></span>' : "") + "</button>" +
       CHIPS.map(([label, on], i) => '<button type="button" class="chip" data-chip="' + i + '" aria-pressed="' + (on() ? "true" : "false") + '">' + label + "</button>").join("");
     $("#more").addEventListener("click", () => filtersDialog(schoolList, () => draw("#more")));
     for (const b of $$("[data-chip]")) b.addEventListener("click", () => { CHIPS[b.dataset.chip][2](); draw('[data-chip="' + b.dataset.chip + '"]'); });
-    $("#tally").textContent = plural(rows.length, "sitter", "sitters") + (more ? ", and " + plural(more, "Mother's Helper", "Mother's Helpers") + " if a parent will be home" : "");
+    // Heard and not seen: a screen reader has no other way to know that the list changed.
+    $("#tally").textContent = plural(rows.length, "sitter", "sitters");
     $("#rows").innerHTML = rows.map((s) => tile(s, { hours: d.hours, kids })).join("");
     fitTies();
     $("#none").hidden = rows.length > 0 || !!problem;
@@ -1213,7 +1199,7 @@ async function sittersPage() {
       (d.says > seenAt("sbs_says") ? '<p class="note to-know"><a href="/parents">' + plural(d.says, "parent says they know", "parents say they know") + " you</a></p>"
         : S.me.new_year ? '<p class="note to-know"><a href="/kids">A new school year has begun. Are your kids\' schools and grades still right?</a></p>'
         : d.to_know && !seenAt("sbs_classmates") ? '<p class="note to-know"><a href="/parents/may-know">' + (d.to_know === 1 ? "A parent in your kids' grades is here. Do you know them?" : d.to_know + " parents in your kids' grades are here. Who do you know?") + "</a></p>" : "") +
-      '<p class="tally" id="tally" role="status"></p><ul class="tiles" id="rows"></ul><p class="empty" id="none" hidden></p>',
+      '<p class="sr" id="tally" role="status"></p><ul class="tiles" id="rows"></ul><p class="empty" id="none" hidden></p>',
     bind() {
       bar.bind();
       draw();
@@ -1247,7 +1233,7 @@ function requestDialog(s, pick) {
       line("Kids", inWords(pick.who, WHO_ONE)) + (s.level === "helper" ? line("Parent at home", "Yes") : "") + line("Price", "$" + price + " an hour, " + fmtHours(hours)) + line("Total", "$" + Math.round(price * hours), "sum") + "</dl>" +
       field("Address", '<input type="text" name="address" maxlength="200" autocomplete="street-address" required value="' + esc([S.q.where, S.me.address].find((x) => /^\d+\S*\s+\S/.test(x || "")) || "") + '">', who + " sees the town and ZIP code now, and the rest once they accept.") +
       field("Message to " + parentOf(s.first_name, s.parent_is) + ", " + who, '<textarea name="note" maxlength="1000"></textarea>') +
-      (s.level === "helper" ? "" : picks("Will a parent be home?", "parent_home", [["false", "No"], ["true", "Yes"]], String(S.q.home))) +
+      (s.level === "helper" ? "" : picks("Will a parent be home?", "parent_home", [["false", "No"], ["true", "Yes"]], "false")) +
       picks("Will animals be home?", "animals", [["no", "No"], ["yes", "Yes"]], null) + '<div id="pets" role="group" aria-label="Animals" hidden></div>',
     submit: "Send request",
     work: async (v) => {
@@ -1393,7 +1379,7 @@ async function sitterPage(id, then) {
       '<label class="book-cell"><span>End</span><select id="b-end"></select></label>' +
       '<button type="button" class="book-cell wide" id="b-kids" aria-expanded="false" aria-controls="b-who"><span>Kids</span><strong></strong></button></div>' +
       '<div class="book-who" id="b-who" role="group" aria-label="Kids" hidden><div></div><p class="sub small max">Max ' + esc(s.max_kids) + "</p></div>" +
-      (s.level === "helper" ? '<label class="check"><input type="checkbox" id="b-home"' + (q.home ? " checked" : "") + "><span>" + HOME_SAYS + "</span></label>" : "") +
+      (s.level === "helper" ? '<label class="check"><input type="checkbox" id="b-home"><span>A parent will be home the whole time</span></label>' : "") +
       area + '<button type="button" class="btn primary" id="ask"' + (s.in_area === false ? " disabled" : "") + ">Request</button>" +
       (s.my_request ? '<a class="btn" href="/bookings/' + esc(s.my_request) + '">Open your request</a>' : "") +
       '<button type="button" class="btn" id="msg">Message ' + esc(parentOf(s.first_name, s.parent_is)) + "</button>" +

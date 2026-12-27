@@ -230,8 +230,8 @@ Run `npm run live prune` after a push that fixes something, and
   the schools within 20 miles of home. Any other on the site is found by name,
   with PS 107 and P.S. 107 taken as the same,
   and one that is not there can be added.
-* **Mother's Helpers** are listed once a parent says they will be home, in the
-  search or with one tap above the results.
+* **Mother's Helpers** are listed with the rest. Before asking for one, a parent
+  says on their page that they will be home the whole time.
 * **A ride home.** For a sitter who needs one, their page and the booking say
   about how many miles it is, never the address.
 * **Not saved yet.** A form with a Save button says Unsaved changes beside it,
