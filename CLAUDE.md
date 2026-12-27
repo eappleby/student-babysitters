@@ -202,7 +202,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 25.
+See ADR 8 to ADR 26.
 
 ## Architecture
 
@@ -465,6 +465,14 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   allergic to. They go to the sitter's parent from accepting until the day
   after, never in an email. House info is read live, never copied to a
   booking. See ADR 24.
+* **Kids** are in `accounts.kids`: name, birth month and whether they
+  usually need a sitter. A booking keeps only their ids, in `requests.info`,
+  and `sbs_kids_say()` gives names and ages as of the sit. A birth month
+  never goes to another member. `groupOf()` in app.js and demo.js must agree
+  with `sbs_age_group()`. In the pages, count kids with `whoOf()`, never
+  `q.who`, which holds only the others.
+* **A search by a parent's name** goes through `sbs_is_named()`, which never
+  finds a last name that is half typed. See ADR 26.
 * **What moves a sit** calls `sbs_lock_sit()` before it reads the request,
   and is sent the date and time its page showed, so a parent never agrees
   to what they did not see. Sits are called off through `sbs_call_off()`,

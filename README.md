@@ -238,12 +238,17 @@ Run `npm run live prune` after a push that fixes something, and
   answer, then each date can be changed or canceled alone.
 * **Changes.** Free until a request is accepted. After that the other parent
   has to agree. One that repeats is canceled and sent again until then.
-* **House info.** Kids' names, emergency contacts, wifi, allergies, bedtime
+* **Kids.** First name, birth month and year, saved once. The ones who usually
+  need a sitter are chosen in every search and request.
+* **Parents by name.** Find a sitter also searches by a parent's name, and
+  each tile names the parents and the schools in common.
+* **A school at a time.** Admin, Waitlist approves everyone at a school.
+* **House info.** Emergency contacts, wifi, allergies, bedtime
   and anything else, written once and shown with every booking. The
   sitter's parent can share it with the student.
 * **For the sit.** The address and a note. The sitter's parent sees the town
-  and ZIP code before answering, and the rest once they accept.
-  The sitter's parent sees them from accepting until the day after.
+  and ZIP code before answering, and the rest from accepting until the day
+  after.
 * **Reminders.** `npm run live db` has Supabase's scheduler call
   `/tasks/daily` every 10 minutes from 15:00 to 18:59 UTC. Both parents hear
   the day before a sit, and the one who hired is asked how it went after.

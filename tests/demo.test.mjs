@@ -59,6 +59,9 @@ test("the demo's answers have the shape of the real ones", async () => {
   same("a message", one.messages[0], two.messages[0]);
   same("what it was written with", one.messages.find((m) => m.about).about, two.messages.find((m) => m.about).about);
   same("house info", (await real("house")).house, (await fake("house")).house);
+  const kid = { name: "Sam", born: "2020-03", usual: true };
+  const [kidsA, kidsB] = [(await real("save_kids", kid)).kids, (await fake("save_kids", kid)).kids];
+  same("a kid", kidsA[0], kidsB[0]);
   same("the numbers at the top", me.me.unread, (await d.me()).me.unread);
 
   const [f, g] = [await real("family"), await fake("family")];

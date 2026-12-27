@@ -342,6 +342,15 @@ form .actions { margin-top: 20px; }
 .chip .icon { width: 20px; height: 20px; }
 .chip .count { background: var(--ink); min-width: 22px; height: 22px; }
 .tally { padding: 20px 0 16px; font-weight: 600; }
+.tally-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 24px; }
+#by-parent { display: flex; gap: 8px; margin: 12px 0; }
+#by-parent input { width: 220px; min-width: 0; }
+@media (max-width: 599px) { .tally-row { flex-direction: column-reverse; align-items: stretch; } #by-parent { margin: 16px 0 0; } #by-parent input { flex: 1; } }
+.tile-parent { margin-top: 10px; font-weight: 600; }
+.tile-parent span { display: block; color: var(--ink-2); font-weight: 400; }
+.own-kids h3 { margin-top: 16px; }
+.own-link { padding: 12px 0 4px; }
+.kid-does { display: flex; gap: 16px; }
 
 /* A sitter as a tile: a small avatar, then the words a parent decides on. */
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 20px; }

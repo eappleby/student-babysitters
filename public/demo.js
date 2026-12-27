@@ -52,10 +52,15 @@ const schoolsOf = (a) => a.schools.filter((x) => openTo(a) || ME.schools.include
 const personOf = (a) => ({ id: a.id, name: nameOf(a), by_link: false });
 const byId = (key) => Object.values(people).find((a) => a.id === key);
 
-const me = { zip: "", role: "family", email: "alex@example.com", phone: ME.phone, start: null, notify: true, address: HOME, by_link: false, located: true, welcomed: true, owner: true, agreed: true, partner: null };
+const me = { zip: "", role: "family", email: "alex@example.com", phone: ME.phone, start: null, notify: true, address: HOME, by_link: false, located: true, welcomed: true, owner: true, agreed: true, partner: null, kids: [] };
 const blocked = new Set();
 // The house info Alex keeps, and what other families do.
-let house = { kids: "Sam, 7, and Nico, 4", contact: "Ruth next door, 555 555 0150", wifi: "Cedar Guest", wifi_password: "pancakes", health: "Sam is allergic to peanuts. The epinephrine pen is on top of the fridge.", routine: "Pasta at 6. Teeth, two books, lights out at 8.", other: "" };
+let house = { contact: "Ruth next door, 555 555 0150", wifi: "Cedar Guest", wifi_password: "pancakes", health: "Sam is allergic to peanuts. The epinephrine pen is on top of the fridge.", routine: "Pasta at 6. Teeth, two books, lights out at 8.", other: "" };
+const monthsOld = (k, day) => (Number(day.slice(0, 4)) - Number(k.born.slice(0, 4))) * 12 + Number(day.slice(5, 7)) - Number(k.born.slice(5, 7));
+const groupOf = (k, day) => { const m = monthsOld(k, day); return m < 12 ? "infant" : m < 36 ? "toddler" : m < 60 ? "preschool" : m < 96 ? "school" : "older"; };
+const bornAgo = (months) => { const d = new Date(); return ymd(new Date(d.getFullYear(), d.getMonth() - months, 1)).slice(0, 7); };
+me.kids.push({ id: id("kidd", "Sam"), name: "Sam", born: bornAgo(88), usual: true }, { id: id("kidd", "Nico"), name: "Nico", born: bornAgo(52), usual: true });
+const kidsSay = (r) => me.kids.filter((k) => !r.own || r.own.includes(k.id)).map((k) => { const m = monthsOld(k, r.day); return k.name + ", " + (m < 24 ? m + " months" : Math.floor(m / 12)); }).join("\n");
 const THEIRS = { kids: "Sam, 6", contact: "Grandma Jo, 555 555 0163", wifi: "Orchard Guest", wifi_password: "marmalade", health: "", routine: "A snack at 4 is fine.", other: "Our cat hides. That is normal." };
 
 const week = (school, friday, weekend) => ({ 0: weekend, 1: school, 2: school, 3: school, 4: school, 5: friday, 6: weekend });
@@ -121,7 +126,7 @@ function card(s) {
   const recs = [...s.recs].sort(byNew);
   const q = recs.find((r) => r.relation === "hired" && r.note);
   return copy({ id: s.id, ages: s.ages, mine: s.parent === ME, rate: s.rate, recs: recs.length, sits: s.sits, about: s.about, color: s.color, draft: s.draft, grade: s.grade, helps: s.helps, known: KNOWN.has(s.parent.id), level: s.level,
-    quote: q ? { name: nameOf(q.author), note: q.note, relation: q.relation } : null, saved: saved.has(s.id), avatar: s.avatar, hidden: s.hidden, parent: personOf(s.parent), paused: s.paused, repeat: s.repeat, skills: s.skills,
+    quote: q ? { name: nameOf(q.author), note: q.note, relation: q.relation } : null, saved: saved.has(s.id), avatar: s.avatar, hidden: s.hidden, parent: personOf(s.parent), second: s.second || "", paused: s.paused, repeat: s.repeat, skills: s.skills,
     schools: schoolsOf(s.parent), families: s.families, max_kids: s.max_kids, pronouns: s.pronouns, training: s.training, max_hours: s.max_hours, parent_is: s.parent_is, first_name: s.first_name, needs_ride: s.needs_ride,
     rate_extra: s.rate_extra, training_on: s.training_on, training_other: s.training_other });
 }
@@ -170,11 +175,13 @@ function say(r, by, body) {
 const notHere = () => { throw new No("Nothing is sent from the demo. Join to use this."); };
 const HANDLE = {
   sitters(p) {
+    const named = (name) => { const [a, ...b] = name.toLowerCase().split(/\s+/); return String(p.parent).toLowerCase().replace(/[.,]/g, " ").trim().split(/\s+/).every((w) => (w.length > 1 && a.startsWith(w)) || b.includes(w) || (b.length && b.at(-1)[0] === w)); };
     const kids = Math.max(1, Number(p.kids) || 1);
     const hours = p.start && p.end ? (endOf(p.start, p.end) - mins(p.start)) / 60 : null;
     if (hours !== null && hours <= 0) throw new No("Choose a date, a start and a later end.");
     const rows = sitters.filter((s) => {
       if (s.draft || s.paused || blocked.has(s.parent.id)) return false;
+      if (p.parent) return s.parent !== ME && (named(s.parent.name) || (!!s.second && named(s.second)));
       if (p.saved) return saved.has(s.id);
       if (s.parent === ME || kids > s.max_kids || (p.ages || []).some((a) => !s.ages.includes(a))) return false;
       if (hours !== null && hours > s.max_hours) return false;
@@ -209,11 +216,14 @@ const HANDLE = {
     return { unread: unread(), request: { id: r.id, ...faceOf(r), ...who, day: r.day, start: r.start, end: r.end, who: r.who, kids: r.kids, pets: r.pets, rate: r.rate, status: r.status, phone: r.status === "accepted" ? byId(who.other.id).phone : null,
       note: t.messages.length && t.messages[0].by === t.from ? t.messages[0].body : "", needs_ride: r.sitter ? r.sitter.needs_ride : null, level: r.sitter ? r.sitter.level : null,
       blocked: blocked.has(who.other.id), writable: ["sent", "accepted"].includes(r.status) && !blocked.has(who.other.id), change: r.change ? { mine: r.change.by === ME, day: r.change.day, start: r.change.start, end: r.change.end } : null,
-      area: "Fairview, NY", sit: r.day && (r.from === ME || r.status === "accepted") ? { address: r.address, note: r.note, house: copy(r.from === ME ? house : THEIRS) } : null, dates: r.series ? together(r).map((x) => ({ id: x.id, day: x.day, start: x.start, end: x.end, status: x.status })) : [], confirmed: false, parent_is: r.sitter && who.asked ? r.sitter.parent_is : null, hire_again: r.hire_again, parent_home: r.parent_home, feedback_note: r.feedback_note } };
+      area: "Fairview, NY", sit: r.day && (r.from === ME || r.status === "accepted") ? { address: r.address, note: r.note, house: copy(r.from === ME ? { ...house, kids: kidsSay(r) } : THEIRS) } : null, dates: r.series ? together(r).map((x) => ({ id: x.id, day: x.day, start: x.start, end: x.end, status: x.status })) : [], confirmed: false, parent_is: r.sitter && who.asked ? r.sitter.parent_is : null, hire_again: r.hire_again, parent_home: r.parent_home, feedback_note: r.feedback_note } };
   },
   send_request(p) {
     const s = find(p.sitter_id);
-    const kids = sum(p.who);
+    const own = me.kids.filter((k) => (p.kid_ids || []).includes(k.id));
+    const who = copy(p.who || {});
+    for (const k of own) { const g = groupOf(k, p.day); who[g] = (Number(who[g]) || 0) + 1; }
+    const kids = sum(who);
     if (!free(s, p.day, p.start, p.end)) throw new No("They are not free then. Their calendar shows when they are.");
     const now = new Date().toISOString();
     const skipped = [];
@@ -221,7 +231,7 @@ const HANDLE = {
     const [y, m, d] = p.day.split("-").map(Number);
     for (let n = 0; n < Math.max(1, Number(p.repeat) || 1); n++) {
       const day = ymd(new Date(y, m - 1, d + 7 * n));
-      if (free(s, day, p.start, p.end)) all.push({ id: id("rqst"), sitter: s, from: ME, to: s.parent, day, start: p.start, end: p.end, who: copy(p.who), kids, pets: copy(p.pets || {}), rate: s.rate + s.rate_extra * (kids - 1), status: "sent", at: now, last: now,
+      if (free(s, day, p.start, p.end)) all.push({ id: id("rqst"), sitter: s, from: ME, to: s.parent, day, start: p.start, end: p.end, who: copy(who), own: own.map((k) => k.id), kids, pets: copy(p.pets || {}), rate: s.rate + s.rate_extra * (kids - 1), status: "sent", at: now, last: now,
       parent_home: s.level === "helper" || !!p.parent_home, hire_again: null, feedback_note: "", seen: true, address: p.address || HOME, note: "", change: null, series: null, messages: [] });
       else skipped.push(day);
     }
@@ -296,6 +306,15 @@ const HANDLE = {
     return {};
   },
   house: () => ({ house: copy(house) }),
+  save_kids(p) {
+    const at = me.kids.findIndex((k) => k.id === p.id);
+    if (p.remove) me.kids.splice(at, 1);
+    else {
+      const kid = { id: p.id || id("kidd"), name: p.name, born: p.born, usual: !!p.usual };
+      if (at < 0) me.kids.push(kid); else me.kids[at] = kid;
+    }
+    return { kids: copy(me.kids) };
+  },
   save_house(p) { house = Object.fromEntries(Object.keys(house).map((k) => [k, k in p ? p[k] : house[k]])); return {}; },
   block(p) {
     blocked[p.on ? "add" : "delete"](p.id);

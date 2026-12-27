@@ -116,7 +116,7 @@ test("where a sit is and what the sitter needs to know are shown once it is acce
   const day = saturday();
   const { id } = await ok(priya, "send_request", { sitter_id: leo, day, start: "12:00", end: "15:00", who: { school: 1 }, address: "288 12th St" });
   await ok(priya, "set_sit", { id, address: "288 12th St, bell 2", note: "Home by 3" });
-  const house = { kids: "Sam, 7", contact: "Ana 555 0101\nGrandma 555 0102", wifi: "Guest", wifi_password: "pan cakes", health: "Peanuts", routine: "", other: "" };
+  const house = { contact: "Ana 555 0101\nGrandma 555 0102", wifi: "Guest", wifi_password: "pan cakes", health: "Peanuts", routine: "", other: "" };
   await ok(priya, "save_house", house);
   assert.deepEqual((await ok(priya, "house")).house, house);
   assert.deepEqual((await ok(marcus, "house")).house, Object.fromEntries(Object.keys(house).map((k) => [k, ""])), "each family has its own");
@@ -125,14 +125,14 @@ test("where a sit is and what the sitter needs to know are shown once it is acce
   await no(dana, "set_sit", { id, address: "x" }, "not_found");
   await no(marcus, "request", { id }, "not_found");
   await ok(dana, "decide_request", { id, accept: true });
-  assert.deepEqual(await sit(dana), { address: "288 12th St, bell 2", note: "Home by 3", house });
+  assert.deepEqual(await sit(dana), { address: "288 12th St, bell 2", note: "Home by 3", house: { ...house, kids: "" } });
   // A change is on every booking at once, and nothing of it is kept with one.
   await ok(priya, "save_house", { ...house, wifi_password: "waffles" });
   assert.equal((await sit(dana)).house.wifi_password, "waffles");
   const next = await ok(priya, "send_request", { sitter_id: leo, day: plus(day, 7), start: "12:00", end: "15:00", who: { school: 1 } });
   assert.equal((await ok(priya, "request", { id: next.id })).request.sit.house.health, "Peanuts");
   assert.equal(await sit(dana) && (await ok(dana, "request", { id: next.id })).request.sit, null, "the next is not accepted yet");
-  assert.ok(!w.outbox.some((m) => /Peanuts|bell 2|waffles|Sam, 7/.test(m.html)), "and no email carries it");
+  assert.ok(!w.outbox.some((m) => /Peanuts|bell 2|waffles/.test(m.html)), "and no email carries it");
   await w.db.query("update requests set day = current_date - 3 where id = $1", [id]);
   assert.equal(await sit(dana), null, "gone for the sitter's parent after the sit");
   await w.db.query("update requests set day = current_date - 9 where id = $1", [id]);
@@ -492,4 +492,74 @@ test("the sitter's parent sees the town before answering, and nothing of the str
   assert.equal(await shown(one), "Queens, NY 11238");
   await ok(dana, "block", { id: (await priya.get("/auth/me")).data.me.id, on: true });
   assert.equal((await ok(dana, "request", { id: one })).request.area, "");
+});
+
+test("kids are saved once, counted by age on the day, and named only once a sit is accepted", async () => {
+  const { w, dana, priya, leo, ok, no } = await scene();
+  const y = Number(saturday().slice(0, 4));
+  const m = saturday().slice(5, 7);
+  // Five in the very month of the sit, and seven.
+  const [sam] = (await ok(priya, "save_kids", { name: "Sam", born: y - 5 + "-" + m, usual: true })).kids;
+  const { kids } = await ok(priya, "save_kids", { name: "Nico", born: y - 7 + "-" + m, usual: false });
+  assert.deepEqual((await priya.get("/auth/me")).data.me.kids, kids);
+  for (const bad of [{ name: "", born: "2020-01" }, { name: "X", born: "2020-13" }, { name: "X", born: "1999-01" }, { name: "X", born: y + 1 + "-12" }, { name: "X" }]) assert.equal((await priya.api("save_kids", bad)).status, 400, JSON.stringify(bad));
+  await no(priya, "save_kids", { id: "kidd_0000000000000000", name: "X", born: "2020-01" }, "not_found");
+  await no(dana, "save_kids", { id: sam.id, remove: true }, "not_found");
+
+  const ask = { sitter_id: leo, day: saturday(), start: "12:00", end: "15:00", address: "288 12th St" };
+  await no(priya, "send_request", { ...ask, kid_ids: ["kidd_0000000000000000"] }, "kids");
+  await no(priya, "send_request", { ...ask, kid_ids: [] }, "kids");
+  const { id } = await ok(priya, "send_request", { ...ask, kid_ids: [sam.id], who: { school: 1 } });
+  const seen = async (b) => (await ok(b, "request", { id })).request;
+  assert.deepEqual([(await seen(dana)).who, (await seen(dana)).kids], [{ school: 2 }, 2]);
+  assert.doesNotMatch(JSON.stringify([await dana.api("request", { id }), await dana.api("talks"), w.outbox]), /Sam/, "no name before it is accepted, nor in an email");
+  await ok(priya, "set_sit", { id, address: "288 12th St", note: "Home by 3" });
+  await ok(dana, "decide_request", { id, accept: true });
+  assert.equal((await seen(dana)).sit.house.kids, "Sam, 5", "the one chosen, and how old");
+  assert.doesNotMatch(JSON.stringify(await seen(dana)), new RegExp("Nico|" + sam.born + "|" + sam.id));
+  await ok(priya, "save_kids", { id: sam.id, remove: true });
+  assert.equal((await seen(dana)).sit.house.kids, "");
+});
+
+test("a sitter is found by a parent's name, without giving a last name away", async () => {
+  const { w, dana, priya, ok } = await scene();
+  const dana2 = await w.one("select id, name from accounts where email = 'dana@example.com'");
+  const last = dana2.name.split(" ").at(-1);
+  const found = async (parent) => (await ok(priya, "sitters", { parent })).sitters.filter((s) => s.parent.id === dana2.id).length;
+  const n = await found("dana");
+  assert.ok(n > 0);
+  for (const typed of ["Dan", dana2.name.toUpperCase(), last, "dana " + last[0] + "."]) assert.equal(await found(typed), n, typed);
+  for (const typed of [last.slice(0, -1), last + "x", last[0], "dana zz", "%", "_"]) assert.equal(await found(typed), 0, typed);
+  // The other parent may be the one people know, once they have agreed to be on the account.
+  await w.db.query("insert into partners (email, account_id, name) values ('omar@example.com', $1, 'Omar Quill')", [dana2.id]);
+  assert.equal(await found("omar"), 0);
+  await w.db.query("update partners set agreed_at = now()");
+  assert.equal(await found("quill"), n);
+  const card = (await ok(priya, "sitters", { parent: "omar" })).sitters[0];
+  assert.match(card.second, /^Omar Q/);
+  // A page the searcher may not see is not found this way either.
+  await w.db.query("update sitters set paused = true where account_id = $1", [dana2.id]);
+  assert.equal(await found("dana"), 0);
+  await ok(dana, "sitters", { parent: "priya" });
+});
+
+test("the admin lets in the families of a school together", async () => {
+  const w = await makeWorld();
+  const maple = (await w.one("select id from schools where name = 'Maple Street School'")).id;
+  const ids = [];
+  for (const n of ["one", "two", "three"]) {
+    await w.db.query("insert into accounts (email, name, by_link, welcomed_at) values ($1, $2, true, now())", [n + "@example.com", "Parent " + n]);
+    ids.push((await w.one("select id from accounts where email = $1", [n + "@example.com"])).id);
+    await w.db.query("insert into account_schools (account_id, school_id) values ($1, $2)", [ids.at(-1), maple]);
+  }
+  const admin = w.browser();
+  await admin.signIn(ADMIN_EMAIL);
+  const waiting = async () => (await admin.api("admin_overview")).data.waiting.filter((x) => x.school_ids.includes(maple)).length;
+  const before = await waiting();
+  assert.ok(before >= 3);
+  const sent = w.outbox.length;
+  assert.equal((await admin.api("admin_approve", { ids: ids.slice(0, 2).concat(ids[0], "nobody") })).data.approved, 2);
+  assert.equal(await waiting(), before - 2);
+  assert.deepEqual(w.outbox.slice(sent).map((m) => m.to).sort(), ["one@example.com", "two@example.com"]);
+  assert.equal((await admin.api("admin_approve", { ids: ids.slice(0, 2) })).status, 404, "once each");
 });

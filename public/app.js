@@ -16,7 +16,7 @@ const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 // q is the search a parent last ran: where, when and who. The sitter's page
 // picks it up. f is the filters over its results.
 const S = { me: null, admin: false, google: null, turnstile: null, down: "", signin: null,
-  q: { where: "", day: "", start: "", end: "", who: { infant: 0, toddler: 0, preschool: 0, school: 0, older: 0 } },
+  q: { where: "", day: "", start: "", end: "", mine: null, who: { infant: 0, toddler: 0, preschool: 0, school: 0, older: 0 } },
   box: { tab: "", who: "" },
   f: noFilters() };
 let turn = 0;
@@ -103,6 +103,7 @@ const capital = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 // ---- dates. Days are YYYY-MM-DD strings, read in local time. ----
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const LONG_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const pad = (n) => String(n).padStart(2, "0");
 const ymd = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
@@ -320,6 +321,7 @@ const heart = (s, text) => (s.mine ? "" : '<button type="button" class="' + (tex
  * what their own parent says. With a search behind it the price is for that
  * many kids, and the total when the search had both times.
  */
+const shared = (s) => { const mine = new Set(S.me.schools.map((x) => x.id)); return s.mine ? "" : s.schools.filter((x) => mine.has(x.id)).map((x) => x.name).join(", "); };
 function tile(s, { hours = null, kids = 1, foot = "" } = {}) {
   const price = s.price != null ? s.price : priceFor(s, kids);
   const cost = hours ? "<strong>$" + esc(s.total) + " total</strong> <span>" + fmtHours(hours) + "</span>"
@@ -330,6 +332,7 @@ function tile(s, { hours = null, kids = 1, foot = "" } = {}) {
     '<div><div class="tile-top"><h2><a href="/sitters/' + esc(s.id) + '">' + esc(s.first_name) + "</a></h2>" +
     "<strong>" + (s.sits > 0 ? plural(s.sits, "sit", "sits") : "New") + "</strong></div>" +
     '<p class="tile-sub">' + esc([gradeOf(s), s.draft && s.steps && !s.steps.includes("kind") ? "" : LEVEL_TILE[s.level]].filter(Boolean).join(" \u00b7 ")) + "</p></div></div>" +
+    '<p class="tile-parent">' + esc((s.second ? "Parents: " : capital(PARENT_IS[s.parent_is] || "parent") + ": ") + [s.parent.name, s.second].filter(Boolean).join(", ")) + (shared(s) ? "<span>" + esc(shared(s)) + "</span>" : "") + "</p>" +
     marks(s) + words + '<div class="tile-end">' +
     (s.free ? '<p class="tile-free">' + icon("clock") + "Free " + esc(fmtTime(s.free[0])) + " to " + esc(fmtTime(s.free[1])) + "</p>" : "") +
     '<p class="tile-price">' + (s.rate == null ? "<span>No price yet</span>" : cost) + "</p>" + (foot ? '<div class="tile-foot">' + foot + "</div>" : "") + "</div></li>";
@@ -440,7 +443,7 @@ function stepper(box, items, counts, { max = 9, onChange = () => {} } = {}) {
     '<button type="button" class="round" data-step="' + k + '" data-by="1" aria-label="More ' + word + '">' + icon("plus") + "</button></div></div>").join("");
   const draw = () => {
     const all = total(counts);
-    for (const b of $$("[data-step]", box)) b.disabled = b.dataset.by === "-1" ? !counts[b.dataset.step] : all >= max;
+    for (const b of $$("[data-step]", box)) b.disabled = b.dataset.by === "-1" ? !counts[b.dataset.step] : all >= (typeof max === "function" ? max() : max);
     for (const o of $$("[data-count]", box)) o.textContent = counts[o.dataset.count] || 0;
   };
   for (const b of $$("[data-step]", box)) b.addEventListener("click", () => {
@@ -451,6 +454,7 @@ function stepper(box, items, counts, { max = 9, onChange = () => {} } = {}) {
     if (b.disabled) { const other = $('[data-step="' + k + '"]:not([disabled])', box); if (other) other.focus(); }
   });
   draw();
+  return draw;
 }
 
 /** Tabs over panes. panes is [key, label, html, count]. The arrow keys move between them. */
@@ -827,21 +831,32 @@ const total = (counts) => Object.values(counts).reduce((a, b) => a + b, 0);
 const WHO_ONE = { infant: ["baby", "babies"], toddler: ["toddler", "toddlers"], preschool: ["preschooler", "preschoolers"], school: ["kid 5 to 7", "kids 5 to 7"], older: ["kid 8 or older", "kids 8 or older"] };
 const PETS = { small_dog: ["Small dogs", "Under 20 pounds", "small dog", "small dogs"], medium_dog: ["Medium dogs", "20 to 50 pounds", "medium dog", "medium dogs"],
   large_dog: ["Large dogs", "Over 50 pounds", "large dog", "large dogs"], cat: ["Cats", "", "cat", "cats"], other: ["Other animals", "Say which in your message", "other animal", "other animals"] };
+// The kids a family has saved. An age is worked out for the day of the sit, the way the database does it.
+const monthsOld = (born, day) => (Number(day.slice(0, 4)) - Number(born.slice(0, 4))) * 12 + Number(day.slice(5, 7)) - Number(born.slice(5, 7));
+const groupOf = (kid, day) => { const m = monthsOld(kid.born, day || today()); return m < 12 ? "infant" : m < 36 ? "toddler" : m < 60 ? "preschool" : m < 96 ? "school" : "older"; };
+const ageOf = (kid) => { const m = Math.max(0, monthsOld(kid.born, today())); return m < 24 ? plural(m, "month", "months") : String(Math.floor(m / 12)); };
+const savedKids = () => (S.me && S.me.kids) || [];
+/** Which saved kids a search or a request is for: the ones chosen, or else the usual ones. */
+const mineOf = (q) => savedKids().filter((k) => (q.mine ? q.mine.includes(k.id) : k.usual));
+/** Everyone it is for, counted by age: the saved kids and any others. */
+const whoOf = (q) => { const all = { ...q.who }; for (const k of mineOf(q)) { const g = groupOf(k, q.day); all[g] = (all[g] || 0) + 1; } return all; };
 /** Counts in words: 1 preschooler, 2 kids 5 to 7. */
 const inWords = (counts, words) => Object.keys(words).filter((k) => counts[k]).map((k) => plural(counts[k], ...words[k].slice(-2))).join(", ");
 const whoItems = (keys) => keys.map((k) => [k, WHO[k][0], WHO[k][1], WHO_WORD[k]]);
 const WHO_WORD = { infant: "babies", toddler: "toddlers", preschool: "preschoolers", school: "kids 5 to 7", older: "kids 8 and up" };
-const kidsOf = (q) => total(q.who);
-const agesOf = (q) => Object.keys(q.who).filter((k) => q.who[k] > 0);
+const kidsOf = (q) => total(whoOf(q));
+const agesOf = (q) => { const all = whoOf(q); return Object.keys(all).filter((k) => all[k] > 0); };
+const kidsSay = (q) => mineOf(q).map((k) => k.name).concat(inWords(q.who, WHO_ONE) || []).join(", ");
 const isHome = (where) => !!where && !!S.me.address && where.trim().toLowerCase() === S.me.address.toLowerCase();
 const saysWhere = (q) => (!q.where ? "Add an address" : isHome(q.where) ? "Home" : q.where);
 const saysWhen = (q) => (q.day ? fmtDay(q.day) + (q.start && q.end ? ", " + fmtTime(q.start) + " to " + fmtTime(q.end) : "") : "Any day");
-const saysWho = (q) => (kidsOf(q) ? plural(kidsOf(q), "kid", "kids") : "Add kids");
+const saysWho = (q) => (!kidsOf(q) ? "Add kids" : mineOf(q).length ? kidsSay(q) : plural(kidsOf(q), "kid", "kids"));
 
 function queryString(q) {
   const p = new URLSearchParams();
   for (const k of ["where", "day", "start", "end"]) if (q[k]) p.set(k, q[k]);
   for (const k of Object.keys(q.who)) if (q.who[k]) p.set(k, q.who[k]);
+  if (savedKids().length) p.set("kids", mineOf(q).map((k) => k.id).join(",") || "none");
   const s = p.toString();
   return s ? "?" + s : "";
 }
@@ -852,6 +867,27 @@ function readQuery(q, url) {
   q.start = get("start", /^\d\d:\d\d$/);
   q.end = get("end", /^\d\d:\d\d$/);
   for (const k of Object.keys(q.who)) q.who[k] = Math.min(6, Math.max(0, parseInt(url.get(k), 10) || 0));
+  // With nothing said about kids it is for the usual ones.
+  q.mine = url.has("kids") ? url.get("kids").split(",") : total(q.who) ? [] : null;
+}
+
+/** Chooses who a sit is for: the family's own kids by name, and others by age. */
+function kidsPicker(box, q, keys, { max, onChange }) {
+  const own = savedKids();
+  box.innerHTML = (own.length ? '<div class="own-kids">' + checks("Your kids", "mine", Object.fromEntries(own.map((k) => [k.id, k.name + ", " + ageOf(k)])), mineOf(q).map((k) => k.id)) + "<h3>Other kids</h3></div>" : "") +
+    '<div class="other-kids"></div>' + (own.length ? "" : '<p class="own-link"><a href="/house">Save your kids</a> to skip this next time.</p>');
+  const full = () => {
+    for (const x of $$("[name=mine]", box)) x.disabled = !x.checked && (kidsOf(q) >= max || !keys.includes(groupOf(own.find((k) => k.id === x.value), q.day)));
+  };
+  const redraw = stepper($(".other-kids", box), whoItems(keys), q.who, { max: () => max - mineOf(q).length, onChange: () => { full(); onChange(); } });
+  for (const x of $$("[name=mine]", box)) x.addEventListener("change", () => {
+    q.mine = $$("[name=mine]", box).filter((y) => y.checked).map((y) => y.value);
+    redraw();
+    full();
+    onChange();
+  });
+  full();
+  return () => { redraw(); full(); };
 }
 
 /** The search bar: three parts that each open a panel, and a button. It edits S.q and goes to the results. */
@@ -882,7 +918,7 @@ function searchBar() {
           el.classList.toggle("set", !!on);
         }
         $("#sum-where").textContent = saysWhere(q);
-        $("#sum-rest").textContent = saysWhen(q) + ", " + (kidsOf(q) ? plural(kidsOf(q), "kid", "kids") : "any number of kids");
+        $("#sum-rest").textContent = saysWhen(q) + ", " + (kidsOf(q) ? saysWho(q) : "any number of kids");
       };
       // On a phone the bar is one line until it is tapped.
       $("#bar-sum").addEventListener("click", () => {
@@ -927,7 +963,7 @@ function searchBar() {
         say();
       });
 
-      stepper($("#who-steps"), whoItems(Object.keys(WHO)), q.who, { max: 6, onChange: say });
+      kidsPicker($("#who-steps"), q, Object.keys(WHO), { max: 6, onChange: say });
 
       bar.addEventListener("submit", (e) => {
         e.preventDefault();
@@ -993,17 +1029,20 @@ async function waitPage() {
 async function sittersPage() {
   if (S.me.by_link) return waitPage();
   const q = S.q;
-  readQuery(q, new URLSearchParams(location.search));
+  const url = new URLSearchParams(location.search);
+  // Someone they know from school, by name, whatever the date or address.
+  const parent = (url.get("parent") || "").trim().slice(0, 80);
+  if (!parent) readQuery(q, url);
   // A search with no address is from home.
-  if (!q.where && S.me.located) {
+  if (!parent && !q.where && S.me.located) {
     q.where = S.me.address;
     history.replaceState(null, "", BASE + "/sitters" + queryString(q));
   }
-  const kids = kidsOf(q) || 1;
+  const kids = parent ? 1 : kidsOf(q) || 1;
   let d;
   let problem = "";
   try {
-    d = await api("sitters", { where: q.where, day: q.day, start: q.start, end: q.end, kids, ages: agesOf(q) });
+    d = await api("sitters", parent ? { parent } : { where: q.where, day: q.day, start: q.start, end: q.end, kids, ages: agesOf(q) });
   } catch (x) {
     if (x instanceof Halt) throw x;
     problem = x.message;
@@ -1036,10 +1075,11 @@ async function sittersPage() {
       CHIPS.map(([label, on], i) => '<button type="button" class="chip" data-chip="' + i + '" aria-pressed="' + (on() ? "true" : "false") + '">' + label + "</button>").join("");
     $("#more").addEventListener("click", () => filtersDialog(schoolList, () => draw("#more")));
     for (const b of $$("[data-chip]")) b.addEventListener("click", () => { CHIPS[b.dataset.chip][2](); draw('[data-chip="' + b.dataset.chip + '"]'); });
-    $("#tally").textContent = plural(rows.length, "sitter", "sitters");
+    $("#tally").textContent = plural(rows.length, "sitter", "sitters") + (parent ? " with a parent named " + parent : "");
     $("#rows").innerHTML = rows.map((s) => tile(s, { hours: d.hours, kids })).join("");
     $("#none").hidden = rows.length > 0 || !!problem;
     $("#none").innerHTML = all.length ? "No sitters match these filters."
+      : parent ? "Nobody by that name has a sitter you can see. Type the whole last name, or only the first name."
       : q.day || q.where ? "Nobody fits that. Try another day, other hours or another address."
       : 'No sitters are listed yet. <a href="/invites">Invite a family you know</a>';
     if (focus && $(focus)) $(focus).focus();
@@ -1048,10 +1088,11 @@ async function sittersPage() {
     title: "Find a sitter",
     html: '<h1 class="sr">Find a sitter</h1>' + bar.html + '<div class="chips" id="chips"></div>' +
       (problem ? '<p class="error" role="alert">' + esc(problem) + "</p>" : "") +
-      '<p class="tally" id="tally" role="status"></p><ul class="tiles" id="rows"></ul><p class="empty" id="none" hidden></p>',
+      '<div class="tally-row"><p class="tally" id="tally" role="status"></p><form id="by-parent" role="search" aria-label="Find a parent you know" novalidate><input type="text" name="parent" maxlength="80" autocomplete="off" enterkeyhint="search" placeholder="Parent\'s name" aria-label="Parent\'s name" value="' + esc(parent) + '"><button type="submit" class="btn">Search</button></form></div><ul class="tiles" id="rows"></ul><p class="empty" id="none" hidden></p>',
     bind() {
       bar.bind();
       draw();
+      onSubmit($("#by-parent"), async (v) => { const name = String(v.parent || "").trim(); go(name ? "/sitters?parent=" + encodeURIComponent(name) : "/sitters" + queryString(q)); });
     },
   };
 }
@@ -1073,13 +1114,13 @@ function dayDialog(title, opts) {
 function requestDialog(s, pick) {
   const who = first(s.parent.name);
   const hours = hoursBetween(pick.start, pick.end);
-  const price = priceFor(s, total(pick.who));
+  const price = priceFor(s, kidsOf(pick));
   const pets = {};
   const line = (label, value, cls = "") => '<div class="' + cls + '"><dt>' + label + "</dt><dd>" + esc(value) + "</dd></div>";
   const d = dialog({
     title: "Request " + s.first_name,
     body: '<dl class="bill">' + line("Date", fmtDay(pick.day)) + line("Time", fmtTime(pick.start) + " to " + fmtTime(pick.end)) +
-      line("Kids", inWords(pick.who, WHO_ONE)) + line("Price", "$" + price + " an hour, " + fmtHours(hours)) + line("Total", "$" + Math.round(price * hours), "sum") + "</dl>" +
+      line("Kids", kidsSay(pick)) + line("Price", "$" + price + " an hour, " + fmtHours(hours)) + line("Total", "$" + Math.round(price * hours), "sum") + "</dl>" +
       field("Repeat", '<select name="repeat">' + options([[1, "Just this once"]].concat(Array.from({ length: 11 }, (_, i) => [i + 2, "Every " + LONG_DAYS[dateOf(pick.day).getDay()] + ", " + (i + 2) + " times"])), 1) + "</select>") +
       field("Address", '<input type="text" name="address" maxlength="200" autocomplete="street-address" required value="' + esc([S.q.where, S.me.address].find((x) => /^\d+\S*\s+\S/.test(x || "")) || "") + '">', who + " sees the town and ZIP code now, and the rest once they accept.") +
       field("Message to " + parentOf(s.first_name, s.parent_is), '<textarea name="note" maxlength="1000"></textarea>') +
@@ -1090,7 +1131,7 @@ function requestDialog(s, pick) {
       if (!v.address) throw new Error("Enter the address of the sit.");
       if (!v.animals) throw new Error("Say whether animals will be home.");
       if (v.animals === "yes" && !total(pets)) throw new Error("Add the animals that will be home.");
-      const r = await api("send_request", { note: v.note, address: v.address, repeat: v.repeat, parent_home: v.parent_home === "true", sitter_id: s.id, day: pick.day, start: pick.start, end: pick.end, who: pick.who, pets: v.animals === "yes" ? pets : {} });
+      const r = await api("send_request", { note: v.note, address: v.address, repeat: v.repeat, parent_home: v.parent_home === "true", sitter_id: s.id, day: pick.day, start: pick.start, end: pick.end, who: pick.who, kid_ids: pick.mine, pets: v.animals === "yes" ? pets : {} });
       toast("Request sent to " + who + (r.skipped.length ? ". " + s.first_name + " is not free on " + r.skipped.map(fmtDay).join(" or ") : ""));
       go("/bookings/" + r.id);
     },
@@ -1207,10 +1248,11 @@ async function sitterPage(id, then) {
   const who = first(s.parent.name);
   const mineRec = s.recommendations.find((r) => r.mine);
   const free = new Map(s.calendar.map((c) => [c.day, c]));
-  const pick = { day: free.has(q.day) ? q.day : "", start: "", end: "", who: {} };
+  const pick = { day: free.has(q.day) ? q.day : "", start: "", end: "", mine: [], who: {} };
   // The kids searched for, as far as this sitter watches them.
   const ages = Object.keys(WHO).filter((k) => !s.ages.length || s.ages.includes(k));
-  for (const k of ages) pick.who[k] = Math.min(q.who[k], s.max_kids - total(pick.who));
+  pick.mine = mineOf(q).filter((k) => ages.includes(groupOf(k, pick.day))).slice(0, s.max_kids).map((k) => k.id);
+  for (const k of ages) pick.who[k] = Math.max(0, Math.min(q.who[k], s.max_kids - kidsOf(pick)));
   if (pick.day && q.start && q.end) {
     const c = free.get(pick.day);
     if (c.spans.some(([a, b]) => q.start >= a && endOf(q.start, q.end) <= endOf(a, b)) && hoursBetween(q.start, q.end) <= s.max_hours && !isGone(pick.day, q.start)) { pick.start = q.start; pick.end = q.end; }
@@ -1249,7 +1291,7 @@ async function sitterPage(id, then) {
         : row(LEVEL_ICON[s.level], esc(LEVEL[s.level]), LEVEL_SAYS[s.level] + "Up to " + plural(s.max_kids, "kid", "kids") + " at once")) +
       row("clock", "Up to " + fmtHours(s.max_hours) + " at a time", getsHome(s)) +
       row("one", '<span class="names">' + person(s.parent) + "</span> is " + esc(parentOf(s.first_name, s.parent_is)),
-        "Joined " + esc(fmtMonth(s.since))) +
+        (s.second ? "With " + esc(s.second) + ". " : "") + "Joined " + esc(fmtMonth(s.since))) +
       (s.hired ? row("clock", '<span class="names"><a href="/hired/' + esc(s.id) + '">You hired ' + esc(s.first_name) + " " + (s.hired === 1 ? "once" : s.hired === 2 ? "twice" : s.hired + " times") + "</a></span>", "") : "") +
       "</ul>" + (s.about ? '<p class="prose">' + esc(s.about) + "</p>" : "") +
       (s.ages.length ? '<section class="block"><h2>Ages</h2><ul class="ages">' + Object.keys(WHO).filter((k) => s.ages.includes(k)).map((k) =>
@@ -1310,8 +1352,8 @@ async function sitterPage(id, then) {
         if (!ends.some(([v]) => v === pick.end)) pick.end = "";
         en.disabled = !ends.length;
         en.innerHTML = '<option value="">' + (ends.length ? "Time" : "") + "</option>" + options(ends, pick.end);
-        const kids = total(pick.who);
-        $("#b-kids strong").textContent = kids ? inWords(pick.who, WHO_ONE) : "Add kids";
+        const kids = kidsOf(pick);
+        $("#b-kids strong").textContent = kids ? kidsSay(pick) : "Add kids";
         $("#b-kids strong").classList.toggle("set", !!kids);
         const price = priceFor(s, kids);
         const hours = hoursBetween(pick.start, pick.end);
@@ -1337,12 +1379,12 @@ async function sitterPage(id, then) {
         $("#b-who").hidden = !open;
         $("#b-kids").setAttribute("aria-expanded", open ? "true" : "false");
       };
-      stepper($("#b-who > div"), whoItems(ages), pick.who, { max: s.max_kids, onChange: draw });
+      kidsPicker($("#b-who > div"), pick, ages, { max: s.max_kids, onChange: draw });
       $("#b-kids").addEventListener("click", () => openKids($("#b-who").hidden));
       $("#ask").addEventListener("click", () => {
         if (!pick.day) return chooseDay();
         if (!pick.start || !pick.end) { toast("Choose a start and an end."); (pick.start ? en : st).focus(); return; }
-        if (!total(pick.who)) { openKids(true); toast("Add the kids."); $("#b-who button:not([disabled])").focus(); return; }
+        if (!kidsOf(pick)) { openKids(true); toast("Add the kids."); $("#b-who input:not([disabled]), #b-who button:not([disabled])").focus(); return; }
         requestDialog(s, pick);
       });
       $("#msg").addEventListener("click", () => messageDialog({ sitter_id: s.id }, s.parent, parentOf(s.first_name, s.parent_is)));
@@ -1430,24 +1472,60 @@ function bindConfirm(people) {
 }
 
 // House info: what each part is called, a hint, and how much it holds. One line is a single line field.
-const HOUSE = { kids: ["Kids", "Names and ages.", 300], contact: ["Emergency contacts", "Names and phone numbers.", 600], wifi: ["Wifi network", "", 80], wifi_password: ["Wifi password", "", 80],
+const HOUSE = { contact: ["Emergency contacts", "Names and phone numbers.", 600], wifi: ["Wifi network", "", 80], wifi_password: ["Wifi password", "", 80],
   health: ["Allergies and medicines", "", 600], routine: ["Food and bedtime", "", 600], other: ["Anything else", "", 1000] };
+
+const SIT_INFO = { kids: ["Kids"], ...HOUSE };
+
+/** Adds one of the family's kids, or changes one. */
+function kidDialog(kid) {
+  const is = kid || { name: "", born: "", usual: true };
+  const now = new Date().getFullYear();
+  dialog({
+    title: kid ? "Edit " + kid.name : "Add a kid",
+    body: field("First name", '<input type="text" name="name" maxlength="40" autocomplete="off" required value="' + esc(is.name) + '">') +
+      '<div class="row">' + field("Birth month", '<select name="month"><option value=""></option>' + options(LONG_MONTHS.map((m, i) => [pad(i + 1), m]), is.born.slice(5)) + "</select>") +
+      field("Birth year", '<select name="year"><option value=""></option>' + options(Array.from({ length: 19 }, (_, i) => [now - i, now - i]), is.born.slice(0, 4)) + "</select>") + "</div>" +
+      '<label class="check"><input type="checkbox" name="usual"' + (is.usual ? " checked" : "") + "><span>Usually needs a sitter</span></label>",
+    submit: "Save",
+    work: async (v) => {
+      if (!v.name) throw new Error("Enter a first name.");
+      if (!v.month || !v.year) throw new Error("Choose the month and year.");
+      S.me.kids = (await api("save_kids", { ...(kid ? { id: kid.id } : {}), name: v.name, born: v.year + "-" + v.month, usual: v.usual })).kids;
+      S.q.mine = null;
+      toast("Saved");
+      render();
+    },
+  });
+}
 
 /** What every sitter needs to know, kept once and shown with each booking. */
 async function housePage() {
   const { house } = await api("house");
   return {
     title: "House info",
-    html: '<div class="chat"><div class="head"><div><h1>House info</h1><p class="lead">A sitter\'s parent sees this from when they accept until the day after the sit.</p></div></div><form id="house" novalidate>' +
+    html: '<div class="chat"><div class="head"><div><h1>House info</h1><p class="lead">A sitter\'s parent sees this from when they accept until the day after the sit.</p></div></div><section><h2>Kids</h2>' +
+      (S.me.kids.length ? '<ul class="people block-s">' + S.me.kids.map((k) => "<li><span><strong>" + esc(k.name) + "</strong>, " + esc(ageOf(k)) + (k.usual ? "" : '<span class="sub">, not usually</span>') + '</span><span class="kid-does"><button type="button" class="linkish" data-kid="' + esc(k.id) + '">Edit<span class="sr"> ' + esc(k.name) + '</span></button><button type="button" class="linkish" data-drop-kid="' + esc(k.id) + '">Remove<span class="sr"> ' + esc(k.name) + "</span></button></span></li>").join("") + "</ul>" : "") +
+      (S.me.kids.length < 8 ? '<div class="actions block-s"><button type="button" class="btn" id="add-kid">Add a kid</button></div>' : "") + '</section><form id="house" class="block" novalidate>' +
       Object.entries(HOUSE).map(([k, [label, hint, size]]) => field(label, size > 80 ? '<textarea name="' + k + '" maxlength="' + size + '">' + esc(house[k]) + "</textarea>"
         : '<input type="text" name="' + k + '" maxlength="' + size + '" autocomplete="off" autocapitalize="none" spellcheck="false" value="' + esc(house[k]) + '">', hint)).join("") +
       '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Save</button></div></form></div>',
-    bind() { onSubmit($("#house"), async (v) => {
+    bind() {
+      if ($("#add-kid")) $("#add-kid").addEventListener("click", () => kidDialog());
+      for (const b of $$("[data-kid]")) b.addEventListener("click", () => kidDialog(S.me.kids.find((k) => k.id === b.dataset.kid)));
+      for (const b of $$("[data-drop-kid]")) b.addEventListener("click", async () => {
+        const kid = S.me.kids.find((k) => k.id === b.dataset.dropKid);
+        if (!(await confirmFirst("Remove " + kid.name + "?", "Remove"))) return;
+        await orToast(api("save_kids", { id: kid.id, remove: true }).then((d) => { S.me.kids = d.kids; S.q.mine = null; }));
+        render();
+      });
+      onSubmit($("#house"), async (v) => {
       // Only what was changed is sent, so that two parents do not undo each other.
       await api("save_house", Object.fromEntries(Object.keys(HOUSE).filter((k) => v[k] !== house[k]).map((k) => [k, v[k]])));
       Object.assign(house, v);
       toast("Saved");
-    }); },
+    });
+    },
   };
 }
 
@@ -1534,8 +1612,8 @@ async function bookingPage(asked) {
       (ahead.length > 1 && booked ? '<button type="button" class="btn" data-do="cancel_all">Cancel all ' + ahead.length + "</button>" : "") : "") + "</div>";
   // What the sitter needs to know: the hiring parent's house info, and a note for this sit alone.
   const editing = r.sit && r.asked && !over && (r.status === "sent" || booked);
-  const knows = !r.sit ? "" : Object.entries(HOUSE).map(([k, [label]]) => fact(label, r.sit.house[k] ? '<span class="prose">' + esc(r.sit.house[k]) + "</span>" : "")).join("") + (editing ? "" : fact("For this sit", r.sit.note ? '<span class="prose">' + esc(r.sit.note) + "</span>" : ""));
-  const sit = !r.sit || (r.asked && !editing) ? "" : (knows ? "<h2>What " + esc(r.sitter) + ' needs to know</h2><dl class="facts block-s">' + knows + "</dl>" : over ? "" : "<h2>What " + esc(r.sitter) + ' needs to know</h2><p class="sub block-s">' + (r.asked ? "Kids' names, emergency contacts, wifi and bedtime." : esc(who) + " has not added anything yet.") + "</p>") +
+  const knows = !r.sit ? "" : Object.entries(SIT_INFO).map(([k, [label]]) => fact(label, r.sit.house[k] ? '<span class="prose">' + esc(r.sit.house[k]) + "</span>" : "")).join("") + (editing ? "" : fact("For this sit", r.sit.note ? '<span class="prose">' + esc(r.sit.note) + "</span>" : ""));
+  const sit = !r.sit || (r.asked && !editing) ? "" : (knows ? "<h2>What " + esc(r.sitter) + ' needs to know</h2><dl class="facts block-s">' + knows + "</dl>" : over ? "" : "<h2>What " + esc(r.sitter) + ' needs to know</h2><p class="sub block-s">' + (r.asked ? "Emergency contacts, wifi and bedtime." : esc(who) + " has not added anything yet.") + "</p>") +
     (editing ? '<div class="actions block-s"><a class="btn" href="/house">' + (knows ? "Change" : "Add") + ' house info</a></div><h3 class="block">For this sit</h3><form id="sit" class="block-s" novalidate>' +
       field("Address", '<input type="text" name="address" maxlength="200" autocomplete="street-address" value="' + esc(r.sit.address) + '">') +
       field("Note", '<textarea name="note" maxlength="2000">' + esc(r.sit.note) + "</textarea>") +
@@ -1586,7 +1664,7 @@ async function bookingPage(asked) {
       if ($("#sit")) onSubmit($("#sit"), async (v) => { await api("set_sit", { id, ...v }); toast("Saved"); render(); });
       // The student is the one who needs it, and has no account.
       if ($("#share-sit")) $("#share-sit").addEventListener("click", async () => {
-        const text = [fmtSpan(r), r.sit.address, who + (r.phone ? ", " + r.phone : "")].concat(Object.entries(HOUSE).filter(([k]) => r.sit.house[k]).map(([k, [label]]) => label + ": " + r.sit.house[k]), r.sit.note || []).filter(Boolean).join("\n");
+        const text = [fmtSpan(r), r.sit.address, who + (r.phone ? ", " + r.phone : "")].concat(Object.entries(SIT_INFO).filter(([k]) => r.sit.house[k]).map(([k, [label]]) => label + ": " + r.sit.house[k]), r.sit.note || []).filter(Boolean).join("\n");
         try {
           if (navigator.share) await navigator.share({ title: says, text });
           else { await navigator.clipboard.writeText(text); toast("Copied"); }
@@ -1663,7 +1741,7 @@ const zipIn = (address) => (String(address).match(/\b(\d{5})(?:-\d{4})?\s*$/) ||
 // and to someone here for something else, such as a referral.
 const WELCOME = {
   family: { h1: "Find a babysitter", first: "First, about you.", schools: "Your kids' schools, if they are in school", go: "Continue" },
-  sitter: { h1: "Add your student", first: "First, about you, their parent. Your student's page is next.", schools: "Your student's schools", go: "Continue to your student" },
+  sitter: { h1: "Add your student", first: "First, about you, their parent. Your student's page is next.", schools: "Your kids' schools, now and before", go: "Continue to your student" },
   "": { h1: "Welcome", first: "", schools: "Your kids' schools", go: "Continue" },
 };
 
@@ -2550,9 +2628,13 @@ async function adminPage(tab) {
     cells: [person(w), esc(w.email), esc(w.schools) + (w.links ? '<span class="sub block-line">Came by ' + esc(w.links) + "'s link</span>" : ""), esc(w.zip), esc(CAME_FOR[w.role] || ""), when(w.at)],
     does: button("Approve", w.name, 'data-let-in="' + esc(w.id) + '"', " primary"), is: { role: w.role, school: w.schools.split(", ") } })),
   { order: [[5, "asc"]], none: "Nobody is waiting.", filters: [["role", "Here for", Object.entries(CAME_FOR)], ["school", "School", uniq(d.waiting.flatMap((w) => w.schools.split(", ")))]] });
+  // Families of a school are let in together, so that none of them arrives to an empty page.
+  const groups = d.schools.map((x) => ({ ...x, who: d.waiting.filter((w) => w.school_ids.includes(x.id)) })).filter((x) => x.who.length > 1).sort((a, b) => b.who.length - a.who.length);
+  const together = groups.length ? '<section class="offers"><h2>Waiting by school</h2>' + groups.map((x) => '<div class="item"><p><strong>' + esc(x.name) + "</strong>, " + x.who.length + " families, " + x.who.filter((w) => w.role === "sitter").length + " with a sitter</p>" +
+    '<div class="actions">' + button("Approve all", "at " + x.name, 'data-group="' + esc(x.id) + '"', " primary") + "</div></div>").join("") + "</section>" : "";
   const waitlist = (d.offers.length ? '<section class="offers"><h2>Offers to lead</h2>' + d.offers.map((f) => '<div class="item"><p class="names"><strong>' + person(f.person) + "</strong>, " + esc(f.school) + (f.person.by_link ? ". Not approved yet." : "") + "</p>" +
     '<div class="actions">' + button("Make lead", f.person.name, 'data-lead="' + esc(f.person.id) + '" data-at="' + esc(f.school_id) + '" data-on="1"', " primary") +
-    button("Decline", f.person.name, 'data-lead="' + esc(f.person.id) + '" data-at="' + esc(f.school_id) + '"') + "</div></div>").join("") + "</section>" : "") + waiting;
+    button("Decline", f.person.name, 'data-lead="' + esc(f.person.id) + '" data-at="' + esc(f.school_id) + '"') + "</div></div>").join("") + "</section>" : "") + together + waiting;
   const schools = adminTable("schools", ["School", "City", "State", "ZIP code", "Families", "Lead", "Status"], d.school_requests.map((q) => ({
       cells: [esc(q.school), esc(q.city), esc(q.state), esc(q.zip), esc(q.families), "", ['<span class="mark wait">Pending</span>' + (q.by ? '<span class="sub block-line names">Added by ' + person(q.by) + "</span>" : ""), "0"]],
       does: button("Approve", q.school, 'data-school="' + esc(q.id) + '" data-ok="1"', " primary") + button("Decline", q.school, 'data-school="' + esc(q.id) + '"') + button("Edit", q.school, 'data-edit-school="' + esc(q.id) + '"'), is: { status: "pending", lead: "no", state: q.state } }))
@@ -2585,6 +2667,20 @@ async function adminPage(tab) {
     bind() {
       bindTabs(main, (k) => history.replaceState(null, "", "/admin/" + k));
       for (const b of $$("[data-let-in]")) b.addEventListener("click", () => act("admin_approve", { id: b.dataset.letIn }, "Approved"));
+      for (const b of $$("[data-group]")) b.addEventListener("click", () => {
+        const x = groups.find((g) => g.id === b.dataset.group);
+        dialog({
+          title: "Approve families at " + x.name,
+          body: checks("Everyone checked is let in and gets an email.", "ids", Object.fromEntries(x.who.map((w) => [w.id, w.name + ", " + w.email])), x.who.map((w) => w.id)),
+          submit: "Approve",
+          work: async ({ ids }) => {
+            if (!ids.length) throw new Error("Choose at least one.");
+            for (let i = 0; i < ids.length; i += 10) await api("admin_approve", { ids: ids.slice(i, i + 10) });
+            toast(plural(ids.length, "family", "families") + " approved");
+            render();
+          },
+        });
+      });
       for (const b of $$("[data-lead]")) b.addEventListener("click", () => act("admin_set_lead", { id: b.dataset.lead, school_id: b.dataset.at, on: !!b.dataset.on }, "Saved"));
       for (const b of $$("[data-school]")) b.addEventListener("click", () => act("admin_decide_school", { id: b.dataset.school, approve: !!b.dataset.ok }, b.dataset.ok ? "Approved" : "Declined"));
       for (const b of $$("[data-hide]")) b.addEventListener("click", () => act("admin_set_sitter", { id: b.dataset.hide, hidden: !!b.dataset.on }, b.dataset.on ? "Hidden" : "Shown"));
