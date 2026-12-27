@@ -239,9 +239,9 @@ Run `npm run live prune` after a push that fixes something, and
 * **Changes.** Free until a request is accepted. After that the other parent
   has to agree. One that repeats is canceled and sent again until then.
 * **Kids.** First name, birth month and year, saved once. The ones who usually
-  need a sitter are chosen in every search and request.
-* **How you know them.** Find a sitter is grouped: families you know, friends of
-  families you know, the same grade, the same school, others nearby. A request
+  need a sitter are counted by age in every search and request.
+* **How you know them.** A meter on each sitter, closest first: you know them,
+  friend of a friend, same grade, same school, no connection. A request
   tells the sitter's parent the same. Who you know lists parents in your kids'
   grades.
 * **Parents by name.** Find a sitter also searches by a parent's name.

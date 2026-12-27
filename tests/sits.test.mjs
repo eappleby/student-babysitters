@@ -498,24 +498,23 @@ test("kids are saved once, counted by age on the day, and named only once a sit 
   const { w, dana, priya, leo, ok, no } = await scene();
   const y = Number(saturday().slice(0, 4));
   const m = saturday().slice(5, 7);
-  // Five in the very month of the sit, and seven.
+  // Five in the very month of the sit, and nine.
   const [sam] = (await ok(priya, "save_kids", { name: "Sam", born: y - 5 + "-" + m, usual: true })).kids;
-  const { kids } = await ok(priya, "save_kids", { name: "Nico", born: y - 7 + "-" + m, usual: false });
+  const { kids } = await ok(priya, "save_kids", { name: "Nico", born: y - 9 + "-" + m, usual: false });
   assert.deepEqual((await priya.get("/auth/me")).data.me.kids, kids);
   for (const bad of [{ name: "", born: "2020-01" }, { name: "X", born: "2020-13" }, { name: "X", born: "1999-01" }, { name: "X", born: y + 1 + "-12" }, { name: "X" }]) assert.equal((await priya.api("save_kids", bad)).status, 400, JSON.stringify(bad));
   await no(priya, "save_kids", { id: "kidd_0000000000000000", name: "X", born: "2020-01" }, "not_found");
   await no(dana, "save_kids", { id: sam.id, remove: true }, "not_found");
 
   const ask = { sitter_id: leo, day: saturday(), start: "12:00", end: "15:00", address: "288 12th St" };
-  await no(priya, "send_request", { ...ask, kid_ids: ["kidd_0000000000000000"] }, "kids");
-  await no(priya, "send_request", { ...ask, kid_ids: [] }, "kids");
-  const { id } = await ok(priya, "send_request", { ...ask, kid_ids: [sam.id], who: { school: 1 } });
+  await no(priya, "send_request", ask, "kids");
+  const { id } = await ok(priya, "send_request", { ...ask, who: { school: 1 } });
   const seen = async (b) => (await ok(b, "request", { id })).request;
-  assert.deepEqual([(await seen(dana)).who, (await seen(dana)).kids], [{ school: 2 }, 2]);
+  assert.deepEqual([(await seen(dana)).who, (await seen(dana)).kids], [{ school: 1 }, 1]);
   assert.doesNotMatch(JSON.stringify([await dana.api("request", { id }), await dana.api("talks"), w.outbox]), /Sam/, "no name before it is accepted, nor in an email");
   await ok(priya, "set_sit", { id, address: "288 12th St", note: "Home by 3" });
   await ok(dana, "decide_request", { id, accept: true });
-  assert.equal((await seen(dana)).sit.house.kids, "Sam, 5", "the one chosen, and how old");
+  assert.equal((await seen(dana)).sit.house.kids, "Sam, 5", "the one of the age asked for, and how old");
   assert.doesNotMatch(JSON.stringify(await seen(dana)), new RegExp("Nico|" + sam.born + "|" + sam.id));
   await ok(priya, "save_kids", { id: sam.id, remove: true });
   assert.equal((await seen(dana)).sit.house.kids, "");
@@ -571,11 +570,14 @@ test("families are connected by what both of them say, or by a grade, seen from 
   const id = Object.fromEntries(await Promise.all(["dana", "priya", "marcus", "hannah", "leah"].map(async (n) => [n, await idOf(n)])));
   const tie = async (b, other) => (await ok(b, "member", { id: id[other] })).member.tie;
   const know = (b, other, on = true) => ok(b, "know", { id: id[other], on });
-  assert.deepEqual(await tie(priya, "dana"), { known: false, friends: [], class: [] });
+  assert.deepEqual(await tie(priya, "dana"), { known: false, tapped: false, friends: [], class: [] });
 
   // One side's word changes only what that side sees.
   await know(priya, "leah");
   assert.equal((await tie(priya, "leah")).known, true);
+  await know(priya, "leah", false);
+  assert.equal((await tie(priya, "leah")).known, false, "and it can be taken back");
+  await know(priya, "leah");
   assert.equal((await tie(leah, "priya")).known, false);
   await know(leah, "dana");
   await know(dana, "leah");
@@ -602,7 +604,7 @@ test("families are connected by what both of them say, or by a grade, seen from 
   assert.deepEqual((await ok(hannah, "classmates")).people, []);
   await grade(priya, [3, 5]);
   const [mate] = (await ok(hannah, "classmates")).people;
-  assert.deepEqual([mate.id, mate.class.map((c) => [c.school, c.grade])], [id.priya, [["Maple Street School", 3]]]);
+  assert.deepEqual([mate.id, mate.tie.class.map((c) => [c.school, c.grade])], [id.priya, [["Maple Street School", 3]]]);
   assert.match(mate.name, /^Priya \w\.$/, "a last name stays held back");
   assert.doesNotMatch(JSON.stringify(mate), /"grade":5/, "nor any grade that is not shared");
   assert.deepEqual((await tie(marcus, "priya")).class, []);

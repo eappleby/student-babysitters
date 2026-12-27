@@ -49,7 +49,7 @@ const KNOWN = new Set([people.Priya.id, people.Hannah.id]);
 const FRIENDS = { Priya: ["Marcus", "Leah"], Hannah: ["Leah"] };
 const GRADES = { Alex: { [ELEMENTARY.id]: [2], [MIDDLE.id]: [7] }, Priya: { [ELEMENTARY.id]: [2] }, Hannah: { [ELEMENTARY.id]: [1] }, Tomas: { [MIDDLE.id]: [7, 8] }, Wei: { [MIDDLE.id]: [7] }, Marcus: { [MIDDLE.id]: [6] } };
 const keyOf = (a) => Object.keys(people).find((k) => people[k] === a);
-const tieOf = (a) => ({ known: KNOWN.has(a.id), friends: a === ME ? [] : Object.keys(FRIENDS).filter((k) => KNOWN.has(people[k].id) && FRIENDS[k].includes(keyOf(a))).map((k) => personOf(people[k])),
+const tieOf = (a) => ({ known: KNOWN.has(a.id), tapped: KNOWN.has(a.id), friends: a === ME ? [] : Object.keys(FRIENDS).filter((k) => KNOWN.has(people[k].id) && FRIENDS[k].includes(keyOf(a))).map((k) => personOf(people[k])),
   class: a === ME ? [] : ME.schools.flatMap((s) => ((GRADES[keyOf(a)] || {})[s.id] || []).filter((g) => (GRADES.Alex[s.id] || []).includes(g)).map((grade) => ({ school_id: s.id, school: s.name, grade }))) });
 // As on the site, a last name and the schools not shared stay back until the two families have something to do with each other.
 const openTo = (a) => a === ME || KNOWN.has(a.id) || requests.some((r) => (r.from === ME && r.to === a && r.status === "accepted") || (r.from === a && r.to === ME));
@@ -66,7 +66,7 @@ const monthsOld = (k, day) => (Number(day.slice(0, 4)) - Number(k.born.slice(0, 
 const groupOf = (k, day) => { const m = monthsOld(k, day); return m < 12 ? "infant" : m < 36 ? "toddler" : m < 60 ? "preschool" : m < 96 ? "school" : "older"; };
 const bornAgo = (months) => { const d = new Date(); return ymd(new Date(d.getFullYear(), d.getMonth() - months, 1)).slice(0, 7); };
 me.kids.push({ id: id("kidd", "Sam"), name: "Sam", born: bornAgo(88), usual: true }, { id: id("kidd", "Nico"), name: "Nico", born: bornAgo(52), usual: true });
-const kidsSay = (r) => me.kids.filter((k) => !r.own || r.own.includes(k.id)).map((k) => { const m = monthsOld(k, r.day); return k.name + ", " + (m < 24 ? m + " months" : Math.floor(m / 12)); }).join("\n");
+const kidsSay = (r) => me.kids.filter((k) => r.who[groupOf(k, r.day)]).map((k) => { const m = monthsOld(k, r.day); return k.name + ", " + (m < 24 ? m + " months" : Math.floor(m / 12)); }).join("\n");
 const THEIRS = { kids: "Sam, 6", contact: "Grandma Jo, 555 555 0163", wifi: "Orchard Guest", wifi_password: "marmalade", health: "", routine: "A snack at 4 is fine.", other: "Our cat hides. That is normal." };
 
 const week = (school, friday, weekend) => ({ 0: weekend, 1: school, 2: school, 3: school, 4: school, 5: friday, 6: weekend });
@@ -226,10 +226,7 @@ const HANDLE = {
   },
   send_request(p) {
     const s = find(p.sitter_id);
-    const own = me.kids.filter((k) => (p.kid_ids || []).includes(k.id));
-    const who = copy(p.who || {});
-    for (const k of own) { const g = groupOf(k, p.day); who[g] = (Number(who[g]) || 0) + 1; }
-    const kids = sum(who);
+    const kids = sum(p.who);
     if (!free(s, p.day, p.start, p.end)) throw new No("They are not free then. Their calendar shows when they are.");
     const now = new Date().toISOString();
     const skipped = [];
@@ -237,7 +234,7 @@ const HANDLE = {
     const [y, m, d] = p.day.split("-").map(Number);
     for (let n = 0; n < Math.max(1, Number(p.repeat) || 1); n++) {
       const day = ymd(new Date(y, m - 1, d + 7 * n));
-      if (free(s, day, p.start, p.end)) all.push({ id: id("rqst"), sitter: s, from: ME, to: s.parent, day, start: p.start, end: p.end, who: copy(who), own: own.map((k) => k.id), kids, pets: copy(p.pets || {}), rate: s.rate + s.rate_extra * (kids - 1), status: "sent", at: now, last: now,
+      if (free(s, day, p.start, p.end)) all.push({ id: id("rqst"), sitter: s, from: ME, to: s.parent, day, start: p.start, end: p.end, who: copy(p.who), kids, pets: copy(p.pets || {}), rate: s.rate + s.rate_extra * (kids - 1), status: "sent", at: now, last: now,
       parent_home: s.level === "helper" || !!p.parent_home, hire_again: null, feedback_note: "", seen: true, address: p.address || HOME, note: "", change: null, series: null, messages: [] });
       else skipped.push(day);
     }
@@ -384,7 +381,7 @@ const HANDLE = {
   schools: () => ({ schools: copy([MIDDLE, ELEMENTARY, HIGH]) }),
   standing: () => ({ schools: [] }),
   suggest: (p) => ({ suggestions: ["24 Cedar Lane, Fairview", "8 Orchard Street, Fairview", "310 Lake Avenue, Fairview"].filter((x) => x.toLowerCase().includes(String(p.text || "").toLowerCase())), from: "demo" }),
-  classmates: () => ({ people: Object.values(people).filter((a) => a !== ME && !blocked.has(a.id) && tieOf(a).class.length).map((a) => ({ ...personOf(a), second: "", known: KNOWN.has(a.id), trusted: KNOWN.has(a.id), class: tieOf(a).class })) }),
+  classmates: () => ({ people: Object.values(people).filter((a) => a !== ME && !blocked.has(a.id) && tieOf(a).class.length).map((a) => ({ ...personOf(a), second: "", tie: tieOf(a) })) }),
   know(p) { KNOWN[p.on ? "add" : "delete"](p.id); return {}; },
   drop_referral(p) { for (const s of sitters) if (s.parent === ME) s.recs = s.recs.filter((r) => r.id !== p.id); return {}; },
 };

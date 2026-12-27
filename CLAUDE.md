@@ -202,7 +202,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 27.
+See ADR 8 to ADR 28.
 
 ## Architecture
 
@@ -466,17 +466,18 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   after, never in an email. House info is read live, never copied to a
   booking. See ADR 24.
 * **Kids** are in `accounts.kids`: name, birth month and whether they
-  usually need a sitter. A booking keeps only their ids, in `requests.info`,
-  and `sbs_kids_say()` gives names and ages as of the sit. A birth month
+  usually need a sitter. `usualKids()` counts them by age into `q.who` until
+  the member changes it. A request holds counts only. Once accepted,
+  `sbs_kids_say()` names the saved kids in those age groups. A birth month
   never goes to another member. `groupOf()` in app.js and demo.js must agree
-  with `sbs_age_group()`. In the pages, count kids with `whoOf()`, never
-  `q.who`, which holds only the others.
+  with `sbs_age_group()`.
 * **How two families are connected is `sbs_tie(p_me, p_other)`**, always from
   the reader's side. A friend of a friend counts only connections both sides
   made, `sbs_circle()`. One family's claim is shown to nobody but the family
   it asks to hire from. Grades are `account_schools.class_years`, read
   through `sbs_classes()`, which also checks that both families show theirs.
-  See ADR 27.
+  The meter on a tile is `closeness()`, and every I know them button is
+  `knowButton()`. See ADR 27 and ADR 28.
 * **A search by a parent's name** goes through `sbs_is_named()`, which never
   finds a last name that is half typed. See ADR 26.
 * **What moves a sit** calls `sbs_lock_sit()` before it reads the request,

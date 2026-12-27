@@ -347,9 +347,6 @@ form .actions { margin-top: 20px; }
 #by-parent input { width: 220px; min-width: 0; }
 @media (max-width: 599px) { .tally-row { flex-direction: column-reverse; align-items: stretch; } #by-parent { margin: 16px 0 0; } #by-parent input { flex: 1; } }
 .tile-parent { margin-top: 10px; font-weight: 600; }
-.tile-parent span { display: block; color: var(--ink-2); font-weight: 400; }
-.own-kids h3 { margin-top: 16px; }
-.own-link { padding: 12px 0 4px; }
 .kid-does { display: flex; gap: 16px; }
 
 /* A sitter as a tile: a small avatar, then the words a parent decides on. */
@@ -360,11 +357,11 @@ form .actions { margin-top: 20px; }
 .tile-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .heart + .tile-head .tile-top { padding-right: 40px; }
 .tile-top strong { white-space: nowrap; }
-.tile h2, .tile h3 { font-size: 1.125rem; }
-.tile h2 a, .tile h3 a { color: var(--ink); text-decoration: none; }
-.tile h2 a::after, .tile h3 a::after { content: ""; position: absolute; inset: 0; border-radius: 20px; }
-.tile h2 a:focus-visible, .tile h3 a:focus-visible { outline: none; }
-.tile h2 a:focus-visible::after, .tile h3 a:focus-visible::after { outline: 3px solid var(--teal-deep); outline-offset: 2px; }
+.tile h2 { font-size: 1.125rem; }
+.tile h2 a { color: var(--ink); text-decoration: none; }
+.tile h2 a::after { content: ""; position: absolute; inset: 0; border-radius: 20px; }
+.tile h2 a:focus-visible { outline: none; }
+.tile h2 a:focus-visible::after { outline: 3px solid var(--teal-deep); outline-offset: 2px; }
 .tile-sub { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tile-words { margin-top: 16px; }
 .clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
@@ -377,12 +374,26 @@ form .actions { margin-top: 20px; }
 .heart .icon { width: 26px; height: 26px; }
 .heart:hover { background: var(--wash); }
 .heart[aria-pressed="true"] .icon, .save[aria-pressed="true"] .icon { fill: var(--heart); stroke: var(--heart); }
-.tile-price { display: flex; align-items: center; gap: 6px; margin-top: 6px; min-height: 48px; }
-.tile-price .linkish { position: relative; z-index: 1; margin-left: auto; font-size: 0.875rem; }
-.near + .near { margin-top: 36px; }
-.near > h2 { margin-bottom: 14px; }
+.tile-foot-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; margin-top: 6px; }
+.meter { display: inline-flex; align-items: center; gap: 8px; font-size: 0.875rem; color: var(--ink-2); }
+.bars { display: inline-flex; align-items: flex-end; gap: 3px; height: 18px; }
+.bars i { width: 5px; border-radius: 2px; background: #cfd8dd; }
+.bars i:nth-child(1) { height: 6px; }
+.bars i:nth-child(2) { height: 10px; }
+.bars i:nth-child(3) { height: 14px; }
+.bars i:nth-child(4) { height: 18px; }
+.bars .on { background: var(--teal); }
+.know { display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: none; min-width: 48px; height: 48px; padding: 0 18px 0 14px; border: 1px solid var(--edge); border-radius: 999px; background: #fff; color: var(--ink); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.know:hover { border-color: var(--ink); }
+.know .icon { width: 20px; height: 20px; }
+.know[aria-pressed="true"] { width: 48px; padding: 0; border: 2px solid var(--teal); background: var(--teal-wash); color: var(--teal); }
+.know[aria-pressed="true"] span { display: none; }
+.know[aria-pressed="true"] .icon { width: 24px; height: 24px; stroke-width: 3; }
+.know:disabled { cursor: default; opacity: 1; }
+.know span, .rows .know span { color: inherit; font-size: inherit; }
+.rows .know { margin-left: auto; }
+.tie-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 8px; }
 .to-know { margin-top: 20px; }
-.tie { margin-top: 8px; }
 .grades { display: flex; flex-wrap: wrap; gap: 8px; flex-basis: 100%; }
 .grades select { width: auto; }
 .grades .chip .icon { width: 16px; height: 16px; }

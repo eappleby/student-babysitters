@@ -288,7 +288,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await check("house-kids");
   await open("/sitters");
   await part("who");
-  await check("search-own-kids");
+  await check("search-usual-kids");
   await open("/account");
   await page.waitForSelector("[data-grade]");
   await page.selectOption("[data-grade]", "3");
