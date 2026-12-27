@@ -64,6 +64,11 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click(".hero-card a[href='/demo']");
   await page.waitForSelector(".tile");
   await check("demo-sitters");
+  // A Mother's Helper is offered once a parent will be home.
+  if (await page.$('.tile >> text=June')) problems.push(size + ": a Mother's Helper is listed before a parent says they will be home");
+  await page.click(".chip >> text=A parent will be home");
+  await page.waitForSelector(".tile >> text=June");
+  await check("demo-parent-home");
   await page.click(".tile-top a >> text=Theo");
   await page.waitForSelector("#cal button:not([disabled])");
   await check("demo-sitter");
@@ -207,6 +212,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await turnTo("#when-cal");
   await page.click('#when-cal [data-day="' + day + '"]');
   await page.selectOption("#bar select[name=start]", "18:00");
+  if ((await page.$$eval("#bar select[name=end] option", (o) => o.map((e) => e.value)))[1] !== "18:30") problems.push(size + ": an end is offered that is not after the start");
   await page.selectOption("#bar select[name=end]", "21:30");
   await check("search-when");
   await part("who");
