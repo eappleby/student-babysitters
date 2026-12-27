@@ -459,6 +459,11 @@ form .actions { margin-top: 20px; }
 .rec { padding: 14px 0; border-bottom: 1px solid var(--line); }
 .rec:first-child { border-top: 1px solid var(--line); }
 .rec p + p { margin-top: 4px; }
+.people > li:has(.know) { flex-wrap: nowrap; }
+.people > li:has(.know) > span:first-child { min-width: 0; }
+.people .know { flex: none; }
+.why { display: flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: 0.875rem; }
+.why .icon { flex: none; width: 16px; height: 16px; }
 .people { border-top: 1px solid var(--line); }
 .people > li { display: flex; justify-content: space-between; align-items: center; gap: 8px 16px; flex-wrap: wrap; padding: 10px 0; border-bottom: 1px solid var(--line); min-height: 56px; }
 .people a { font-weight: 600; display: inline-flex; align-items: center; min-height: 48px; }

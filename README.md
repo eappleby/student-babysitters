@@ -239,10 +239,14 @@ Run `npm run live prune` after a push that fixes something, and
 * **Home.** A whole address, in its parts, filled in from what is typed. Kids
   and schools come after it.
 * **How you know them.** Sitters are listed closest first: families you know,
-  families parents at your school know, a sibling in your kid's grade, then
+  sitters parents at your school hired, families they know, a sibling in your kid's grade, then
   the nearest. Each tile says which, or about how many miles away they are. A
   request tells the sitter's parent the same. Parents you know lists parents in
   your kids' grades.
+* **Parents you may know.** After their profile a new member is asked which
+  parents at their kids' schools and within about a mile they know, by full
+  name. A parent can show a last initial instead. It is a tab under Parents
+  you know afterwards, and a few of them are on the You know tab each visit.
 * **Parent to parent, nearby** is what the site says of itself. A school is a
   way to recognize a family, not what a sitter has to share with you.
 * **A school at a time.** Admin, Waitlist approves everyone at a school.

@@ -383,16 +383,22 @@ document.addEventListener("click", async (e) => {
 });
 
 /** How close a family is, from 0 to 4. The closest are listed first. */
-const closeness = (s) => (s.tie.known ? 3 : s.tie.parents ? 2 : s.tie.class.length ? 1 : 0);
+const closeness = (s) => (s.tie.known ? 4 : s.hired_at ? 3 : s.tie.parents ? 2 : s.tie.class.length ? 1 : 0);
+/** How many parents at the reader's own school have hired a sitter: 3 parents at Cedar Hill hired Nora. */
+const hiredSay = (s, at = (x) => x) => (s.hired_at ? plural(s.hired_at.count, "parent", "parents") + " at " + at(s.hired_at.school) + " hired " + s.first_name : "");
 const awaySay = (miles) => (miles < 1 ? "Less than a mile away" : "About " + plural(miles, "mile", "miles") + " away");
-/** The one line of a tile that says how the families are connected: how many parents at the reader's school know them, or else a grade or the school. */
+/** The one line of a tile that says how the families are connected: how many parents at the reader's school hired the sitter or know the family, or else a grade or how far away. */
 function connection(s) {
   if (s.mine || S.me.by_link) return "";
-  const known = parentsSay(s.tie, shortest);
-  const grade = known || s.tie.known ? null : siblingSay(s);
+  // Having hired them says the most. The name on a tile is the student's, and it is their family that is known.
+  const n = s.tie.parents;
+  const parents = s.hired_at ? { long: hiredSay(s, shortest), short: plural(s.hired_at.count, "parent", "parents") + " hired " + s.first_name }
+    : n ? { long: plural(n.count, "parent", "parents") + " at " + shortest(n.school) + (n.count === 1 ? " knows" : " know") + " the family", short: plural(n.count, "parent knows", "parents know") + " the family" } : null;
+  const grade = parents || s.tie.known ? null : siblingSay(s);
   // Everyone else is about so far away. A school in common says little more than that.
-  const says = known || (grade ? grade.long : s.away == null ? "" : awaySay(s.away));
-  return says ? '<p class="tile-tie">' + icon(known ? "handshake" : grade ? "schoolhouse" : "pin") + "<span" + (grade ? ' data-long="' + esc(grade.long) + '" data-short="' + esc(grade.short) + '"' : "") + ">" + esc(says) + "</span></p>" : "";
+  const says = parents || grade || (s.away == null ? null : { long: awaySay(s.away) });
+  if (!says) return "";
+  return '<p class="tile-tie">' + icon(parents ? "handshake" : grade ? "schoolhouse" : "pin") + "<span" + (says.short ? ' data-long="' + esc(says.long) + '" data-short="' + esc(says.short) + '"' : "") + ">" + esc(says.long) + "</span></p>";
 }
 
 /** A tile's line that is too long for it is said the short way. */
@@ -559,7 +565,7 @@ function stepper(box, items, counts, { max = 9, onChange = () => {} } = {}) {
 
 /** The pages behind the member's menu, by section. Each section's pages are tabs of links. */
 const SECTIONS = {
-  "Parents you know": [["/parents", "You know"], ["/parents/grades", "Same grades"], ["/parents/invitations", "Invitations"]],
+  "Parents you know": [["/parents", "You know"], ["/parents/may-know", "You may know"], ["/parents/invitations", "Invitations"]],
   Settings: [["/account", "Profile"], ["/kids", "Kids and schools"], ["/house", "House info"]],
 };
 const section = (name, on, more = "") => '<div class="head"><h1>' + name + "</h1>" + more + '</div><nav class="tabs" aria-label="' + name + '">' +
@@ -1179,7 +1185,7 @@ async function sittersPage() {
       (!f.grade || (f.grade === "middle" ? s.grade <= 8 : s.grade >= 9)) && (!f.level || s.level === f.level) &&
       (!f.max || s.price <= Number(f.max)) && f.training.every((t) => s.training.includes(t)) && f.helps.every((h) => s.helps.includes(h)) &&
       (!f.known || s.known))
-      .sort((a, b) => (closeness(b) - closeness(a)) || ((b.tie.parents || { count: 0 }).count - (a.tie.parents || { count: 0 }).count) || ((a.away ?? 99) - (b.away ?? 99)) || (b.sits - a.sits) || a.first_name.localeCompare(b.first_name));
+      .sort((a, b) => (closeness(b) - closeness(a)) || ((b.hired_at || { count: 0 }).count - (a.hired_at || { count: 0 }).count) || ((b.tie.parents || { count: 0 }).count - (a.tie.parents || { count: 0 }).count) || ((a.away ?? 99) - (b.away ?? 99)) || (b.sits - a.sits) || a.first_name.localeCompare(b.first_name));
   }
   function draw(focus) {
     const rows = pick();
@@ -1206,7 +1212,7 @@ async function sittersPage() {
       (problem ? '<p class="error" role="alert">' + esc(problem) + "</p>" : "") +
       (d.says > seenAt("sbs_says") ? '<p class="note to-know"><a href="/parents">' + plural(d.says, "parent says they know", "parents say they know") + " you</a></p>"
         : S.me.new_year ? '<p class="note to-know"><a href="/kids">A new school year has begun. Are your kids\' schools and grades still right?</a></p>'
-        : d.to_know && !seenAt("sbs_classmates") ? '<p class="note to-know"><a href="/parents/grades">' + (d.to_know === 1 ? "A parent in your kids' grades is here. Do you know them?" : d.to_know + " parents in your kids' grades are here. Who do you know?") + "</a></p>" : "") +
+        : d.to_know && !seenAt("sbs_classmates") ? '<p class="note to-know"><a href="/parents/may-know">' + (d.to_know === 1 ? "A parent in your kids' grades is here. Do you know them?" : d.to_know + " parents in your kids' grades are here. Who do you know?") + "</a></p>" : "") +
       '<p class="tally" id="tally" role="status"></p><ul class="tiles" id="rows"></ul><p class="empty" id="none" hidden></p>',
     bind() {
       bar.bind();
@@ -1408,6 +1414,7 @@ async function sitterPage(id, then) {
       row("clock", "Up to " + fmtHours(s.max_hours) + " at a time", getsHome(s)) +
       row("one", '<span class="names">' + person(s.parent) + "</span> is " + esc(parentOf(s.first_name, s.parent_is)),
         (s.mine || S.me.by_link ? [] : tieLines({ ...s.tie, known: false }, who)).concat(s.second ? "With " + s.second : []).map(esc).join("<br>"), s.mine ? "" : knowButton(s.parent, s.tie)) +
+      (s.hired_at ? row("handshake", esc(hiredSay(s)), "") : "") +
       (s.hired ? row("clock", '<span class="names"><a href="/hired/' + esc(s.id) + '">You hired ' + esc(s.first_name) + "</a></span> " + plural(s.hired, "time", "times"), "") : "") +
       "</ul>" +
       (s.ages.length ? '<section class="block"><h2>Ages</h2><ul class="ages">' + Object.keys(WHO).filter((k) => s.ages.includes(k)).map((k) =>
@@ -2003,7 +2010,8 @@ function accountForm(welcome) {
       field(me.owner ? "Your name" : "Name on the account", '<input type="text" name="name" maxlength="80" autocomplete="name" required value="' + esc(me.name) + '">') +
       field("Phone", '<input type="tel" name="phone" maxlength="30" autocomplete="tel" value="' + esc(me.phone) + '">') +
       '<div class="field"><span>Email</span><p>' + esc(me.login) + "</p></div>" +
-      '<label class="check"><input type="checkbox" name="notify"' + (me.notify ? " checked" : "") + "><span>Email me about requests and messages</span></label></div>" +
+      '<label class="check"><input type="checkbox" name="notify"' + (me.notify ? " checked" : "") + "><span>Email me about requests and messages</span></label>" +
+      '<label class="check"><input type="checkbox" name="initial_only"' + (me.initial_only ? " checked" : "") + "><span>Show other parents only my last initial<small>Until you know each other or book a sit.</small></span></label></div>" +
       '<div><div id="home">' + field("Home address", '<input type="text" name="street" maxlength="100" autocomplete="address-line1" value="' + esc(home.street) + '">', free ? "Optional" : "") +
       '<div class="row">' + field("Apt or suite", '<input type="text" name="apt" maxlength="20" autocomplete="address-line2" value="' + esc(home.apt) + '">') +
       field("City", '<input type="text" name="city" maxlength="60" autocomplete="address-level2" value="' + esc(home.city) + '">') + '</div><div class="row">' +
@@ -2041,7 +2049,7 @@ function accountForm(welcome) {
         const none = free && !h.street && !h.city;
         if (!none && !whole(h)) throw new Error("Enter your street address, city, state and ZIP code.");
         const start = S.me.start;
-        const d = await api("update_account", { name: v.name, phone: v.phone, notify: v.notify, ...(role ? { role } : {}), ...(none ? {} : { home: h }) });
+        const d = await api("update_account", { name: v.name, phone: v.phone, notify: v.notify, initial_only: v.initial_only, ...(role ? { role } : {}), ...(none ? {} : { home: h }) });
         S.me = { ...S.me, ...d.me };
         // The next search and request start from the address just saved.
         S.q.where = "";
@@ -2053,7 +2061,7 @@ function accountForm(welcome) {
           if (S.me.role === "sitter") return go("/family/new", true);
           if (S.me.by_link) return go("/sitters", true);
           S.fresh = true;
-          return go("/parents/grades", true);
+          return go("/parents/may-know", true);
         }
         toast("Saved");
         drawNav();
@@ -2595,40 +2603,52 @@ const knowRow = (p, how = "") => '<li><span><span class="names">' + person(p) + 
 const peopleList = (title, rows) => (rows.length ? '<section class="block"><h2>' + esc(title) + '</h2><ul class="people">' + rows.join("") + "</ul></section>" : "");
 const parentsHead = (on) => section(PARENTS, on, S.fresh ? '<a class="btn primary" href="/sitters">Find a sitter</a>' : "");
 const parentsWait = () => ({ title: PARENTS, html: '<div class="head"><h1>' + PARENTS + '</h1></div><p class="panel">You can invite parents once someone who knows you has approved you.</p>' });
-const PICK = '<p class="sub">Parents you pick can see your full name, and that you know them.</p>';
+const PICK = '<p class="sub">Parents you pick see that you know them, and your full name.</p>';
+
+/** Why a parent is among those the member may know, as a tile says it: a grade of the member's own kid, a school, or living near. */
+function whyKnow(p) {
+  const c = p.tie.class[0];
+  const mine = c ? S.me.kids.filter((k) => k.grade === c.grade && k.school && k.school.id === c.school_id).map((k) => k.name) : [];
+  const says = p.why === "class" ? (mine.length ? mine.join(" and ") + "'s grade" : gradeName(p.grade)) + " at " + shortest(p.at) : p.why === "school" ? p.at : "Near you";
+  return '<span class="why">' + icon(p.why === "near" ? "pin" : "schoolhouse") + esc(says) + "</span>";
+}
 
 async function parentsPage() {
   if (S.me.by_link) return parentsWait();
-  const [{ says }, { known }] = await Promise.all([api("classmates"), api("people")]);
+  const [{ says }, { known }, may] = await Promise.all([api("classmates"), api("people"), api("may_know")]);
+  // A few the member may know, not the same ones every time.
+  const few = may.people.map((p, i) => [Math.random(), i, p]).sort((x, y) => x[0] - y[0]).slice(0, 4).sort((x, y) => x[1] - y[1]).map((x) => x[2]);
   try { localStorage.setItem("sbs_says", String(says.length)); } catch { /* private mode */ }
   const HOW = { invited: "You invited them", invited_by: "Invited you" };
   return {
     title: PARENTS,
     html: parentsHead("/parents") + '<div class="narrow">' + PICK + peopleList("They say they know you", says.map((p) => knowRow(p))) +
-      (known.length ? peopleList("You know", known.map((p) => knowRow({ ...p, tie: { known: true, tapped: p.tapped } }, HOW[p.how]))) : '<p class="empty">Nobody yet. <a href="/parents/grades">See parents in your kids\' grades</a></p>') + "</div>",
+      (few.length ? '<section class="block"><div class="head"><h2>You may know</h2>' + (may.people.length > few.length || may.more ? '<a href="/parents/may-know">See all</a>' : "") + '</div><ul class="people">' + few.map((p) => knowRow(p, whyKnow(p))).join("") + "</ul></section>" : "") +
+      (known.length ? peopleList("You know", known.map((p) => knowRow({ ...p, tie: { known: true, tapped: p.tapped } }, HOW[p.how]))) : '<p class="empty">You have not said you know anyone yet.</p>') + "</div>",
   };
 }
 
-async function gradesPage() {
+// Whether the whole list was asked for. It is asked for once, by its button.
+let allParents = false;
+/** Parents at the member's kids' schools and near them, to say which they know. A new member is asked once, on the way in. */
+async function mayKnowPage() {
   if (S.me.by_link) return parentsWait();
-  const { people } = await api("classmates");
-  const some = people.filter((p) => !p.tie.known);
+  const d = await api("may_know", allParents ? { all: true } : {});
+  allParents = false;
   // A new member goes on to invitations when there is nobody to choose from.
-  if (S.fresh && !some.length) return go("/parents/invitations", true);
+  if (S.fresh && !d.people.length) return go("/parents/invitations", true);
   try { localStorage.setItem("sbs_classmates", "1"); } catch { /* private mode */ }
-  const by = new Map();
-  for (const p of some) {
-    const c = p.tie.class[0];
-    const t = gradeName(c.grade) + ", " + c.school;
-    if (!by.has(t)) by.set(t, { g: c.grade, t, people: [] });
-    by.get(t).people.push(p);
-  }
-  const graded = S.me.schools.some((x) => x.grades.length);
+  const next = '<a class="btn primary" href="/sitters">Continue</a>';
   return {
-    title: "Same grades",
-    html: parentsHead("/parents/grades") + '<div class="narrow">' + (some.length ? PICK + [...by.values()].sort((x, y) => x.g - y.g || x.t.localeCompare(y.t)).map((x) => peopleList(x.t, x.people.map((p) => knowRow(p)))).join("")
-      : !graded ? '<p class="empty"><a href="/kids">Add your kids\' grades</a> to see parents you may know.</p>'
-      : '<p class="empty">Nobody new in your kids\' grades. <a href="/parents/invitations">Invite someone</a></p>') + "</div>",
+    title: "Parents you may know",
+    html: (S.fresh ? '<div class="head"><h1>Do you know any of these parents?</h1>' + next + "</div>" : parentsHead("/parents/may-know")) + '<div class="narrow">' +
+      (d.people.length ? PICK + '<ul class="people block-s">' + d.people.map((p) => knowRow(p, whyKnow(p))).join("") + "</ul>" +
+        (d.more ? '<div class="actions block"><button type="button" class="btn" id="more-parents">Show more</button></div>' : "") + (S.fresh ? '<div class="actions block">' + next + "</div>" : "")
+        : !S.me.home && !S.me.schools.length ? '<p class="empty"><a href="/account">Add your address</a> to see parents you may know.</p>'
+        : '<p class="empty">Nobody new at your kids\' schools or near you. <a href="/parents/invitations">Invite someone</a></p>') + "</div>",
+    bind() {
+      if ($("#more-parents")) $("#more-parents").addEventListener("click", () => { allParents = true; render(); });
+    },
   };
 }
 
@@ -2916,8 +2936,8 @@ const ROUTES = [
   [/^\/requests$/, () => go("/bookings", true)], [new RegExp("^/requests/" + ID + "$"), (id) => go("/bookings/" + id, true)],
   [/^\/family$/, familyPage], [/^\/family\/new$/, () => sitterFormPage()], [new RegExp("^/family/" + ID + "$"), availabilityPage],
   [new RegExp("^/family/" + ID + "/edit/([a-z]+)$"), sitterFormPage], [/^\/hired$/, () => { S.box.tab = "calendar"; return go("/bookings", true); }], [new RegExp("^/hired/" + ID + "$"), hiredPage], [/^\/welcome$/, welcomePage],
-  [/^\/saved$/, savedPage], [/^\/house$/, housePage], [/^\/kids$/, kidsPage], [/^\/account$/, accountPage], [/^\/parents$/, parentsPage], [/^\/parents\/grades$/, gradesPage], [/^\/parents\/invitations$/, invitationsPage],
-  [/^\/classmates$/, () => go("/parents/grades", true)], [/^\/(?:invites|people)$/, () => go("/parents/invitations", true)],
+  [/^\/saved$/, savedPage], [/^\/house$/, housePage], [/^\/kids$/, kidsPage], [/^\/account$/, accountPage], [/^\/parents$/, parentsPage], [/^\/parents\/may-know$/, mayKnowPage], [/^\/parents\/grades$/, () => go("/parents/may-know", true)], [/^\/parents\/invitations$/, invitationsPage],
+  [/^\/classmates$/, () => go("/parents/may-know", true)], [/^\/(?:invites|people)$/, () => go("/parents/invitations", true)],
   [new RegExp("^/members/" + ID + "$"), memberPage], [/^\/admin(?:\/([a-z]+))?$/, adminPage],
 ];
 

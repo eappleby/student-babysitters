@@ -64,6 +64,10 @@ test("the demo's answers have the shape of the real ones", async () => {
   const [known, shown] = [await real("classmates"), await fake("classmates")];
   same("who you know", known, shown);
   same("a parent in the same grade", known.people[0], shown.people[0]);
+  await w.db.exec("insert into accounts (email, name, welcomed_at, lat, lng) select 'near@example.com', 'Nell Nearby', now(), lat, lng from accounts where email = 'dana@example.com'");
+  const [may, might] = [await real("may_know"), await fake("may_know")];
+  same("parents you may know", may, might);
+  same("one of them", may.people[0], might.people[0]);
   const kid = { name: "Sam", born: "2020-03", usual: true };
   const [kidsA, kidsB] = [(await real("save_kids", kid)).kids, (await fake("save_kids", kid)).kids];
   same("a kid", kidsA[0], kidsB[0]);

@@ -62,6 +62,7 @@ adult("Tomas", "Tomas Rivera", 150, [MIDDLE], "Leah");
 adult("Hannah", "Hannah Cole", 90, [ELEMENTARY, HIGH], "Alex");
 adult("Joan", "Joan Whitaker", 75, [HIGH], "Hannah");
 adult("Wei", "Wei Zhang", 14, [MIDDLE, HIGH], "Priya");
+people.Joan.initial = true;
 const ME = people.Alex;
 const KNOWN = new Set([people.Priya.id, people.Hannah.id]);
 // How many parents at Alex's schools know each family, and the grades their kids are in at each school.
@@ -75,12 +76,13 @@ const tieOf = (a) => ({ known: KNOWN.has(a.id), tapped: KNOWN.has(a.id), parents
 const saying = () => SAYS.map((k) => people[k]).filter((a) => !KNOWN.has(a.id) && !blocked.has(a.id));
 // As on the site, a last name and the schools not shared stay back until the two families have something to do with each other.
 const openTo = (a) => a === ME || KNOWN.has(a.id) || requests.some((r) => (r.from === ME && r.to === a && r.status === "accepted") || (r.from === a && r.to === ME));
-const nameOf = (a) => (openTo(a) ? a.name : a.name.replace(/^(\S+).*\s(\S)\S*$/, "$1 $2."));
+// As on the site, a member sees whole names, but for a parent who shows a last initial until the two have something to do with each other.
+const nameOf = (a) => (openTo(a) || !a.initial ? a.name : a.name.replace(/^(\S+).*\s(\S)\S*$/, "$1 $2."));
 const schoolsOf = (a) => a.schools.filter((x) => openTo(a) || ME.schools.includes(x));
 const personOf = (a) => ({ id: a.id, name: nameOf(a), by_link: false });
 const byId = (key) => Object.values(people).find((a) => a.id === key);
 
-const me = { zip: "10000", new_year: false, role: "family", email: "alex@example.com", phone: ME.phone, start: null, notify: true, address: HOME, home: { street: "24 Cedar Lane", apt: "", city: "Fairview", state: "NY", zip: "10000" }, by_link: false, located: true, welcomed: true, owner: true, agreed: true, partner: null, kids: [] };
+const me = { zip: "10000", new_year: false, role: "family", email: "alex@example.com", phone: ME.phone, start: null, notify: true, initial_only: false, address: HOME, home: { street: "24 Cedar Lane", apt: "", city: "Fairview", state: "NY", zip: "10000" }, by_link: false, located: true, welcomed: true, owner: true, agreed: true, partner: null, kids: [] };
 const blocked = new Set();
 // The house info Alex keeps, and what other families do.
 let house = { contact: "Ruth next door, 555 555 0150", wifi: "Cedar Guest", wifi_password: "pancakes", health: "Sam is allergic to peanuts. The epinephrine pen is on top of the fridge.", routine: "Pasta at 6. Teeth, two books, lights out at 8.", other: "" };
@@ -159,13 +161,15 @@ ask("Maya", "Priya", dayFrom(-13), "15:30", "17:30", { preschool: 1, school: 1 }
 // ---- what the pages are told ----
 
 const byNew = (a, b) => b.at.localeCompare(a.at);
+// How many parents at Alex's schools hired each.
+const HIRED = { Nora: 4 };
 function card(s) {
   const recs = [...s.recs].sort(byNew);
   const q = recs.find((r) => r.relation === "hired" && r.note);
   return copy({ id: s.id, ages: s.ages, mine: s.parent === ME, rate: s.rate, recs: recs.length, sits: s.sits, about: s.about, color: s.color, draft: s.draft, grade: s.grade, helps: s.helps, known: KNOWN.has(s.parent.id), tie: tieOf(s.parent), level: s.level,
     quote: q ? { name: nameOf(q.author), note: q.note, relation: q.relation } : null, saved: saved.has(s.id), avatar: s.avatar, hidden: s.hidden, parent: personOf(s.parent), second: s.second || "", paused: s.paused, repeat: s.repeat, skills: s.skills,
     schools: schoolsOf(s.parent), families: s.families, max_kids: s.max_kids, pronouns: s.pronouns, training: s.training, max_hours: s.max_hours, parent_is: s.parent_is, first_name: s.first_name, needs_ride: s.needs_ride,
-    rate_extra: s.rate_extra, training_on: s.training_on, training_other: s.training_other });
+    rate_extra: s.rate_extra, training_on: s.training_on, training_other: s.training_other, hired_at: HIRED[s.first_name] ? { school: MIDDLE.name, count: HIRED[s.first_name] } : null });
 }
 /** The stretches of a date a sitter is free, with accepted sits taken out. but is a request to leave in. */
 function spans(s, day, but) {
@@ -356,7 +360,7 @@ const HANDLE = {
     ME.name = p.name;
     ME.phone = p.phone;
     const h = p.home;
-    Object.assign(me, { phone: p.phone, notify: !!p.notify }, h ? { home: h, zip: h.zip, address: [h.street, h.apt, h.city].filter(Boolean).join(", ") + ", " + h.state + " " + h.zip } : {});
+    Object.assign(me, { phone: p.phone, notify: !!p.notify, initial_only: !!p.initial_only }, h ? { home: h, zip: h.zip, address: [h.street, h.apt, h.city].filter(Boolean).join(", ") + ", " + h.state + " " + h.zip } : {});
     return { me: whoAmI() };
   },
   save_school(p) { others[p.remove ? "delete" : "add"](p.id); kidSchools(); return { schools: mySchools() }; },
@@ -427,6 +431,11 @@ const HANDLE = {
     const row = (a) => ({ ...personOf(a), second: "", tie: tieOf(a) });
     return { says: saying().map(row), people: Object.values(people).filter((a) => a !== ME && !blocked.has(a.id) && !saying().includes(a) && tieOf(a).class.length).map(row) };
   },
+  may_know: () => ({ more: false, people: Object.values(people).filter((a) => a !== ME && !KNOWN.has(a.id) && !blocked.has(a.id) && !saying().includes(a)).map((a) => {
+    const [c] = tieOf(a).class;
+    const at = ME.schools.find((s) => a.schools.includes(s));
+    return { ...personOf(a), second: "", tie: tieOf(a), why: c ? "class" : at ? "school" : "near", at: c ? c.school : at ? at.name : "", grade: c ? c.grade : null };
+  }).sort((x, y) => "csn".indexOf(x.why[0]) - "csn".indexOf(y.why[0])) }),
   know(p) { KNOWN[p.on ? "add" : "delete"](p.id); return {}; },
   drop_referral(p) { for (const s of sitters) if (s.parent === ME) s.recs = s.recs.filter((r) => r.id !== p.id); return {}; },
 };

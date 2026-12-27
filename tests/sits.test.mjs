@@ -691,3 +691,57 @@ test("every tile can say about how far away the sitter is, and a new page is see
   const { id } = await ok(dana, "save_sitter", { first_name: "Kai", grade: 9, draft: true, step: "name" });
   assert.equal((await ok(dana, "family")).sitters.find((s) => s.id === id).visible_to, "everyone");
 });
+
+test("a member is asked which parents at their schools and near them they know, by whole name unless one holds theirs back", async () => {
+  const { w, dana, hannah, marcus, ok, no } = await scene();
+  await w.db.exec("update accounts set initial_only = false");
+  const id = async (n) => (await w.one("select id from accounts where email = $1", [n + "@example.com"])).id;
+  // Someone a few doors away with no school, and someone in Buffalo.
+  await w.db.exec("insert into accounts (email, name, welcomed_at, lat, lng) select 'near@example.com', 'Nell Nearby', now(), lat, lng from accounts where email = 'hannah@example.com'");
+  await w.db.exec("insert into accounts (email, name, welcomed_at, lat, lng) values ('far@example.com', 'Farah Away', now(), 42.88, -78.87)");
+  const list = async (b = hannah, body = {}) => (await ok(b, "may_know", body)).people;
+  const first = await list();
+  const names = first.map((p) => p.name);
+  assert.ok(names.includes("Nell Nearby") && !names.includes("Farah Away"), names.join());
+  assert.deepEqual(first.find((p) => p.name === "Nell Nearby").why, "near");
+  assert.ok(first.some((p) => p.why === "school" && p.at) && first.every((p) => !p.tie.known), "parents at her schools, and nobody she knows already");
+  assert.deepEqual([...new Set(first.map((p) => p.why))], ["class", "school", "near"].filter((y) => first.some((p) => p.why === y)), "the closest first");
+  assert.doesNotMatch(JSON.stringify(first), /"lat"|"lng"|miles|area_|@example|address/);
+  assert.equal((await ok(hannah, "may_know")).more, false);
+  // One she says she knows is not asked about again.
+  const pick = first.find((p) => p.why === "school");
+  await ok(hannah, "know", { id: pick.id, on: true });
+  assert.ok(!(await list()).some((p) => p.id === pick.id));
+  // A parent may show a last initial, here and everywhere else, until the two have to do with each other.
+  const other = first.find((p) => p.id !== pick.id && /\s\S{2,}$/.test(p.name) && p.name !== "Nell Nearby");
+  const them = { [await id("dana")]: dana, [await id("marcus")]: marcus }[other.id];
+  await w.db.query("update accounts set initial_only = true where id = $1", [other.id]);
+  assert.match((await list()).find((p) => p.id === other.id).name, /^\S+ \S\.$/);
+  assert.match((await ok(hannah, "member", { id: other.id })).member.name, /^\S+ \S\.$/);
+  if (them) { await ok(them, "update_account", { name: other.name, initial_only: false }); assert.equal((await list()).find((p) => p.id === other.id).name, other.name); }
+  // Someone on the waitlist gets no list and no whole names.
+  await w.db.query("update accounts set by_link = true where id = $1", [await id("marcus")]);
+  await no(marcus, "may_know", {}, "by_link");
+  assert.equal((await w.one("select sbs_named($1, $2) n", [await id("marcus"), await id("near")])).n, "Nell N.");
+});
+
+test("a tile counts the parents at your school who hired a sitter, each once, after the sit, and never says who", async () => {
+  const { w, priya, dana, leo, ok } = await scene();
+  await w.db.exec("delete from requests");
+  const id = async (n) => (await w.one("select id from accounts where email = $1", [n + "@example.com"])).id;
+  await w.db.exec("delete from account_schools where account_id in (select id from accounts where email in ('priya@example.com', 'hannah@example.com', 'marcus@example.com'))");
+  await w.db.exec("insert into account_schools (account_id, school_id) select a.id, s.id from accounts a, schools s where s.name = 'Maple Street School' and a.email in ('priya@example.com', 'hannah@example.com')");
+  const hire = async (from, ago) => w.db.query("insert into requests (sitter_id, sitter_name, from_id, to_id, day, start_time, end_time, kids, status) values ($1, 'Leo', $2, $3, current_date - $4::int, '12:00', '15:00', 1, 'accepted')", [leo, await id(from), await id("dana"), ago]);
+  const says = async (b = priya) => (await ok(b, "sitter", { id: leo })).sitter.hired_at;
+  await hire("hannah", -3);
+  assert.equal(await says(), null, "a sit still ahead");
+  await hire("hannah", 5);
+  await hire("hannah", 12);
+  await hire("marcus", 8);
+  await hire("priya", 6);
+  assert.deepEqual(await says(), { school: "Maple Street School", count: 1 }, "one family, not the reader, and not one from elsewhere");
+  assert.equal(await says(dana), null, "nor for his own parent");
+  assert.ok(!Object.keys(await says()).includes("id"));
+  await ok(dana, "block", { id: await id("hannah"), on: true });
+  assert.equal(await says(), null);
+});

@@ -23,7 +23,7 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=
   ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json", ".txt": "text/plain; charset=utf-8" };
 
 // Addresses are looked up for real, so any one can be typed. OFFLINE=1 keeps to the sample ones.
-const w = await makeWorld({ origin, live: !process.env.OFFLINE });
+const w = await makeWorld({ origin, live: !process.env.OFFLINE, initials: false });
 // This key may be tried here, from the shell or from .env. Nothing else in that file is used.
 const vars = await readFile(path.join(ROOT, ".env"), "utf8").catch(() => "");
 for (const key of ["GEOAPIFY_KEY"]) {

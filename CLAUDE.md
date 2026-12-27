@@ -200,7 +200,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 39.
+See ADR 8 to ADR 41.
 
 ## Architecture
 
@@ -314,6 +314,11 @@ has a case for each rule. Add a case with any new rule.
   either kind. See ADR 17.
 * `school_leads` are named by the admin. All a lead has is a higher
   `sbs_invites_a_day()`. Only the admin sees who waits. See ADR 22.
+* Whether a name is whole is `sbs_full_name()`: to an approved member, unless
+  the other has `accounts.initial_only`, and always once the two have to do
+  with each other (`sbs_open_to()`, which still decides schools). In tests the
+  sample families hold theirs back (`makeWorld({ initials })`). `sbs_may_know()`
+  is the list a new member is asked about. See ADR 40.
 * A member is shown another as `sbs_person(p_me, id)`: Marcus C., until
   `sbs_open_to()` says the two have something to do with each other. The
   same goes for `sbs_named()`, `sbs_family_schools(p_me, id)` and
@@ -505,7 +510,10 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   says it with `connection()`, or how far away they are when there is
   nothing closer to say (ADR 39). A grade names the reader's own kid
   and the school (Sibling in Hazel's grade at PS 107), and `fitTies()` says
-  Sibling at PS 107 where that does not fit. Every I know them button is
+  Sibling at PS 107 where that does not fit. `sbs_hired_at()` counts
+  parents at the reader's school who hired the sitter, and never says who. On a
+  tile the name is the student's, so there parents know the family, not them
+  (ADR 41). Every I know them button is
   `knowButton()`. See ADR 27 to ADR 30.
 * **What moves a sit** calls `sbs_lock_sit()` before it reads the request,
   and is sent the date and time its page showed, so a parent never agrees
@@ -523,7 +531,7 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
 * A plpgsql function is not checked until it runs, so a dropped table shows
   only when it is called. Test every branch.
 * **Read docs/security.md before touching who sees what.** Measure distance
-  only through `sbs_in_area()`, `sbs_ride()` and `sbs_away()`, never from `lat` and `lng`. Who opens a page
+  only through `sbs_in_area()`, `sbs_ride()`, `sbs_away()` and the near of `sbs_may_know()`, never from `lat` and `lng`. Who opens a page
   kept for parents someone knows is `sbs_trusts()`, not `sbs_knows()`. A new
   list or page of students calls `sbs_look()`. A new field on a student's
   page goes through `sbs_reach()`. A name in an email goes through

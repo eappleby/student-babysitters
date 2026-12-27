@@ -58,12 +58,16 @@ async function prepare() {
   return copy;
 }
 
-/** live sends address lookups and suggestions to the real services, and answers from PLACES only when those cannot be reached. */
-export async function makeWorld({ origin = "http://localhost:8788", live = false } = {}) {
+/**
+ * live sends address lookups and suggestions to the real services, and answers from PLACES only when those cannot be reached.
+ * Most tests are about a last name that is held back, so the sample families show a last initial unless initials is false.
+ */
+export async function makeWorld({ origin = "http://localhost:8788", live = false, initials = true } = {}) {
   prepared ||= prepare();
   const db = await PGlite.create({ loadDataDir: await prepared });
   // Each holds its own memory, so the ones earlier tests are done with are closed.
   open.push(db);
+  if (initials) await db.exec("update accounts set initial_only = true");
   if (open.length > 3) await open.shift().close();
 
   const users = new Set();      // emails Supabase Auth knows

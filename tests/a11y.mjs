@@ -180,8 +180,17 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await page.fill("#account input[name=zip]", "11215");
     await check("welcome-family");
     await page.click("#account button[type=submit]");
-    await page.waitForSelector("#invite");
-    await check("welcome-invites");
+    // Then they are asked which parents near them they know, by whole name.
+    await page.waitForSelector("[data-know]");
+    if (await page.textContent("h1") !== "Do you know any of these parents?") problems.push(size + ": a new member is not asked who they know");
+    await check("welcome-may-know");
+    await page.click("[data-know] >> nth=0");
+    await page.waitForSelector('[data-know][aria-pressed="true"]');
+    // Taken back, so nobody's page changes for the second size.
+    await page.click("[data-know] >> nth=0");
+    await page.waitForSelector('[data-know][aria-pressed="true"]', { state: "detached" });
+    await page.click(".head a.btn.primary");
+    await page.waitForSelector(".tile");
   }
 
   await as("priya@example.com");
@@ -321,8 +330,8 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await check("search-usual-kids");
   await open("/parents");
   await check("parents");
-  await open("/parents/grades");
-  await check("classmates");
+  await open("/parents/may-know");
+  await check("may-know");
   await open("/account");
   await check("account");
   // What is not saved is said beside the button, and asked about before it is lost.
