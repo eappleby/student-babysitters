@@ -352,7 +352,14 @@ const shortest = (school) => briefly(school).replace(/^(.+) (Elementary|Middle|H
 const graderOf = (g) => (g < 0 ? "a kid in Pre-K" : g === 0 ? "a kindergartner" : (g === 8 || g === 11 ? "an " : "a ") + ordinal(g) + " grader");
 const classSay = (tie) => tie.class.map((c) => "They also have " + graderOf(c.grade) + " at " + c.school);
 /** A tile is about the sitter, so there the grade is their sibling's, or their own. */
-const siblingSay = (s) => (!s.tie.class.length ? "" : s.tie.class.some((c) => c.grade !== s.grade) ? "Sibling in your kid's grade" : "In your kid's grade");
+function siblingSay(s) {
+  const sibling = s.tie.class.find((c) => c.grade !== s.grade);
+  const c = sibling || s.tie.class[0];
+  if (!c) return "";
+  // The reader's own kid, by name. The school goes without saying: it is that kid's.
+  const mine = S.me.kids.filter((k) => k.grade === c.grade && k.school && k.school.id === c.school_id).map((k) => k.name);
+  return (sibling ? "Sibling in " : "In ") + (mine.length ? mine.join(" and ") : "your kid") + "'s grade";
+}
 /** The ways a family is connected to the reader, the closest first. A grade is only ever what they say. */
 const tieLines = (tie, who) => [tie.known ? "You know " + who : tie.says ? who + " says they know you" : "", parentsSay(tie)]
   .concat(classSay(tie)).filter(Boolean);

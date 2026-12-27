@@ -495,7 +495,8 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   `by_kid` false is a school they used to go to, or the one given when
   joining. See ADR 33. Grades are read through
   `sbs_classes()`, and there is no hiding them (ADR 35). A tile
-  says it with `connection()`, and every I know them button is
+  says it with `connection()`, naming the reader's own kid (Sibling in
+  Hazel's grade) and not the school, which that kid has only one of. Every I know them button is
   `knowButton()`. See ADR 27 to ADR 30.
 * **What moves a sit** calls `sbs_lock_sit()` before it reads the request,
   and is sent the date and time its page showed, so a parent never agrees
