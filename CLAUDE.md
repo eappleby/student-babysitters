@@ -200,7 +200,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 36.
+See ADR 8 to ADR 37.
 
 ## Architecture
 
@@ -514,7 +514,7 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
 * A plpgsql function is not checked until it runs, so a dropped table shows
   only when it is called. Test every branch.
 * **Read docs/security.md before touching who sees what.** Measure distance
-  only through `sbs_in_area()`, never from `lat` and `lng`. Who opens a page
+  only through `sbs_in_area()` and `sbs_ride()`, never from `lat` and `lng`. Who opens a page
   kept for parents someone knows is `sbs_trusts()`, not `sbs_knows()`. A new
   list or page of students calls `sbs_look()`. A new field on a student's
   page goes through `sbs_reach()`. A name in an email goes through

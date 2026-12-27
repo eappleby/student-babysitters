@@ -92,7 +92,9 @@ const ICON = {
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
 };
 /** How a sitter, or the sitter of a booking, gets home. */
-const getsHome = (s) => (s.level === "with_adult" ? "Comes and goes with their parent" : s.needs_ride ? "Needs a ride home" : "Gets home on their own");
+// Whole miles, in a straight line.
+const rideSay = (miles) => (miles == null ? "" : miles < 1 ? ", less than a mile" : ", about " + plural(miles, "mile", "miles"));
+const getsHome = (s) => (s.level === "with_adult" ? "Comes and goes with their parent" : s.needs_ride ? "Needs a ride home" + rideSay(s.ride) : "Gets home on their own");
 const LEVEL_ICON = { sitter: "one", helper: "family", with_adult: "people" };
 const icon = (key) => '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + ICON[key] + "</svg>";
 
@@ -2122,7 +2124,7 @@ const STEPS = [
         '<input type="range" name="stop" min="0" max="' + (MILES.length - 1) + '" step="1" value="' + stop + '"></label>' +
         (S.me.located ? "" : '<p class="note">Distance is measured from your home. <a href="/account">Add your address</a></p>') + "</div>" +
         '<div id="goes-zips" class="block-s"' + (near ? " hidden" : "") + ">" + field("ZIP codes they can go to", '<input type="text" name="zips" inputmode="numeric" value="' + esc(v.zips.join(", ")) + '">') + "</div>" +
-        '<label class="check"><input type="checkbox" name="needs_ride"' + (v.needs_ride ? " checked" : "") + "><span>Needs a ride home</span></label>";
+        '<label class="check"><input type="checkbox" name="needs_ride"' + (v.needs_ride ? " checked" : "") + "><span>Needs a ride home<small>Parents see about how many miles.</small></span></label>";
     },
     bind: (form) => {
       const slide = form.elements.stop;

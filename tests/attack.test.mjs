@@ -36,6 +36,14 @@ test("yes and no answers about addresses do not lead to a student's home", async
   await w.db.query("update accounts set lat = lat, phone = '1' where id = $1", [dana]);
   assert.equal((await w.one("select area_lat a from accounts where id = $1", [dana])).a, home.area_lat);
   assert.doesNotMatch(JSON.stringify((await w.one("select sbs_sitter($1, $2) r", [spy, { id: leo }])).r) + JSON.stringify((await w.one("select sbs_family($1, '{}') r", [dana])).r), /area_l/);
+  // How far a ride home is comes in whole miles from that same point, and only for one who needs a ride.
+  const ride = async (y, x) => (await w.one("select sbs_ride(s, $2, $3) m from sitters s where id = $1", [leo, y, x])).m;
+  await w.db.query("update sitters set needs_ride = false where id = $1", [leo]);
+  assert.equal(await ride(40.7, -73.9), null);
+  await w.db.query("update sitters set needs_ride = true where id = $1", [leo]);
+  assert.equal(await ride(home.area_lat, home.area_lng), 0);
+  assert.equal(await ride(home.area_lat + 3 / 69.1, home.area_lng), 3);
+  assert.equal(await ride(null, null), null);
   // Over many families the point is spread out, never past a third of a mile or so.
   await w.db.exec("insert into accounts (email, name, lat, lng) select 'x' || g || '@example.com', 'X', 40.7, -73.9 from generate_series(1, 400) g");
   const s = await w.one("select max(sbs_miles(lat, lng, area_lat, area_lng)) far, avg(sbs_miles(lat, lng, area_lat, area_lng)) mid, count(distinct area_lat) n from accounts where email like 'x%'");

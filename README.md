@@ -232,6 +232,8 @@ Run `npm run live prune` after a push that fixes something, and
   the schools within 20 miles of home. Any other on the site is found by name,
   with PS 107 and P.S. 107 taken as the same,
   and one that is not there can be added.
+* **A ride home.** For a sitter who needs one, their page and the booking say
+  about how many miles it is, never the address.
 * **Not saved yet.** A form with a Save button says Unsaved changes beside it,
   and leaving asks whether to save.
 * **Home.** A whole address, in its parts, filled in from what is typed. Kids

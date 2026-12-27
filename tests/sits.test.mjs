@@ -662,3 +662,19 @@ test("a kid's school and grade are the family's, move up each summer, and leave 
   assert.deepEqual(Object.keys(await at()), ["Harbor Hill School"]);
   await no(priya, "save_kids", { ...kid, school_id: "schl_0000000000000000", grade: 5 }, "not_found");
 });
+
+test("a family that hires sees about how far the ride home is, and nobody else does", async () => {
+  const { w, dana, priya, leo, ok } = await scene();
+  await w.db.query("update sitters set needs_ride = true where id = $1", [leo]);
+  await w.db.query("update accounts set area_lat = 40.70, area_lng = -73.987 where email = 'dana@example.com'");
+  const home = (await priya.get("/auth/me")).data.me.address;
+  assert.equal((await ok(priya, "sitter", { id: leo, where: home })).sitter.ride, 2);
+  assert.equal((await ok(priya, "sitter", { id: leo })).sitter.ride, null, "with no address to measure from");
+  assert.equal((await ok(dana, "sitter", { id: leo, where: home })).sitter.ride, null, "nor for his own parent");
+  const ask = { sitter_id: leo, day: saturday(), start: "12:00", end: "15:00", who: { school: 1 } };
+  const { id: here } = await ok(priya, "send_request", { ...ask, address: home });
+  assert.equal((await ok(priya, "request", { id: here })).request.ride, 2);
+  assert.equal((await ok(dana, "request", { id: here })).request.ride, null);
+  await ok(priya, "set_sit", { id: here, address: "1 Elm St", note: "" });
+  assert.equal((await ok(priya, "request", { id: here })).request.ride, null, "a sit somewhere else is not measured");
+});
