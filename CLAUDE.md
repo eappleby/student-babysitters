@@ -202,7 +202,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 28.
+See ADR 8 to ADR 29.
 
 ## Architecture
 
@@ -476,10 +476,8 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   made, `sbs_circle()`. One family's claim is shown to nobody but the family
   it asks to hire from. Grades are `account_schools.class_years`, read
   through `sbs_classes()`, which also checks that both families show theirs.
-  The meter on a tile is `closeness()`, and every I know them button is
-  `knowButton()`. See ADR 27 and ADR 28.
-* **A search by a parent's name** goes through `sbs_is_named()`, which never
-  finds a last name that is half typed. See ADR 26.
+  A tile says it with `connection()`, and every I know them button is
+  `knowButton()`. See ADR 27 to ADR 29.
 * **What moves a sit** calls `sbs_lock_sit()` before it reads the request,
   and is sent the date and time its page showed, so a parent never agrees
   to what they did not see. Sits are called off through `sbs_call_off()`,

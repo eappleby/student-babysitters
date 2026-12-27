@@ -520,28 +520,6 @@ test("kids are saved once, counted by age on the day, and named only once a sit 
   assert.equal((await seen(dana)).sit.house.kids, "");
 });
 
-test("a sitter is found by a parent's name, without giving a last name away", async () => {
-  const { w, dana, priya, ok } = await scene();
-  const dana2 = await w.one("select id, name from accounts where email = 'dana@example.com'");
-  const last = dana2.name.split(" ").at(-1);
-  const found = async (parent) => (await ok(priya, "sitters", { parent })).sitters.filter((s) => s.parent.id === dana2.id).length;
-  const n = await found("dana");
-  assert.ok(n > 0);
-  for (const typed of ["Dan", dana2.name.toUpperCase(), last, "dana " + last[0] + "."]) assert.equal(await found(typed), n, typed);
-  for (const typed of [last.slice(0, -1), last + "x", last[0], "dana zz", "%", "_"]) assert.equal(await found(typed), 0, typed);
-  // The other parent may be the one people know, once they have agreed to be on the account.
-  await w.db.query("insert into partners (email, account_id, name) values ('omar@example.com', $1, 'Omar Quill')", [dana2.id]);
-  assert.equal(await found("omar"), 0);
-  await w.db.query("update partners set agreed_at = now()");
-  assert.equal(await found("quill"), n);
-  const card = (await ok(priya, "sitters", { parent: "omar" })).sitters[0];
-  assert.match(card.second, /^Omar Q/);
-  // A page the searcher may not see is not found this way either.
-  await w.db.query("update sitters set paused = true where account_id = $1", [dana2.id]);
-  assert.equal(await found("dana"), 0);
-  await ok(dana, "sitters", { parent: "priya" });
-});
-
 test("the admin lets in the families of a school together", async () => {
   const w = await makeWorld();
   const maple = (await w.one("select id from schools where name = 'Maple Street School'")).id;
@@ -570,7 +548,7 @@ test("families are connected by what both of them say, or by a grade, seen from 
   const id = Object.fromEntries(await Promise.all(["dana", "priya", "marcus", "hannah", "leah"].map(async (n) => [n, await idOf(n)])));
   const tie = async (b, other) => (await ok(b, "member", { id: id[other] })).member.tie;
   const know = (b, other, on = true) => ok(b, "know", { id: id[other], on });
-  assert.deepEqual(await tie(priya, "dana"), { known: false, tapped: false, friends: [], class: [] });
+  assert.deepEqual(await tie(priya, "dana"), { known: false, tapped: false, friends: [], friend_count: 0, class: [] });
 
   // One side's word changes only what that side sees.
   await know(priya, "leah");
@@ -586,6 +564,11 @@ test("families are connected by what both of them say, or by a grade, seen from 
   await know(leah, "priya");
   assert.deepEqual((await tie(priya, "dana")).friends.map((x) => x.id), [id.leah]);
   assert.deepEqual((await tie(dana, "priya")).friends.map((x) => x.id), [id.leah], "and the same from the other side");
+  // Two are named, and all are counted.
+  for (const [n, b] of [["marcus", marcus], ["hannah", hannah]]) { await know(b, "priya"); await know(b, "dana"); await know(priya, n); await know(dana, n); }
+  const many = await tie(priya, "dana");
+  assert.deepEqual([many.friends.length, many.friend_count], [2, 3]);
+  for (const [n, b] of [["marcus", marcus], ["hannah", hannah]]) { await know(b, "dana", false); await know(dana, n, false); await know(priya, n, false); await know(b, "priya", false); }
   assert.deepEqual((await tie(marcus, "dana")).friends, [], "nobody else is told");
   await ok(leah, "block", { id: id.dana, on: true });
   assert.deepEqual((await tie(priya, "dana")).friends, []);

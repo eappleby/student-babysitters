@@ -193,7 +193,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click('[data-step="school"][data-by="1"]');
   await check("search-who");
   await page.click("#bar .go");
-  await page.waitForSelector(".tile-price strong >> text=total");
+  await page.waitForSelector(".tile-price >> text=total");
   await check("search-results");
   await page.click(".tile .heart >> nth=0");
   await page.waitForSelector('.tile .heart[aria-pressed="true"]');
@@ -295,8 +295,6 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await check("account-grades");
   await open("/classmates");
   await check("classmates");
-  await open("/sitters?parent=dana");
-  await check("search-parent");
   await open("/account");
   await check("account");
   await open("/family");

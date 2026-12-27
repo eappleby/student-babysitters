@@ -45,11 +45,11 @@ adult("Joan", "Joan Whitaker", 75, [HIGH], "Hannah");
 adult("Wei", "Wei Zhang", 14, [MIDDLE, HIGH], "Priya");
 const ME = people.Alex;
 const KNOWN = new Set([people.Priya.id, people.Hannah.id]);
-// Who the families Alex knows also know, and the grades their kids are in at each school.
+// Who the families Alex knows also know, Leah's three more being in nobody's list here, and the grades their kids are in at each school.
 const FRIENDS = { Priya: ["Marcus", "Leah"], Hannah: ["Leah"] };
 const GRADES = { Alex: { [ELEMENTARY.id]: [2], [MIDDLE.id]: [7] }, Priya: { [ELEMENTARY.id]: [2] }, Hannah: { [ELEMENTARY.id]: [1] }, Tomas: { [MIDDLE.id]: [7, 8] }, Wei: { [MIDDLE.id]: [7] }, Marcus: { [MIDDLE.id]: [6] } };
 const keyOf = (a) => Object.keys(people).find((k) => people[k] === a);
-const tieOf = (a) => ({ known: KNOWN.has(a.id), tapped: KNOWN.has(a.id), friends: a === ME ? [] : Object.keys(FRIENDS).filter((k) => KNOWN.has(people[k].id) && FRIENDS[k].includes(keyOf(a))).map((k) => personOf(people[k])),
+const tieOf = (a) => ({ known: KNOWN.has(a.id), tapped: KNOWN.has(a.id), friends: a === ME ? [] : Object.keys(FRIENDS).filter((k) => KNOWN.has(people[k].id) && FRIENDS[k].includes(keyOf(a))).map((k) => personOf(people[k])), friend_count: a === ME ? 0 : Object.keys(FRIENDS).filter((k) => KNOWN.has(people[k].id) && FRIENDS[k].includes(keyOf(a))).length + (a === people.Leah ? 3 : 0),
   class: a === ME ? [] : ME.schools.flatMap((s) => ((GRADES[keyOf(a)] || {})[s.id] || []).filter((g) => (GRADES.Alex[s.id] || []).includes(g)).map((grade) => ({ school_id: s.id, school: s.name, grade }))) });
 // As on the site, a last name and the schools not shared stay back until the two families have something to do with each other.
 const openTo = (a) => a === ME || KNOWN.has(a.id) || requests.some((r) => (r.from === ME && r.to === a && r.status === "accepted") || (r.from === a && r.to === ME));
@@ -181,13 +181,11 @@ function say(r, by, body) {
 const notHere = () => { throw new No("Nothing is sent from the demo. Join to use this."); };
 const HANDLE = {
   sitters(p) {
-    const named = (name) => { const [a, ...b] = name.toLowerCase().split(/\s+/); return String(p.parent).toLowerCase().replace(/[.,]/g, " ").trim().split(/\s+/).every((w) => (w.length > 1 && a.startsWith(w)) || b.includes(w) || (b.length && b.at(-1)[0] === w)); };
     const kids = Math.max(1, Number(p.kids) || 1);
     const hours = p.start && p.end ? (endOf(p.start, p.end) - mins(p.start)) / 60 : null;
     if (hours !== null && hours <= 0) throw new No("Choose a date, a start and a later end.");
     const rows = sitters.filter((s) => {
       if (s.draft || s.paused || blocked.has(s.parent.id)) return false;
-      if (p.parent) return s.parent !== ME && (named(s.parent.name) || (!!s.second && named(s.second)));
       if (p.saved) return saved.has(s.id);
       if (s.parent === ME || kids > s.max_kids || (p.ages || []).some((a) => !s.ages.includes(a))) return false;
       if (hours !== null && hours > s.max_hours) return false;

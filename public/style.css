@@ -342,47 +342,34 @@ form .actions { margin-top: 20px; }
 .chip .icon { width: 20px; height: 20px; }
 .chip .count { background: var(--ink); min-width: 22px; height: 22px; }
 .tally { padding: 20px 0 16px; font-weight: 600; }
-.tally-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 24px; }
-#by-parent { display: flex; gap: 8px; margin: 12px 0; }
-#by-parent input { width: 220px; min-width: 0; }
-@media (max-width: 599px) { .tally-row { flex-direction: column-reverse; align-items: stretch; } #by-parent { margin: 16px 0 0; } #by-parent input { flex: 1; } }
-.tile-parent { margin-top: 10px; font-weight: 600; }
 .kid-does { display: flex; gap: 16px; }
 
-/* A sitter as a tile: a small avatar, then the words a parent decides on. */
+/* A sitter as a tile: the avatar, with everything else lined up beside it. */
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 20px; }
-.tile { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 20px; border: 1px solid var(--line); border-radius: 20px; background: #fff; }
+.tile { position: relative; display: flex; align-items: flex-start; gap: 14px; min-width: 0; padding: 20px; border: 1px solid var(--line); border-radius: 20px; background: #fff; }
 .tile:hover { border-color: var(--edge); }
-.tile-head { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 14px; align-items: center; }
-.tile-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-.heart + .tile-head .tile-top { padding-right: 40px; }
-.tile-top strong { white-space: nowrap; }
+.tile-in { flex: 1; min-width: 0; }
+.tile-in p { color: var(--ink-2); }
+.tile-in .tile-price { color: var(--ink); font-weight: 600; }
+.tile-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; }
+.heart ~ .tile-in .tile-top { padding-right: 36px; }
+.tile-known { display: inline-flex; color: var(--ink-2); }
+.tile-known .icon { width: 16px; height: 16px; stroke-width: 2; }
+.tile-grade { color: var(--ink-2); }
+.tile-grade::before { content: "\b7"; margin-right: 6px; }
+.tile-tie { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 0.875rem; }
+.tile-tie .icon { flex: none; width: 18px; height: 18px; }
+.tile-tie > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tile h2 { font-size: 1.125rem; }
 .tile h2 a { color: var(--ink); text-decoration: none; }
 .tile h2 a::after { content: ""; position: absolute; inset: 0; border-radius: 20px; }
 .tile h2 a:focus-visible { outline: none; }
 .tile h2 a:focus-visible::after { outline: 3px solid var(--teal-deep); outline-offset: 2px; }
-.tile-sub { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tile-words { margin-top: 16px; }
-.clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
-.tile-by { margin-top: 4px; color: var(--ink-2); font-size: 0.875rem; }
-.tile-end { margin-top: auto; padding-top: 16px; }
-.tile-free { display: flex; align-items: center; gap: 8px; }
-.tile-free .icon { width: 20px; height: 20px; color: var(--teal); }
 .tile .heart { position: absolute; top: 10px; right: 10px; z-index: 1; }
 .heart { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink); cursor: pointer; }
 .heart .icon { width: 26px; height: 26px; }
 .heart:hover { background: var(--wash); }
 .heart[aria-pressed="true"] .icon, .save[aria-pressed="true"] .icon { fill: var(--heart); stroke: var(--heart); }
-.tile-foot-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; margin-top: 6px; }
-.meter { display: inline-flex; align-items: center; gap: 8px; font-size: 0.875rem; color: var(--ink-2); }
-.bars { display: inline-flex; align-items: flex-end; gap: 3px; height: 18px; }
-.bars i { width: 5px; border-radius: 2px; background: #cfd8dd; }
-.bars i:nth-child(1) { height: 6px; }
-.bars i:nth-child(2) { height: 10px; }
-.bars i:nth-child(3) { height: 14px; }
-.bars i:nth-child(4) { height: 18px; }
-.bars .on { background: var(--teal); }
 .know { display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: none; min-width: 48px; height: 48px; padding: 0 18px 0 14px; border: 1px solid var(--edge); border-radius: 999px; background: #fff; color: var(--ink); font-weight: 600; white-space: nowrap; cursor: pointer; }
 .know:hover { border-color: var(--ink); }
 .know .icon { width: 20px; height: 20px; }
@@ -398,8 +385,6 @@ form .actions { margin-top: 20px; }
 .grades select { width: auto; }
 .grades .chip .icon { width: 16px; height: 16px; }
 .check small { display: block; color: var(--ink-2); font-weight: 400; }
-.tile-price strong { text-decoration: underline; text-underline-offset: 3px; }
-.tile-price span { color: var(--ink-2); }
 .tile-foot { position: relative; z-index: 1; margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; }
 .tile-foot .btn { padding: 0 16px; }
 
@@ -614,7 +599,6 @@ td .btn { padding: 0 14px; }
   .wizard-drop { order: 3; }
 }
 @media (max-width: 349px) {
-  .tile .tile-head { grid-template-columns: 44px minmax(0, 1fr); gap: 10px; }
   .tile .ava { width: 44px; border-radius: 12px; }
 }
 
