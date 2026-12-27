@@ -29,9 +29,14 @@ const STATES = Object.fromEntries(("Alabama AL,Alaska AK,Arizona AZ,Arkansas AR,
 
 async function ask(url, ms) {
   try {
-    const resp = await fetch(url, { signal: AbortSignal.timeout(ms) });
-    return resp.ok ? await resp.json() : null;
-  } catch {
+    // Free services turn away a caller that does not say who it is.
+    const resp = await fetch(url, { signal: AbortSignal.timeout(ms), headers: { "User-Agent": "StudentBabysitters/1.0 (+https://studentbabysitters.com)", Accept: "application/json" } });
+    if (resp.ok) return await resp.json();
+    console.error(new URL(url).hostname + " answered " + resp.status);
+    return null;
+  } catch (e) {
+    // The Pages log says which service failed and never what was typed.
+    console.error(new URL(url).hostname + " did not answer: " + ((e && e.name) || "Error"));
     return null;
   }
 }

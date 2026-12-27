@@ -27,6 +27,23 @@ let made = 0;
 const id = (kind, name) => kind + "_" + (name || "New" + (++made)).padEnd(16, "0");
 class No extends Error { constructor(says, status = 400) { super(says); this.status = status; } }
 
+// The demo asks no map. A house number and the start of a street are finished here, in a few towns, the way the site's list looks.
+const TOWNS = ["Brooklyn, NY 11215", "Fairview, NY 10000", "Hoboken, NJ 07030", "Oakland, CA 94607"];
+const STREET_ENDS = ["Street", "Avenue", "Road", "Lane", "Drive", "Court", "Place", "Boulevard", "Way", "Terrace"];
+function addressesLike(text) {
+  const [, number, rest] = text.split(",")[0].trim().match(/^(\d+[a-z]?)\s+(\S.*)$/i) || [];
+  if (!rest) return [];
+  const words = rest.split(/\s+/).map((w) => {
+    const n = Number((w.match(/^(\d+)(s|st|n|nd|r|rd|t|th)?$/i) || [])[1] || 0);
+    if (!n) return w[0].toUpperCase() + w.slice(1).toLowerCase();
+    return n + (n % 100 > 10 && n % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
+  });
+  const last = words.length > 1 ? words.at(-1).replace(".", "") : "";
+  const end = last && STREET_ENDS.find((s) => s.startsWith(last) || { St: "Street", Rd: "Road", Ln: "Lane", Dr: "Drive", Ct: "Court", Pl: "Place", Blvd: "Boulevard" }[last] === s);
+  const street = number + " " + (end ? words.slice(0, -1).concat(end) : words.concat("Street")).join(" ");
+  const town = (text.split(",")[1] || "").trim().toLowerCase();
+  return TOWNS.filter((t) => t.toLowerCase().startsWith(town)).map((t) => street + ", " + t);
+}
 const HOME = "24 Cedar Lane, Fairview, NY 10000";
 const school = (name) => ({ id: id("schl", name.replace(/ /g, "").slice(0, 16)), city: "Fairview", name, state: "NY" });
 const ELEMENTARY = school("Fairview Elementary");
@@ -395,7 +412,7 @@ const HANDLE = {
   },
   schools: (p) => ({ schools: copy([MIDDLE, ELEMENTARY, HIGH].filter((s) => !p.find || p.find.toLowerCase().split(/\s+/).every((w) => (s.name + " " + s.city).toLowerCase().includes(w)))) }),
   standing: () => ({ schools: [] }),
-  suggest: (p) => ({ suggestions: ["24 Cedar Lane, Fairview, NY 10000", "8 Orchard Street, Fairview, NY 10000", "310 Lake Avenue, Fairview, NY 10000"].filter((x) => x.toLowerCase().includes(String(p.text || "").toLowerCase())), from: "demo" }),
+  suggest: (p) => ({ suggestions: addressesLike(String(p.text || "")), from: "demo" }),
   classmates: () => {
     const row = (a) => ({ ...personOf(a), second: "", tie: tieOf(a) });
     return { says: saying().map(row), people: Object.values(people).filter((a) => a !== ME && !blocked.has(a.id) && !saying().includes(a) && tieOf(a).class.length).map(row) };

@@ -132,3 +132,11 @@ test("the demo keeps the site's rules where it copies them", async () => {
   assert.ok(pets.some((x) => Object.keys(x).length));
   assert.deepEqual(pets.flatMap((x) => Object.keys(x)).filter((k) => !known.includes(k)), []);
 });
+
+test("the demo finishes an address in more than one town, without asking a map", async () => {
+  const d = demo();
+  const like = async (text) => (await d.api("suggest", { text })).data.suggestions;
+  for (const text of ["372 12", "372 12th", "372 12th St", "372 12th street"]) assert.deepEqual((await like(text)).slice(0, 2), ["372 12th Street, Brooklyn, NY 11215", "372 12th Street, Fairview, NY 10000"], text);
+  assert.deepEqual(await like("8 orchard ave, hob"), ["8 Orchard Avenue, Hoboken, NJ 07030"]);
+  assert.deepEqual([await like("372"), await like("Brooklyn")], [[], []]);
+});

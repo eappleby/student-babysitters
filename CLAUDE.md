@@ -244,6 +244,8 @@ See ADR 8 to ADR 35.
   point without the apartment. A street the maps do not know goes in the
   middle of its ZIP code. `partsOf()` in `app.js` splits a line. Schools are
   not offered until a home is whole. See ADR 34.
+* When a map service fails, `ask()` writes its name and status to the Pages
+  log and never what was typed. The demo makes up its own list.
 * `suggestAddresses()` in `app.js` puts the list under a field, for the
   search and the profile. A search with no address is from home.
 * `functions/_turnstile.js` checks Turnstile's token for `/auth/start` and
