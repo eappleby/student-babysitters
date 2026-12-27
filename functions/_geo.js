@@ -31,7 +31,7 @@ async function ask(url, ms) {
   try {
     const resp = await fetch(url, { signal: AbortSignal.timeout(ms) });
     return resp.ok ? await resp.json() : null;
-  } catch (e) {
+  } catch {
     return null;
   }
 }

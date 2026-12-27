@@ -275,6 +275,8 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await check("invites");
   await open("/saved");
   await check("saved");
+  await open("/house");
+  await check("house");
   await open("/account");
   await check("account");
   await open("/family");

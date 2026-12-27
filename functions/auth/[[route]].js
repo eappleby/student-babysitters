@@ -26,6 +26,7 @@ import { deliver, mailOn } from "../_mail.js";
 import { zipPoint } from "../_geo.js";
 import { botCheckOn, isPerson } from "../_turnstile.js";
 
+const DOWN = { error: "The site cannot reach its database right now. Try again in a minute." };
 const NOT_A_PERSON = "The check that you are a person did not pass. Try again.";
 
 // What follows /s/ in a link a family shares.
@@ -39,8 +40,10 @@ async function start(env, request, body, later, checked = false) {
   if (!mailOn(env)) return json({ error: "Email is not set up yet, so nobody can sign in. Try again later." }, 503);
   if (!checked && !(await isPerson(env, request, body.bot, "login"))) return json({ error: NOT_A_PERSON }, 400);
   const link = TOKEN.test(String(body.link || "")) ? body.link : null;
-  const may = (await rpc(env, "sbs_start", { p_email: email, p_token: link, p_admin: isSuperadmin(env, email) })).data === true;
-  if (may) later((async () => {
+  const may = await rpc(env, "sbs_start", { p_email: email, p_token: link, p_admin: isSuperadmin(env, email) });
+  // The same for every address, so it says nothing about one.
+  if (may.error) return json(DOWN, 503);
+  if (may.data === true) later((async () => {
     // Public sign-ups stay off in Supabase, so the user is made here. An existing one is left as is.
     await authFetch(env, "admin/users", { method: "POST", body: { email, email_confirm: true } }).catch(() => {});
     const made = await authFetch(env, "admin/generate_link", { method: "POST", body: { type: "magiclink", email } })
@@ -63,10 +66,14 @@ async function verify(env, body) {
   } else {
     if (!EMAIL.test(email) || !/^\d{6,10}$/.test(code)) return json({ error: "Enter the code from the email." }, 400);
     // A code is short enough to guess at, so an address gets a few tries. The link is not.
-    if ((await rpc(env, "sbs_try", { p_email: email })).data !== true) return json({ error: "Too many tries. Use the link in the email, or wait 15 minutes." }, 429);
+    const may = await rpc(env, "sbs_try", { p_email: email });
+    if (may.error) return json(DOWN, 503);
+    if (may.data !== true) return json({ error: "Too many tries. Use the link in the email, or wait 15 minutes." }, 429);
     payload = { type: "email", email, token: code };
   }
-  const resp = await authFetch(env, "verify", { method: "POST", body: payload });
+  const resp = await authFetch(env, "verify", { method: "POST", body: payload }).catch(() => null);
+  // A code that is wrong is refused with one of these. Anything else is Supabase's own trouble.
+  if (!resp || (!resp.ok && ![400, 401, 403, 404, 422].includes(resp.status))) return json(DOWN, 503);
   const s = resp.ok ? await resp.json().catch(() => null) : null;
   if (!s || !s.access_token || !s.refresh_token || !s.user || !s.user.email) {
     return json({ error: hash ? "That link has expired or was already used. Ask for a new one."
@@ -91,12 +98,14 @@ async function logout(env, request) {
 
 async function me(env, request) {
   const who = await whoIs(request, env, true);
+  // Sent to a member too, who may log out and in again on the same page.
+  const turnstile = botCheckOn(env) ? String(env.TURNSTILE_SITE_KEY) : null;
   if (!who.email) {
     if (who.reason === "down") return json({ error: "The site cannot reach its database right now." }, 503, who.setCookies);
     // Not an error: a signed out visitor is the ordinary case, and a 401 would fill their console.
-    return json({ me: null, reason: who.reason, turnstile: botCheckOn(env) ? String(env.TURNSTILE_SITE_KEY) : null }, 200, who.setCookies);
+    return json({ me: null, reason: who.reason, turnstile }, 200, who.setCookies);
   }
-  return json({ me: who.me, admin: who.admin, google: env.GOOGLE_CLIENT_ID ? String(env.GOOGLE_CLIENT_ID) : null }, 200, who.setCookies);
+  return json({ me: who.me, admin: who.admin, google: env.GOOGLE_CLIENT_ID ? String(env.GOOGLE_CLIENT_ID) : null, turnstile }, 200, who.setCookies);
 }
 
 // A 1 by 1 clear GIF, for a member with no picture. The page shows their initial under it.
@@ -118,7 +127,7 @@ async function avatar(env, request) {
     const type = resp.headers.get("Content-Type") || "";
     if (!resp.ok || !/^image\/(png|jpeg|gif|webp)$/.test(type)) return clear();
     return new Response(await resp.arrayBuffer(), { headers: { "Content-Type": type, "Cache-Control": "private, max-age=86400" } });
-  } catch (e) {
+  } catch {
     return clear();
   }
 }
@@ -150,11 +159,13 @@ export async function onRequest(context) {
   if (route === "schools" && request.method === "GET") {
     const at = zipPoint(new URL(request.url).searchParams.get("zip"));
     const r = at ? await rpc(env, "sbs_schools_near", { p_lat: Number(at.lat), p_lng: Number(at.lng) }) : {};
+    if (r.error) return json(DOWN, 503);
     return json({ schools: r.data || [] });
   }
   if (route === "link" && request.method === "GET") {
     const token = new URL(request.url).searchParams.get("token") || "";
     const r = TOKEN.test(token) ? await rpc(env, "sbs_link_card", { p_token: token }) : {};
+    if (r.error) return json(DOWN, 503);
     // Not an error: a link that has ended is an ordinary thing to open.
     return json({ sitter: r.data || null });
   }

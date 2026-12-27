@@ -11,7 +11,7 @@
 // A function may ask for an email, or a list of them, by returning _mail.
 // They are sent from here and never reach the browser.
 
-import { configured, json, readBody, rpc, sameOrigin, whoIs, forget, clearCookies, authFetch } from "../_auth.js";
+import { clearCookies, configured, dropLogins, forget, json, readBody, rpc, sameOrigin, whoIs } from "../_auth.js";
 import { deliverAll } from "../_mail.js";
 import { placeFor, suggest, zipPoint } from "../_geo.js";
 
@@ -26,7 +26,6 @@ const ACTIONS = new Map(Object.entries({
   family: "sbs_family",
   save_sitter: "sbs_save_sitter",
   set_hours: "sbs_set_hours",
-  set_day: "sbs_set_day",
   set_days: "sbs_set_days",
   save: "sbs_save",
   remove_sitter: "sbs_remove_sitter",
@@ -59,6 +58,8 @@ const ACTIONS = new Map(Object.entries({
   change_request: "sbs_change_request",
   answer_change: "sbs_answer_change",
   set_sit: "sbs_set_sit",
+  house: "sbs_house",
+  save_house: "sbs_save_house",
   block: "sbs_block",
   know: "sbs_know",
   drop_referral: "sbs_drop_referral",
@@ -88,13 +89,15 @@ const PLACED = new Set(["sitters", "sitter"]);
 const SAY = {
   signed_out: "Sign in again.",
   not_found: "That is no longer here.",
-  name: "Enter your name first, under My family.",
+  name: "Enter your name first, in your profile.",
   fields: "Fill in every field.",
   busy: "Too many requests today. Try again tomorrow.",
   first_name: "Enter the sitter's first name.",
   grade: "Choose a grade from 6th to 12th.",
-  rate: "Enter an hourly rate from 0 to 200 dollars.",
-  rate_extra: "Enter what each additional kid adds, from 0 to 50 dollars.",
+  down: "The site cannot reach its database right now. Try again in a minute.",
+  moved: "The date or time was changed while you had this open. Look again before you answer.",
+  rate: "Enter an hourly rate from 0 to 200 dollars, in whole dollars.",
+  rate_extra: "Enter what each additional kid adds, from 0 to 50 dollars, in whole dollars.",
   address: "That address was not found. Enter a street address with a city and state, or a ZIP code.",
   geocoder: "Addresses cannot be looked up right now. Try again in a minute.",
   travel: "Enter how far they go, from a quarter mile to 25 miles, or name a ZIP code.",
@@ -113,7 +116,7 @@ const SAY = {
   kids: "Enter how many kids, from 1 to 8.",
   slow_down: "That is the limit for today. Try again tomorrow.",
   body: "Write a message first.",
-  closed: "This request is closed.",
+  closed: "This conversation is closed.",
   email: "Enter an email address.",
   self: "That is your own account.",
   reason: "Say what happened.",
@@ -133,10 +136,10 @@ const SAY = {
   same: "That is when it is now.",
   blocked: "You cannot message this parent.",
   owner: "Only the parent who made this account can do that.",
-  has_account: "That email already has an account of its own here.",
+  has_account: "That email has an account of its own here. They can delete it in their profile first.",
 };
 
-const STATUS = { signed_out: 401, not_found: 404, link: 404, slow_down: 429, busy: 429, geocoder: 503 };
+const STATUS = { signed_out: 401, not_found: 404, link: 404, slow_down: 429, busy: 429, geocoder: 503, down: 503 };
 
 export async function onRequest(context) {
   const { request, env, params } = context;
@@ -151,6 +154,8 @@ export async function onRequest(context) {
   }
   const fn = ACTIONS.get(action) || (who.admin ? ADMIN.get(action) : undefined);
   if (!fn) return json({ error: "Not found." }, 404, who.setCookies);
+  // An address added as a second parent may be mistyped, so it opens nothing until whoever has it says they are the one.
+  if (!who.agreed && !["partner_agree", "remove_partner"].includes(action)) return json({ error: "Say that you are joining this family first.", reason: "partner" }, 403, who.setCookies);
   // A list of contacts is the one large body.
   const body = await readBody(request, action === "match_contacts" ? 512 * 1024 : 64 * 1024);
   if (!body) return json({ error: "That request could not be read." }, 400, who.setCookies);
@@ -186,7 +191,9 @@ export async function onRequest(context) {
   }
   const out = r.data;
   const mail = [].concat(out._mail || []);
+  const gone = out._gone || [];
   delete out._mail;
+  delete out._gone;
   if (!out.ok) {
     if (out.reason === "signed_out") forget();
     return json({ error: SAY[out.reason] || "That could not be done.", reason: out.reason }, STATUS[out.reason] || 400, who.setCookies);
@@ -195,17 +202,10 @@ export async function onRequest(context) {
     const sending = deliverAll(env, request, mail);
     if (context.waitUntil) context.waitUntil(sending); else await sending;
   }
-  if (action === "remove_partner" || action === "delete_account") forget();
+  if (["remove_partner", "partner_agree", "delete_account"].includes(action)) forget();
+  if (gone.length) await dropLogins(env, gone);
   if (action === "delete_account") {
-    for (const email of out._gone || []) await dropLogin(env, email);
     return json({ ok: true }, 200, clearCookies());
   }
   return json(out, 200, who.setCookies);
-}
-
-/** Deletes someone's sign-in from Supabase Auth, which names a user only by an id. Making a link says which. */
-async function dropLogin(env, email) {
-  const user = await authFetch(env, "admin/generate_link", { method: "POST", body: { type: "magiclink", email } }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  if (user && /^[0-9a-f-]{36}$/.test(user.id || "")) await authFetch(env, "admin/users/" + user.id, { method: "DELETE" }).catch(() => {});
-  else console.error("A deleted member's sign-in is still in Supabase Auth.");
 }

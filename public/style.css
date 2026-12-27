@@ -36,7 +36,6 @@
   --wait: #7a4d00;
   --wait-wash: #fff2cc;
   --heart: #c2255c;
-  --radius: 14px;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -130,7 +129,6 @@ body.is-loading main, body.is-loading .nav, body.is-loading .foot { display: non
 .block > h2 { margin-bottom: 12px; }
 .block-s { margin-top: 16px; }
 .center { text-align: center; }
-.stack > * + * { margin-top: 12px; }
 .empty { padding: 40px 0; color: var(--ink-2); }
 .panel { background: var(--wash); border-radius: 20px; padding: 24px; }
 
@@ -153,7 +151,7 @@ body.is-loading main, body.is-loading .nav, body.is-loading .foot { display: non
 .field + .field, .field + .row, .row + .field, .row + .row, .field + .checks, .checks + .field, .checks + .checks, .checks + .row, .row + .checks, .check + .field, .check + .row, .field + .check, .row + .check, .checks + .check { margin-top: 16px; }
 .field > span, .checks > legend { display: block; font-weight: 600; margin-bottom: 6px; }
 .field small, .checks small { display: block; font-weight: 400; color: var(--ink-2); font-size: 0.875rem; }
-input[type="text"], input[type="email"], input[type="tel"], input[type="number"], input[type="date"], input[type="time"], select, textarea {
+input[type="text"], input[type="email"], input[type="tel"], input[type="number"], input[type="date"], select, textarea {
   width: 100%; min-height: 48px; padding: 10px 14px; border: 1px solid var(--edge); border-radius: 12px; background: #fff; font-size: 1rem;
 }
 textarea { min-height: 112px; resize: vertical; line-height: 1.45; }
@@ -445,8 +443,6 @@ form .actions { margin-top: 20px; }
 .bill dd { font-weight: 600; text-align: right; }
 .bill .sum dt { color: var(--ink); font-weight: 700; }
 .bill .sum dd { font-size: 1.25rem; font-weight: 700; }
-.plain { border: 0; padding: 0; margin: 24px 0 0; }
-.plain > legend { font-weight: 600; }
 .quote { padding: 12px 14px; background: var(--wash); border-radius: 12px; font-weight: 600; margin-bottom: 16px; }
 .dayrow { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .dayrow + .field, .block-s + .field { margin-top: 20px; }
@@ -482,7 +478,6 @@ form .actions { margin-top: 20px; }
 .thread-title { font-weight: 700; font-size: 1.0625rem; }
 .thread-preview { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status { padding: 18px 20px; border-radius: 16px; background: var(--wash); }
-.status.accepted { background: var(--teal-wash); }
 .status.sent { background: var(--wait-wash); }
 .status h2 { font-size: 1.0625rem; }
 .status .actions { margin-top: 12px; }
@@ -498,7 +493,6 @@ form .actions { margin-top: 20px; }
 .say textarea { min-height: 80px; }
 
 /* Tables, in Admin */
-.table-wrap { overflow-x: auto; position: relative; }
 table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { font-size: 0.875rem; color: var(--ink-2); font-weight: 600; white-space: nowrap; }
@@ -521,7 +515,6 @@ td .btn { padding: 0 14px; }
 
 @media (min-width: 900px) {
   .split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; }
-  .split.wide-left { grid-template-columns: minmax(0, 5fr) minmax(0, 3fr); }
   .split.wide-right { grid-template-columns: minmax(0, 3fr) minmax(0, 5fr); }
   .sticky { position: sticky; top: 24px; }
   .wizard { grid-template-columns: 240px minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 0 56px; }
@@ -530,7 +523,6 @@ td .btn { padding: 0 14px; }
   .wizard-drop .btn { width: 100%; }
   .profile { grid-template-columns: minmax(0, 5fr) minmax(0, 3fr); gap: 28px 64px; grid-template-rows: auto 1fr; grid-template-areas: "head side" "body side"; }
   .hero { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 56px; min-height: 560px; }
-  .tiles.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* The narrowest phones keep the mark and drop the name beside it. */
@@ -614,10 +606,6 @@ td .btn { padding: 0 14px; }
 .cards .choice-pic { height: 160px; border-radius: 20px; }
 .cards h3 { margin-top: 16px; font-size: 1.125rem; }
 .cards p { margin-top: 4px; }
-.about-two { display: grid; gap: 48px 40px; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); }
-.ticks li { display: flex; gap: 12px; }
-.ticks li + li { margin-top: 14px; }
-.ticks .icon { color: var(--teal); }
 .asked details { border-top: 1px solid var(--line); }
 .asked details:last-child { border-bottom: 1px solid var(--line); }
 .asked summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; font-weight: 600; cursor: pointer; list-style: none; }
@@ -666,8 +654,6 @@ td .btn { padding: 0 14px; }
 .hero-card .choice-pic svg { width: 52px; height: 52px; }
 .choices.two { grid-template-columns: 1fr 1fr; }
 .choices + .row { margin-top: 20px; }
-.people .lead-row { flex-basis: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.asks p { margin-top: 2px; }
 .field > label { display: block; font-weight: 600; margin-bottom: 6px; }
 .bot:not(:empty) { margin-top: 16px; }
 .picks + .split { margin-top: 28px; }

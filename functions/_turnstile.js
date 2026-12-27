@@ -22,7 +22,7 @@ export async function isPerson(env, request, token, action) {
     const said = await resp.json();
     if (!said.success) console.error("Turnstile refused a " + action + ": " + (said["error-codes"] || []).join(", "));
     return said.success === true && said.action === action;
-  } catch (e) {
+  } catch {
     console.error("Turnstile could not be reached.");
     return false;
   }

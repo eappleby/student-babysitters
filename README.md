@@ -4,9 +4,7 @@ Parents list their middle and high school students as babysitters. Other
 parents find them through people they already know and ask the sitter's
 parent. Every account belongs to an adult.
 
-The Pages project and the Supabase project exist. Until `npm run live` has
-run, https://student-babysitters.pages.dev shows the pages alone and nobody
-can sign in.
+It is live at https://student-babysitters.pages.dev.
 
 ## Run it on your computer
 
@@ -217,9 +215,13 @@ On The Vine Media, LLC is the company in both. They were written on
   information, or to have it corrected or deleted. Members delete their own
   account in Profile. Someone who was invited or joined and never signed in
   has no account: delete their address from `invitations`, `join_requests`,
-  `referral_asks` and `link_visits`.
+  `referral_asks` and `link_visits`, and from Users under Authentication.
 * Change the date at the top of a page when you change it, and tell members
   when it matters.
+
+## Going live
+
+A database change goes first, then the push, one right after the other. Not between 10 AM and 2 PM New York time, when reminders go out: for that minute the old site cannot send them.
 
 ## Security
 
@@ -235,8 +237,11 @@ Run `npm run live prune` after a push that fixes something, and
 * **Repeats.** Up to 12 weeks in one request: one conversation and one
   answer, then each date can be changed or canceled alone.
 * **Changes.** Free until a request is accepted. After that the other parent
-  has to agree.
-* **For the sit.** The address, an emergency contact, allergies and bedtime.
+  has to agree. One that repeats is canceled and sent again until then.
+* **House info.** Kids' names, emergency contacts, wifi, allergies, bedtime
+  and anything else, written once and shown with every booking. The
+  sitter's parent can share it with the student.
+* **For the sit.** The address and a note.
   The sitter's parent sees them from accepting until the day after.
 * **Reminders.** `npm run live db` has Supabase's scheduler call
   `/tasks/daily` every 10 minutes from 15:00 to 18:59 UTC. Both parents hear
@@ -259,6 +264,7 @@ families are at the top of `public/demo.js`.
 ## Testing
 
 ```
+npm run check     what lint can catch, in the pages, the functions and the tests
 npm test          the rules about who may sign in and who sees what
 npm run a11y      every page on a phone and a desktop, with the dev server running
 ```
@@ -321,7 +327,7 @@ By the OWASP Top 10:
   3.1.8 (MIT), is in `public/vendor/` and loads only on Admin. The packages in `package.json` are for testing and
   deploying only.
 * **Authentication failures.** Supabase Auth, with one time links and
-  codes, at most ten in 15 minutes to one address, behind a Turnstile check, the answer never says which
+  codes, at most five in 15 minutes and 30 a day to one address, behind a Turnstile check, the answer never says which
   addresses exist, and the link needs a press so mail scanners cannot use
   it up or sign anyone in.
 * **Integrity failures.** No third party script except Turnstile's on Join

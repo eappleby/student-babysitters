@@ -37,8 +37,8 @@ test("a sit may run past midnight, up to 4 in the morning", async () => {
   // It is over only once the next morning has come.
   await w.db.query("update requests set day = (now() at time zone 'Pacific/Honolulu')::date, start_time = '06:00', end_time = '04:00' where id = $1", [id]);
   assert.equal((await w.one("select sbs_over(r) o from requests r where id = $1", [id])).o, false);
-  await ok(dana, "set_day", { id: leo, day, mode: "hours", start: "18:00", end: "00:30" });
-  await no(dana, "set_day", { id: leo, day, mode: "hours", start: "18:00", end: "17:00" }, "when");
+  await ok(dana, "set_days", { id: leo, from: day, to: day, mode: "hours", start: "18:00", end: "00:30" });
+  await no(dana, "set_days", { id: leo, from: day, to: day, mode: "hours", start: "18:00", end: "17:00" }, "hours");
 });
 
 test("a date partly taken keeps the rest of its hours, and nobody is booked twice", async () => {
@@ -87,7 +87,7 @@ test("a change to an accepted sit waits for the other parent", async () => {
 test("sits that repeat are one request, one conversation and one answer", async () => {
   const { w, dana, priya, hannah, leo, ok } = await scene();
   const day = saturday();
-  await ok(dana, "set_day", { id: leo, day: plus(day, 7), mode: "off" });
+  await ok(dana, "set_days", { id: leo, from: plus(day, 7), to: plus(day, 7), mode: "off" });
   const sent = await ok(priya, "send_request", { sitter_id: leo, day, start: "12:00", end: "15:00", who: { school: 1 }, repeat: "4", note: "Every Saturday?" });
   assert.match(w.outbox.at(-1).plain, /12 PM to 3 PM, and 2 more dates\./);
   assert.deepEqual(sent.skipped, [plus(day, 7)]);
@@ -115,17 +115,24 @@ test("where a sit is and what the sitter needs to know are shown once it is acce
   const { w, dana, priya, marcus, leo, ok, no } = await scene();
   const day = saturday();
   const { id } = await ok(priya, "send_request", { sitter_id: leo, day, start: "12:00", end: "15:00", who: { school: 1 }, address: "288 12th St" });
-  await ok(priya, "set_sit", { id, address: "288 12th St, bell 2", contact: "Ana 555 0101", health: "Peanuts", routine: "", other: "" });
+  await ok(priya, "set_sit", { id, address: "288 12th St, bell 2", note: "Home by 3" });
+  const house = { kids: "Sam, 7", contact: "Ana 555 0101\nGrandma 555 0102", wifi: "Guest", wifi_password: "pan cakes", health: "Peanuts", routine: "", other: "" };
+  await ok(priya, "save_house", house);
+  assert.deepEqual((await ok(priya, "house")).house, house);
+  assert.deepEqual((await ok(marcus, "house")).house, Object.fromEntries(Object.keys(house).map((k) => [k, ""])), "each family has its own");
   const sit = async (b) => (await ok(b, "request", { id })).request.sit;
   assert.equal(await sit(dana), null, "not before it is accepted");
   await no(dana, "set_sit", { id, address: "x" }, "not_found");
   await no(marcus, "request", { id }, "not_found");
   await ok(dana, "decide_request", { id, accept: true });
-  assert.deepEqual([(await sit(dana)).address, (await sit(dana)).health], ["288 12th St, bell 2", "Peanuts"]);
-  // The next request starts from it.
+  assert.deepEqual(await sit(dana), { address: "288 12th St, bell 2", note: "Home by 3", house });
+  // A change is on every booking at once, and nothing of it is kept with one.
+  await ok(priya, "save_house", { ...house, wifi_password: "waffles" });
+  assert.equal((await sit(dana)).house.wifi_password, "waffles");
   const next = await ok(priya, "send_request", { sitter_id: leo, day: plus(day, 7), start: "12:00", end: "15:00", who: { school: 1 } });
-  assert.equal((await ok(priya, "request", { id: next.id })).request.sit.health, "Peanuts");
-  assert.ok(!w.outbox.some((m) => /Peanuts|bell 2/.test(m.html)), "and no email carries it");
+  assert.equal((await ok(priya, "request", { id: next.id })).request.sit.house.health, "Peanuts");
+  assert.equal(await sit(dana) && (await ok(dana, "request", { id: next.id })).request.sit, null, "the next is not accepted yet");
+  assert.ok(!w.outbox.some((m) => /Peanuts|bell 2|waffles|Sam, 7/.test(m.html)), "and no email carries it");
   await w.db.query("update requests set day = current_date - 3 where id = $1", [id]);
   assert.equal(await sit(dana), null, "gone for the sitter's parent after the sit");
   await w.db.query("update requests set day = current_date - 9 where id = $1", [id]);
@@ -139,7 +146,7 @@ test("both parents are reminded the day before, and the one who hired is asked a
   const day = saturday();
   const { id } = await ok(priya, "send_request", { sitter_id: leo, day, start: "12:00", end: "15:00", who: { school: 1 } });
   await ok(dana, "decide_request", { id, accept: true });
-  const run = async (when) => (await w.one("select sbs_daily($1) m", [when])).m.map((m) => [m.kind, m.to.split("@")[0]]);
+  const run = async (when) => (await w.one("select sbs_daily($1) m", [when])).m.mail.map((m) => [m.kind, m.to.split("@")[0]]);
   const eve = plus(day, -1);
   assert.deepEqual(await run(plus(day, -2) + "T16:00Z"), []);
   assert.deepEqual(await run(eve + "T11:00Z"), [], "not before morning");
@@ -239,4 +246,230 @@ test("each email says when, and what is asked", async () => {
   assert.doesNotMatch(text({ kind: "referral" }), /#email/);
   assert.match(text({ kind: "waiting", admins: true }), /They say they are a parent at Lincoln Middle School\. Do you know them/);
   assert.match(text({ kind: "waiting", school: null }), /Priya Shah would like/);
+});
+
+test("a request for several dates is answered though the first has passed or is taken", async () => {
+  const { w, dana, priya, hannah, leo, ok, no } = await scene();
+  const day = saturday();
+  const ask = (b, d, repeat) => ok(b, "send_request", { sitter_id: leo, day: d, start: "12:00", end: "15:00", who: { school: 1 }, repeat });
+  // Taken: another family has the first one.
+  const many = await ask(priya, day, "3");
+  await ok(dana, "decide_request", { id: (await ask(hannah, day, "1")).id, accept: true });
+  w.outbox.length = 0;
+  await ok(dana, "decide_request", { id: many.id, accept: true });
+  const dates = (await ok(priya, "request", { id: many.id })).request.dates.map((x) => x.status);
+  assert.deepEqual(dates, ["declined", "accepted", "accepted"]);
+  assert.match(w.outbox.at(-1).plain, /and 1 more date\./);
+  // Passed: the line and the page are the next one's.
+  const late = await ask(priya, plus(day, 28), "3");
+  await w.db.query("update requests set day = current_date - 2 where id = $1", [late.id]);
+  const line = (await ok(dana, "requests")).requests.find((r) => r.status === "sent");
+  assert.deepEqual([line.day, line.more], [plus(day, 35), 1]);
+  const page = (await ok(dana, "request", { id: late.id })).request;
+  assert.equal(page.day, plus(day, 35));
+  await ok(dana, "decide_request", { id: page.id, accept: true });
+  assert.deepEqual((await ok(priya, "request", { id: page.id })).request.dates.map((x) => x.status), ["declined", "accepted", "accepted"]);
+  // One that asks for a change stands on its own.
+  await ok(priya, "change_request", { id: page.dates[2].id, day: plus(day, 42), start: "13:00", end: "15:00" });
+  assert.deepEqual((await ok(dana, "requests")).requests.filter((r) => r.change).map((r) => r.id), [page.dates[2].id]);
+  await no(dana, "decide_request", { id: late.id, accept: true }, "not_found");
+  // The emails lead to the first date, which stands for the ones that are on.
+  assert.equal((await ok(priya, "request", { id: late.id })).request.status, "accepted");
+});
+
+test("that a sit is off is told to a parent who turned emails off", async () => {
+  const { w, dana, priya, leo, ok } = await scene();
+  await w.db.query("update accounts set notify = false where email = 'priya@example.com'");
+  const book = async (day) => { const { id } = await ok(priya, "send_request", { sitter_id: leo, day, start: "12:00", end: "15:00", who: { school: 1 } }); await ok(dana, "decide_request", { id, accept: true }); return id; };
+  const id = await book(saturday());
+  await book(plus(saturday(), 7));
+  w.outbox.length = 0;
+  await ok(dana, "cancel_request", { id });
+  await ok(dana, "delete_account");
+  assert.deepEqual(w.outbox.map((m) => [m.to, m.subject]).filter(([, s]) => /Leo/.test(s)), [["priya@example.com", "Dana Rivera canceled Leo's sit"], ["priya@example.com", "Leo's sit is canceled"]]);
+});
+
+test("a block stops referral requests too, and the blocked parent is not told", async () => {
+  const { w, dana, priya, ok } = await scene();
+  await w.db.query("delete from referral_asks");
+  const kai = await ok(priya, "save_sitter", { first_name: "Kai", grade: 9, rate: 10, draft: true, step: "name" });
+  for (const step of ["kind", "kids", "price"]) await ok(priya, "save_sitter", { id: kai.id, step });
+  await ok(priya, "save_sitter", { id: kai.id, draft: false, visible_to: "known" });
+  const p = (await priya.get("/auth/me")).data.me.id;
+  const d = (await dana.get("/auth/me")).data.me.id;
+  // A parent asked for a referral may open the page, though it is kept for parents they know.
+  await ok(priya, "ask_referral", { id: kai.id, account_id: d });
+  await ok(dana, "sitter", { id: kai.id });
+  await ok(dana, "block", { id: p, on: true });
+  await w.db.query("delete from referral_asks");
+  w.outbox.length = 0;
+  await ok(priya, "ask_referral", { id: kai.id, name: "Dana", email: "dana@example.com" });
+  assert.deepEqual([w.outbox.length, (await ok(dana, "requests")).asks], [0, []]);
+  assert.equal((await ok(priya, "talk", { id: d })).talk.open, false);
+});
+
+test("nobody accepts a date or a time they were not shown", async () => {
+  const { dana, priya, leo, ok, no } = await scene();
+  const day = saturday();
+  const { id } = await ok(priya, "send_request", { sitter_id: leo, day, start: "12:00", end: "15:00", who: { school: 1 } });
+  await ok(priya, "change_request", { id, day: plus(day, 1), start: "13:00", end: "16:00" });
+  await no(dana, "decide_request", { id, accept: true, day, start: "12:00", end: "15:00" }, "moved");
+  await ok(dana, "decide_request", { id, accept: true, day: plus(day, 1), start: "13:00", end: "16:00" });
+  await ok(priya, "change_request", { id, day, start: "13:00", end: "15:00" });
+  await ok(priya, "change_request", { id, day, start: "17:00", end: "23:00" });
+  await no(dana, "answer_change", { id, accept: true, day, start: "13:00", end: "15:00" }, "moved");
+  await ok(dana, "answer_change", { id, accept: true, day, start: "17:00", end: "23:00" });
+});
+
+test("a change cannot be agreed to once another family has that time", async () => {
+  const { dana, priya, hannah, leo, ok, no } = await scene();
+  const day = saturday();
+  const { id } = await ok(priya, "send_request", { sitter_id: leo, day, start: "12:00", end: "14:00", who: { school: 1 } });
+  await ok(dana, "decide_request", { id, accept: true });
+  await ok(priya, "change_request", { id, day, start: "18:00", end: "20:00" });
+  const other = await ok(hannah, "send_request", { sitter_id: leo, day, start: "18:00", end: "20:00", who: { school: 1 } });
+  await ok(dana, "decide_request", { id: other.id, accept: true });
+  await no(dana, "answer_change", { id, accept: true }, "taken");
+});
+
+test("a sitter's page removed or an account suspended calls off what is ahead and says so", async () => {
+  const { w, dana, priya, leo, ok } = await scene();
+  await w.db.query("delete from requests");
+  const day = saturday();
+  const book = async (d) => { const { id } = await ok(priya, "send_request", { sitter_id: leo, day: d, start: "12:00", end: "15:00", who: { school: 1 }, repeat: "2" }); await ok(dana, "decide_request", { id, accept: true }); return id; };
+  const id = await book(day);
+  await ok(priya, "request", { id });
+  const evan = w.browser();
+  await evan.signIn("evan@example.com");
+  w.outbox.length = 0;
+  const d = (await dana.get("/auth/me")).data.me.id;
+  assert.equal((await evan.api("admin_set_account", { id: d, status: "suspended" })).status, 200);
+  assert.deepEqual(w.outbox.map((m) => m.to), ["priya@example.com"]);
+  assert.match(w.outbox[0].plain, /or on any of the other dates\./);
+  const line = (await ok(priya, "requests")).requests.find((r) => r.id === id);
+  assert.deepEqual([line.status, line.unread], ["canceled", true]);
+  assert.equal((await priya.api("send_message", { account_id: d, body: "Hello?" })).data.reason, "closed");
+  await evan.api("admin_set_account", { id: d, status: "active" });
+  const next = await book(plus(day, 14));
+  w.outbox.length = 0;
+  await ok(dana, "remove_sitter", { id: leo });
+  assert.equal(w.outbox.length, 1);
+  assert.equal((await ok(priya, "request", { id: next })).request.status, "canceled");
+});
+
+test("a note is for its own date, and two parents changing house info keep both changes", async () => {
+  const { dana, priya, leo, ok } = await scene();
+  const { id } = await ok(priya, "send_request", { sitter_id: leo, day: saturday(), start: "12:00", end: "15:00", who: { school: 1 }, repeat: "2" });
+  const second = (await ok(priya, "request", { id })).request.dates[1].id;
+  await ok(priya, "set_sit", { id: second, address: "2 Elm St", note: "Leave by 2" });
+  await ok(priya, "set_sit", { id, address: "1 Elm St", note: "Key is next door" });
+  assert.equal((await ok(priya, "request", { id: second })).request.sit.note, "Leave by 2");
+  await ok(dana, "save_house", { health: "Peanuts" });
+  await ok(dana, "save_house", { wifi: "Guest" });
+  const { house } = await ok(dana, "house");
+  assert.deepEqual([house.health, house.wifi], ["Peanuts", "Guest"]);
+});
+
+test("reminders say the right thing to each parent, again when a sit moves, and to a second parent", async () => {
+  const { w, dana, priya, leo, ok } = await scene();
+  await ok(priya, "add_partner", { name: "Raj", email: "raj@example.net" });
+  const raj = w.browser();
+  await raj.signIn("raj@example.net");
+  await ok(raj, "partner_agree");
+  const day = saturday();
+  const { id } = await ok(priya, "send_request", { sitter_id: leo, day, start: "12:00", end: "15:00", who: { school: 1 } });
+  await ok(dana, "decide_request", { id, accept: true });
+  await w.db.query("update requests set reminded_at = now(), asked_at = now() where id <> $1", [id]);
+  const due = async (d) => (await w.one("select sbs_daily($1) m", [plus(d, -1) + "T16:00:00Z"])).m.mail.filter((m) => m.kind === "remind");
+  const first = await due(day);
+  assert.deepEqual(first.map((m) => [m.to, !!m.mine]).sort(), [["dana@example.com", true], ["priya@example.com", false]], "the sitter's parent is the one whose sitter it is");
+  assert.equal((await due(day)).length, 0, "once");
+  await ok(priya, "change_request", { id, day: plus(day, 7), start: "12:00", end: "15:00" });
+  await ok(dana, "answer_change", { id, accept: true });
+  assert.equal((await due(plus(day, 7))).length, 2, "again for the new date");
+  // Raj gets one of his own.
+  const { deliverAll } = await import("../functions/_mail.js");
+  w.outbox.length = 0;
+  const real = globalThis.fetch;
+  globalThis.fetch = w.outside;
+  try { await deliverAll(w.env, new Request("https://x.test/"), first); } finally { globalThis.fetch = real; }
+  assert.deepEqual(w.outbox.map((m) => m.to).sort(), ["dana@example.com", "priya@example.com", "raj@example.net"]);
+});
+
+test("a phone number goes 30 days after a sit, and a price that is not whole dollars is refused", async () => {
+  const { w, dana, priya, leo, ok, no } = await scene();
+  const { id } = await ok(priya, "send_request", { sitter_id: leo, day: saturday(), start: "12:00", end: "15:00", who: { school: 1 } });
+  await ok(dana, "decide_request", { id, accept: true });
+  const phone = async (ago) => { await w.db.query("update requests set day = current_date - $2::int where id = $1", [id, ago]); return (await ok(priya, "request", { id })).request.phone; };
+  assert.deepEqual([await phone(28), await phone(32)], ["718 555 0142", ""]);
+  const before = await w.one("select rate, rate_extra from sitters where id = $1", [leo]);
+  await no(dana, "save_sitter", { id: leo, rate_extra: "2.50" }, "rate_extra");
+  await no(dana, "save_sitter", { id: leo, rate: "17.50" }, "rate");
+  await no(dana, "save_sitter", { first_name: "Kit", grade: 9, draft: true, rate: "17.50" }, "rate");
+  assert.deepEqual(await w.one("select rate, rate_extra from sitters where id = $1", [leo]), before);
+});
+
+test("tonight can still be asked for, and hours left after midnight cannot", async () => {
+  const { w, dana, priya, leo, ok } = await scene();
+  const { d } = await w.one("select to_char(sbs_today(), 'YYYY-MM-DD') d");
+  await ok(dana, "set_days", { id: leo, from: d, to: d, mode: "hours", start: "18:00", end: "02:00" });
+  await ok(priya, "send_request", { sitter_id: leo, day: d, start: "22:00", end: "23:30", who: { school: 1 } });
+  const day = saturday();
+  await ok(dana, "set_days", { id: leo, from: day, to: day, mode: "hours", start: "10:00", end: "02:00" });
+  const { id } = await ok(priya, "send_request", { sitter_id: leo, day, start: "20:00", end: "01:00", who: { school: 1 } });
+  await ok(dana, "decide_request", { id, accept: true });
+  assert.deepEqual((await ok(priya, "sitter", { id: leo })).sitter.calendar.find((c) => c.day === day).spans, [["10:00", "20:00"]]);
+});
+
+test("a sit that has just ended is not undone by a block", async () => {
+  const { w, dana, priya, leo, ok } = await scene();
+  const { id } = await ok(priya, "send_request", { sitter_id: leo, day: saturday(), start: "12:00", end: "15:00", who: { school: 1 } });
+  await ok(dana, "decide_request", { id, accept: true });
+  // Ended an hour ago in New York, and not yet by Honolulu's clock.
+  await w.db.query("update requests set day = x::date, start_time = '00:00', end_time = x::time from (select date_trunc('minute', now() at time zone 'America/New_York' - interval '1 hour') x) t where id = $1", [id]);
+  await ok(priya, "block", { id: (await dana.get("/auth/me")).data.me.id, on: true });
+  assert.equal((await ok(priya, "request", { id })).request.status, "accepted");
+});
+
+test("a family's own second parent is not asked for a referral, and another's is asked once", async () => {
+  const { w, dana, priya, leo, ok, no } = await scene();
+  await w.db.query("delete from referral_asks");
+  for (const [b, email] of [[dana, "sam@example.net"], [priya, "raj@example.net"]]) {
+    await ok(b, "add_partner", { name: "X", email });
+    const x = w.browser();
+    await x.signIn(email);
+    await ok(x, "partner_agree");
+  }
+  await no(dana, "ask_referral", { id: leo, name: "Sam", email: "sam@example.net" }, "self");
+  await ok(dana, "ask_referral", { id: leo, name: "Raj", email: "raj@example.net" });
+  await ok(dana, "ask_referral", { id: leo, name: "Priya", email: "priya@example.com" });
+  assert.equal((await w.one("select count(*)::int n from referral_asks")).n, 1);
+});
+
+test("whether a sit is over goes by the clock where it is", async () => {
+  const { w, dana, priya, leo, ok, no } = await scene();
+  const zone = async (lng) => { await w.db.query("update accounts set lng = $1 where email = 'dana@example.com'", [lng]); return (await w.one("select sbs_zone(r) z from requests r limit 1")).z; };
+  const { id } = await ok(priya, "send_request", { sitter_id: leo, day: saturday(), start: "12:00", end: "15:00", who: { school: 1 }, repeat: "3" });
+  await w.db.query("delete from requests where id <> $1 and series is distinct from $1", [id]);
+  await ok(dana, "decide_request", { id, accept: true });
+  assert.deepEqual([await zone(-73.98), await zone(-87.6), await zone(-104.9), await zone(-118.2)], ["America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles"]);
+  // It ends an hour from now in Los Angeles, and ended two hours ago in New York.
+  const at = async (place, hours) => w.db.query("update requests set day = x::date, start_time = '00:00', end_time = x::time from (select date_trunc('minute', now() at time zone '" + place + "' + $2::int * interval '1 hour') x) t where id = $1", [id, hours]);
+  const over = async () => (await w.one("select sbs_over(r) o from requests r where id = $1", [id])).o;
+  await at("America/Los_Angeles", 1);
+  assert.equal(await over(), false);
+  await zone(-73.98);
+  assert.equal(await over(), true);
+  // The dates still ahead are a line of their own, and canceling them all leaves the one that happened.
+  await at("America/New_York", -1);
+  const lines = (await ok(priya, "requests")).requests;
+  assert.deepEqual(lines.map((r) => [r.id === id, r.more]).sort(), [[false, 1], [true, 0]]);
+  const later = lines.find((r) => r.id !== id).id;
+  // A change waiting on it cannot bring it back once the two are blocked.
+  await w.db.query("update requests set change = jsonb_build_object('by', from_id, 'day', to_char(current_date + 30, 'YYYY-MM-DD'), 'start', '12:00', 'end', '15:00') where id = $1", [id]);
+  await ok(priya, "cancel_request", { id: later, all: true });
+  assert.equal((await ok(priya, "request", { id })).request.status, "accepted");
+  await ok(dana, "block", { id: (await priya.get("/auth/me")).data.me.id, on: true });
+  assert.equal((await ok(priya, "request", { id })).request.change, null);
+  await no(priya, "change_request", { id, day: plus(saturday(), 14), start: "12:00", end: "15:00" }, "closed");
 });

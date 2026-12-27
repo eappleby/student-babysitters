@@ -40,24 +40,37 @@ const photon = (text) => ({ type: "FeatureCollection", features: PLACES.filter((
       properties: { type: "house", housenumber, street, district: "Brooklyn", city: "New York", state: "New York", postcode, countrycode: "US" } };
   }) });
 
-/** live sends address lookups and suggestions to the real services, and answers from PLACES only when those cannot be reached. */
-export async function makeWorld({ seed = true, origin = "http://localhost:8788", live = false } = {}) {
+// The migrations and the sample families, applied once and copied for each world, which is most of what a test would wait for.
+let prepared = null;
+const open = [];
+async function prepare() {
   const db = new PGlite();
   // Supabase's three roles, which the migrations grant to and revoke from.
   // Supabase also lets the first two at everything made in public unless a migration takes it back.
   await db.exec("create role anon; create role authenticated; create role service_role; alter default privileges in schema public grant all on tables to anon, authenticated, service_role; alter default privileges in schema public grant all on functions to anon, authenticated, service_role; alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;");
   const dir = path.join(ROOT, "supabase", "migrations");
   for (const f of readdirSync(dir).filter((x) => x.endsWith(".sql")).sort()) await db.exec(readFileSync(path.join(dir, f), "utf8"));
-  if (seed) await db.exec(readFileSync(path.join(ROOT, "tests", "seed.sql"), "utf8"));
+  await db.exec(readFileSync(path.join(ROOT, "tests", "seed.sql"), "utf8"));
   // The sample families are measured from their homes, so that the tests come out the same each time.
   await db.exec("update accounts set area_lat = lat, area_lng = lng");
+  const copy = await db.dumpDataDir("none");
+  await db.close();
+  return copy;
+}
+
+/** live sends address lookups and suggestions to the real services, and answers from PLACES only when those cannot be reached. */
+export async function makeWorld({ origin = "http://localhost:8788", live = false } = {}) {
+  prepared ||= prepare();
+  const db = await PGlite.create({ loadDataDir: await prepared });
+  // Each holds its own memory, so the ones earlier tests are done with are closed.
+  open.push(db);
+  if (open.length > 3) await open.shift().close();
 
   const users = new Set();      // emails Supabase Auth knows
   const otps = new Map();       // email -> { code, hash }
   const access = new Map();     // access token -> email
   const refreshTokens = new Map();
   const outbox = [];            // every email that left: sign-in codes and CloudMailin's
-  const calls = [];             // every database function called, with its arguments
   const looked = [];            // every address sent to the geocoder
   const spent = new Set();      // every Turnstile token used
   const pictures = [];          // every hash Gravatar was asked for
@@ -85,7 +98,6 @@ export async function makeWorld({ seed = true, origin = "http://localhost:8788",
       signatures.set(fn, r.rows[0].a.replace(/ DEFAULT [^,]+/g, "").split(", ").filter(Boolean).map((x) => [x.slice(0, x.indexOf(" ")), x.slice(x.indexOf(" ") + 1)]));
     }
     const sig = signatures.get(fn);
-    calls.push({ fn, args });
     try {
       const r = await db.query("select public." + fn + "(" + sig.map(([n, t], i) => n + " => $" + (i + 1) + "::" + t).join(", ") + ") as r",
         sig.map(([n]) => (args[n] === undefined ? null : args[n])));
@@ -185,13 +197,14 @@ export async function makeWorld({ seed = true, origin = "http://localhost:8788",
   // The functions remember who is who for half a minute, which must not carry over from another world.
   mods.shared.forget();
 
+  const out = {};
   /**
    * Runs one request through the middleware and the function for its path,
    * as Pages would. fallback answers anything that is not a function.
    */
   async function handle(request, fallback = async () => new Response("Not found", { status: 404 })) {
     const realFetch = globalThis.fetch;
-    globalThis.fetch = outside;
+    globalThis.fetch = (url, init) => { const status = out.trouble && out.trouble(String((url && url.url) || url)); return status ? Promise.resolve(new Response("{}", { status })) : outside(url, init); };
     try {
       const url = new URL(request.url);
       const seg = url.pathname.split("/").filter(Boolean);
@@ -249,5 +262,7 @@ export async function makeWorld({ seed = true, origin = "http://localhost:8788",
 
   const one = async (sql, params = []) => (await db.query(sql, params)).rows[0];
 
-  return { db, env, handle, browser, cookiesFor, users, outbox, otps, calls, looked, pictures, one, origin, forget: mods.shared.forget };
+  // trouble answers an address with a status, for a test of what is said when a service fails.
+  Object.assign(out, { trouble: null, outside, db, env, handle, browser, cookiesFor, users, outbox, otps, looked, pictures, one, origin, forget: mods.shared.forget });
+  return out;
 }

@@ -14,9 +14,9 @@ function demo() {
   const heard = [];
   const timers = [];
   const window = {};
-  vm.runInNewContext(source, { window, document: { dispatchEvent: (e) => heard.push(e.detail) }, CustomEvent: class { constructor(kind, more) { this.detail = more.detail; } }, setTimeout: (f) => timers.push(f) });
+  vm.runInNewContext(source, { window, document: { dispatchEvent: (e) => heard.push(e.detail) }, CustomEvent: class { constructor(_kind, more) { this.detail = more.detail; } }, setTimeout: (f) => timers.push(f) });
   const api = async (action, body) => JSON.parse(JSON.stringify(await window.studentBabysittersDemo("/api/" + action, body)));
-  return { api, me: async () => JSON.parse(JSON.stringify((await window.studentBabysittersDemo("/auth/me")).data)), heard, wait: () => timers.splice(0).forEach((f) => f()) };
+  return { api, me: async () => JSON.parse(JSON.stringify((await window.studentBabysittersDemo("/auth/me")).data)), heard, wait: () => timers.splice(0).forEach((f) => { f(); }) };
 }
 const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
 const keys = (x) => Object.keys(x).sort();
@@ -58,6 +58,7 @@ test("the demo's answers have the shape of the real ones", async () => {
   same("a conversation", one, two);
   same("a message", one.messages[0], two.messages[0]);
   same("what it was written with", one.messages.find((m) => m.about).about, two.messages.find((m) => m.about).about);
+  same("house info", (await real("house")).house, (await fake("house")).house);
   same("the numbers at the top", me.me.unread, (await d.me()).me.unread);
 
   const [f, g] = [await real("family"), await fake("family")];
@@ -108,4 +109,18 @@ test("the demo sends nothing: what would reach a real person is refused", async 
     assert.match(r.data.error, /Nothing is sent from the demo/);
   }
   assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon|localStorage|sessionStorage/.test(source));
+});
+
+test("the demo keeps the site's rules where it copies them", async () => {
+  const d = demo();
+  const maya = (await d.api("family")).data.sitters.find((s) => s.first_name === "Maya");
+  // Past midnight, as sbs_span_ok() has it.
+  assert.equal((await d.api("set_days", { id: maya.id, from: day(3), to: day(3), mode: "hours", start: "18:00", end: "00:30" })).status, 200);
+  assert.equal((await d.api("set_days", { id: maya.id, from: day(3), to: day(3), mode: "hours", start: "18:00", end: "17:00" })).status, 400);
+  // The animals are ones the page has a word for.
+  const list = (await d.api("requests")).data.requests;
+  const pets = await Promise.all(list.map(async (r) => (await d.api("request", { id: r.id })).data.request.pets));
+  const known = ["small_dog", "medium_dog", "large_dog", "cat", "other"];
+  assert.ok(pets.some((x) => Object.keys(x).length));
+  assert.deepEqual(pets.flatMap((x) => Object.keys(x)).filter((k) => !known.includes(k)), []);
 });

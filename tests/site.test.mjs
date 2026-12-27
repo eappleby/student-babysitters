@@ -187,7 +187,7 @@ test("the search takes where, when and who, and prices it", async () => {
   // A Saturday evening, for two kids, at Priya's own address.
   const day = saturday();
   const q = { where: "288 12th St, Brooklyn, NY 11215", day, start: "18:00", end: "21:30", kids: 2 };
-  let r = await priya.api("sitters", q);
+  const r = await priya.api("sitters", q);
   assert.deepEqual(names(r), ["Leo", "Nora", "Zoe"], "Maya is done by 4 and Eli goes only to two other ZIP codes");
   assert.equal(r.data.hours, 3.5);
   const leo = r.data.sitters.find((s) => s.first_name === "Leo");
@@ -211,12 +211,12 @@ test("the search takes where, when and who, and prices it", async () => {
   // Once Leo is booked that evening he drops out, and is back for the afternoon.
   const hannah = await signedIn(w, "hannah@example.com");
   const dana = await signedIn(w, "dana@example.com");
-  const id = (await hannah.api("send_request", { sitter_id: leo.id, day, start: "19:00", end: "22:00", kids: 1 })).data.id;
+  const id = (await hannah.api("send_request", { sitter_id: leo.id, day, start: "19:00", end: "22:00", who: { school: 1 } })).data.id;
   assert.deepEqual(names(await priya.api("sitters", q)), ["Leo", "Nora", "Zoe"], "a request that is only sent holds nothing");
   await dana.api("decide_request", { id, accept: true });
   assert.deepEqual(names(await priya.api("sitters", q)), ["Nora", "Zoe"]);
   assert.ok(names(await priya.api("sitters", { ...q, start: "13:00", end: "16:00" })).includes("Leo"));
-  assert.equal((await priya.api("send_request", { sitter_id: leo.id, day, start: "20:00", end: "22:30", kids: 1 })).data.reason, "not_free");
+  assert.equal((await priya.api("send_request", { sitter_id: leo.id, day, start: "20:00", end: "22:30", who: { school: 1 } })).data.reason, "not_free");
   // Bad input is ignored and never an error.
   assert.equal((await priya.api("sitters", { day: "2026-99-99", start: "25:00", kids: "many" })).data.sitters.length, 4);
   // Thirty addresses a day, so nobody can walk a map to find where a sitter lives.
@@ -243,24 +243,24 @@ test("how far a sitter goes and their hours stay with their parent", async () =>
   assert.deepEqual([slot.start, slot.end], ["10:00", "23:00"]);
   assert.equal(page.max_hours, 6);
   // Dana takes that Saturday off, then gives it other hours, then goes back to the usual week.
-  assert.equal((await priya.api("set_day", { id: leo, day, mode: "off" })).status, 404, "only their own parent");
-  assert.equal((await dana.api("set_day", { id: leo, day, mode: "off" })).status, 200);
+  assert.equal((await priya.api("set_days", { id: leo, from: day, to: day, mode: "off" })).status, 404, "only their own parent");
+  assert.equal((await dana.api("set_days", { id: leo, from: day, to: day, mode: "off" })).status, 200);
   page = (await priya.api("sitter", { id: leo })).data.sitter;
   assert.ok(!page.calendar.some((c) => c.day === day));
-  assert.equal((await priya.api("send_request", { sitter_id: leo, day, start: "18:00", end: "20:00", kids: 1 })).data.reason, "not_free");
-  await dana.api("set_day", { id: leo, day, mode: "hours", start: "12:00", end: "15:00" });
+  assert.equal((await priya.api("send_request", { sitter_id: leo, day, start: "18:00", end: "20:00", who: { school: 1 } })).data.reason, "not_free");
+  await dana.api("set_days", { id: leo, from: day, to: day, mode: "hours", start: "12:00", end: "15:00" });
   page = (await priya.api("sitter", { id: leo })).data.sitter;
   assert.deepEqual(page.calendar.find((c) => c.day === day).end, "15:00");
-  assert.equal((await dana.api("set_day", { id: leo, day, mode: "hours", start: "15:00", end: "12:00" })).data.reason, "when");
-  await dana.api("set_day", { id: leo, day, mode: "week" });
+  assert.equal((await dana.api("set_days", { id: leo, from: day, to: day, mode: "hours", start: "15:00", end: "12:00" })).data.reason, "hours");
+  await dana.api("set_days", { id: leo, from: day, to: day, mode: "week" });
   // The ordinary week, and the longest sit.
   assert.equal((await priya.api("set_hours", { id: leo, hours: {}, max_hours: 2 })).status, 404);
   await dana.api("set_hours", { id: leo, hours: { 6: ["17:00", "21:00"], 2: ["21:00", "17:00"], 9: ["10:00", "11:00"] }, max_hours: 2 });
   const mine = (await dana.api("family")).data.sitters.find((s) => s.id === leo);
   assert.deepEqual(mine.hours, { 6: ["17:00", "21:00"] }, "a day that ends before it starts is dropped");
-  assert.equal((await priya.api("send_request", { sitter_id: leo, day, start: "17:00", end: "20:00", kids: 1 })).data.reason, "not_free", "longer than he sits");
-  assert.equal((await priya.api("send_request", { sitter_id: leo, day, start: "17:00", end: "19:00", kids: 1 })).status, 200);
-  assert.equal((await priya.api("send_request", { sitter_id: leo, day, kids: 1 })).data.reason, "when");
+  assert.equal((await priya.api("send_request", { sitter_id: leo, day, start: "17:00", end: "20:00", who: { school: 1 } })).data.reason, "not_free", "longer than he sits");
+  assert.equal((await priya.api("send_request", { sitter_id: leo, day, start: "17:00", end: "19:00", who: { school: 1 } })).status, 200);
+  assert.equal((await priya.api("send_request", { sitter_id: leo, day, who: { school: 1 } })).data.reason, "when");
   // A member's address is theirs alone, and is looked up when it changes.
   assert.equal((await dana.api("update_account", { name: "Dana Rivera", address: "nowhere at all" })).data.reason, "address");
   const moved = (await dana.api("update_account", { name: "Dana Rivera", address: "75 Prospect Park West, Brooklyn, NY", lat: 1, lng: 1 })).data.me;
@@ -312,7 +312,9 @@ test("a request is between two parents and nobody else", async () => {
   const day = new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10);
   const sent = await hannah.api("send_request", { sitter_id: leo, day, start: "18:00", end: "21:00", who: { preschool: 1, school: 1, dragon: 4 }, pets: { cat: 2, small_dog: "x" }, note: "Could Leo sit on Friday?" });
   assert.equal(sent.status, 200);
-  assert.equal((await hannah.api("send_request", { sitter_id: leo, kids: 4 })).data.reason, "too_many_kids");
+  assert.equal((await hannah.api("send_request", { sitter_id: leo, who: { school: 4 } })).data.reason, "too_many_kids");
+  // A count with no ages would get past the ages a sitter watches.
+  assert.equal((await hannah.api("send_request", { sitter_id: leo, kids: 1, day: saturday(), start: "18:00", end: "20:00" })).data.reason, "kids");
   assert.equal(sent.data._mail, undefined, "the email is sent from the server and not handed to the page");
   const mail = w.outbox.at(-1);
   assert.equal(mail.to, "dana@example.com");
@@ -336,11 +338,12 @@ test("a request is between two parents and nobody else", async () => {
   assert.equal(seen.phone, "718 555 0142");
 
   assert.equal((await hannah.api("feedback", { id, hire_again: true })).status, 404, "not before the day");
-  await w.db.query("update requests set day = current_date where id = $1", [id]);
+  await w.db.query("update requests set day = sbs_today() where id = $1", [id]);
   assert.equal((await dana.api("feedback", { id, hire_again: true })).status, 404, "only the parent who hired");
   assert.equal((await hannah.api("feedback", { id, hire_again: true, note: "Thanks" })).status, 200);
   assert.equal((await hannah.api("sitter", { id: leo })).data.sitter.repeat, 2);
 
+  await w.db.query("update requests set day = current_date + 7 where id = $1", [id]);
   assert.equal((await hannah.api("cancel_request", { id })).status, 200);
   assert.equal((await dana.api("send_message", { id, body: "Too bad" })).data.reason, "closed");
 });
@@ -420,7 +423,7 @@ test("ids are a 4 letter prefix and a nano id", async () => {
   const list = (await priya.api("sitters")).data.sitters;
   for (const s of list) assert.match(s.id, /^sitr_[0-9A-Za-z]{16}$/);
   assert.equal(new Set(list.map((s) => s.id)).size, list.length);
-  const sent = await priya.api("send_request", { sitter_id: list[0].id, day: saturday(), start: "10:00", end: "12:00", kids: 1 });
+  const sent = await priya.api("send_request", { sitter_id: list[0].id, day: saturday(), start: "10:00", end: "12:00", who: { school: 1 } });
   assert.match(sent.data.id, /^rqst_[0-9A-Za-z]{16}$/);
   // Something that is not an id finds nothing and is never an error.
   assert.equal((await priya.api("sitter", { id: "1; drop table sitters" })).status, 404);
@@ -499,7 +502,7 @@ test("anyone may join, and sees no students until someone approves them", async 
   assert.deepEqual((await v.get("/auth/schools")).data.schools, []);
   const maple = schools.find((s) => s.name === "Maple Street School").id;
   const b = await join(w, "new@example.com", { school_id: maple });
-  let me = (await b.get("/auth/me")).data.me;
+  const me = (await b.get("/auth/me")).data.me;
   assert.deepEqual([me.by_link, me.role, me.address, me.schools.map((s) => s.name)], [true, "family", "11215", ["Maple Street School"]]);
   await b.api("update_account", { name: "Nina New", address: "11215", school_ids: [maple] });
   assert.equal(w.outbox.at(-1).to, ADMIN_EMAIL, "though the school has a lead");
@@ -710,14 +713,14 @@ test("a parent limits who sees their sitter", async () => {
   const save = (visible_to) => dana.api("save_sitter", { id: leo, first_name: "Leo", grade: 10, rate: 18, level: "sitter", travel_miles: 2, visible_to });
   assert.equal((await seenBy()).length, 6, "every member to begin with");
   // Leah asks for a date while she still can.
-  const asked = (await who.leah.api("send_request", { sitter_id: leo, day: saturday(), start: "13:00", end: "15:00", kids: 1 })).data.id;
+  const asked = (await who.leah.api("send_request", { sitter_id: leo, day: saturday(), start: "13:00", end: "15:00", who: { school: 1 } })).data.id;
 
   // Parents at Dana's schools, Maple Street and Lincoln, and the parents she knows. Tomas is neither.
   await save("school");
   assert.deepEqual(await seenBy(), ["evan", "priya", "hannah", "marcus", "leah"]);
   assert.equal((await who.tomas.api("sitter", { id: leo })).status, 404);
   assert.equal((await who.tomas.api("save", { sitter_id: leo, on: true })).status, 404);
-  assert.equal((await who.tomas.api("send_request", { sitter_id: leo, day: saturday(), start: "16:00", end: "18:00", kids: 1 })).status, 404);
+  assert.equal((await who.tomas.api("send_request", { sitter_id: leo, day: saturday(), start: "16:00", end: "18:00", who: { school: 1 } })).status, 404);
   assert.equal((await who.tomas.api("message_parent", { sitter_id: leo, body: "Hello" })).status, 404);
   assert.equal((await who.tomas.api("recommend", { sitter_id: leo, relation: "neighbor", note: "" })).status, 404);
 
@@ -762,7 +765,7 @@ test("a tile carries another parent's words and the hours free that day", async 
   // Once part of the day is taken the tile shows the stretch that holds the times asked for.
   const leo = by.get("Leo").id;
   const dana = await signedIn(w, "dana@example.com");
-  const { id } = (await tomas.api("send_request", { sitter_id: leo, day, start: "18:00", end: "20:00", kids: 1 })).data;
+  const { id } = (await tomas.api("send_request", { sitter_id: leo, day, start: "18:00", end: "20:00", who: { school: 1 } })).data;
   await dana.api("decide_request", { id, accept: true });
   by = await list({ day, start: "12:00", end: "14:00" });
   assert.deepEqual(by.get("Leo").free, ["10:00", "18:00"]);
@@ -852,7 +855,7 @@ test("a request says who the kids are and what animals there are, and the past s
   // Maya watches preschoolers and kids 5 to 7, two at once, with an adult at home.
   assert.equal((await ask({ who: { infant: 1 } })).data.reason, "ages");
   assert.equal((await ask({ who: { preschool: 2, school: 1 } })).data.reason, "too_many_kids");
-  const { id } = (await ask({ who: { preschool: 1, school: 1, dragon: 3 }, pets: { cat: 2, large_dog: 1, small_dog: "many" }, kids: 1 })).data;
+  const { id } = (await ask({ who: { preschool: 1, school: 1, dragon: 3 }, pets: { cat: 2, large_dog: 1, small_dog: "many" } })).data;
   const r = (await dana.api("request", { id })).data.request;
   assert.deepEqual([r.kids, r.who, r.pets, r.parent_home, r.rate], [2, { preschool: 1, school: 1 }, { cat: 2, large_dog: 1 }, true, 12]);
   assert.equal((await dana.api("decide_request", { id, accept: true })).status, 200);
@@ -866,7 +869,7 @@ test("a request says who the kids are and what animals there are, and the past s
   assert.equal((await dana.api("decide_request", { id, accept: true })).data.reason, "past");
   assert.equal((await dana.api("decide_request", { id, accept: false })).status, 200);
   // No animals and not saying are different answers.
-  const pets = async (more) => (await hannah.api("request", { id: (await ask({ kids: 1, ...more })).data.id })).data.request.pets;
+  const pets = async (more) => (await hannah.api("request", { id: (await ask({ who: { school: 1 }, ...more })).data.id })).data.request.pets;
   assert.deepEqual([await pets({ pets: {} }), await pets({})], [{}, null]);
   // The list carries the sitter's avatar for both sides.
   const row = (await dana.api("requests")).data.requests.find((x) => x.id === id);
@@ -1161,7 +1164,7 @@ test("a member adds a school that is not listed, and it is theirs at once", asyn
   await admin.api("admin_decide_school", { id: school.id, approve: true });
   assert.ok((await priya.api("schools", { near: "11427" })).data.schools.some((s) => s.id === school.id));
   for (let i = 0; i < 4; i++) await add(dana, { school: "School " + i });
-  assert.equal((await add(dana, { school: "One more" })).data.reason, "slow_down");
+  assert.equal((await add(dana, { school: "One more" })).data.reason, "schools");
 });
 
 test("Join and Log in take a Turnstile token made for that form, once", async () => {
@@ -1201,4 +1204,142 @@ test("the admin corrects a school, and everyone who has it keeps it", async () =
   const pending = (await admin.api("admin_overview")).data.school_requests[0];
   assert.equal((await edit(admin, { id: pending.id, name: "Parkside School" })).status, 200);
   assert.equal((await admin.api("admin_overview")).data.school_requests[0].school, "Parkside School", "still pending");
+});
+
+test("someone who logs out can log in again without loading the page again", async () => {
+  const w = await makeWorld();
+  Object.assign(w.env, { TURNSTILE_SITE_KEY: "site", TURNSTILE_SECRET_KEY: "secret" });
+  const dana = w.browser();
+  const before = (await dana.get("/auth/me")).data;
+  assert.deepEqual(before, { me: null, reason: "signed_out", turnstile: "site" });
+  Object.assign(w.env, { TURNSTILE_SITE_KEY: "", TURNSTILE_SECRET_KEY: "" });
+  await dana.signIn("dana@example.com");
+  Object.assign(w.env, { TURNSTILE_SITE_KEY: "site", TURNSTILE_SECRET_KEY: "secret" });
+  // The page keeps this after she logs out, and needs the key for the form.
+  assert.equal((await dana.get("/auth/me")).data.turnstile, "site");
+});
+
+test("an address given and never used is deleted after a week, and may be given again", async () => {
+  const w = await makeWorld();
+  const dana = await signedIn(w, "dana@example.com");
+  const { token } = (await dana.api("sitter_link", { id: await sitterId(w, "Leo") })).data;
+  const v = w.browser();
+  await v.post("/auth/start", { email: "late@example.com", link: token });
+  await v.post("/auth/join", { email: "gone@example.com", role: "family", zip: "11215" });
+  assert.ok(w.users.has("late@example.com") && w.users.has("gone@example.com"));
+  // Eight days on, before the night's work, the link still sends an email.
+  await w.db.exec("update link_visits set created_at = now() - interval '8 days' where email = 'late@example.com'; update join_requests set created_at = now() - interval '8 days'");
+  const n = w.outbox.length;
+  await v.post("/auth/start", { email: "late@example.com", link: token });
+  assert.equal(w.outbox.length, n + 1);
+  await w.db.exec("update link_visits set created_at = now() - interval '8 days' where email = 'late@example.com'");
+  // Someone else joining does not lose track of who has to go.
+  await v.post("/auth/join", { email: "other@example.com", role: "family", zip: "11215" });
+  // One that cannot be deleted is tried again.
+  const quiet = console.error;
+  console.error = () => {};
+  w.trouble = (url) => (url.includes("admin/users/") ? 500 : 0);
+  assert.equal((await v.post("/tasks/daily")).status, 200);
+  w.trouble = null;
+  console.error = quiet;
+  assert.ok(w.users.has("late@example.com"));
+  assert.equal((await v.post("/tasks/daily")).status, 200);
+  assert.equal((await w.one("select count(*)::int n from login_drops")).n, 0);
+  assert.equal((await w.one("select (select count(*) from link_visits where email = 'late@example.com') + (select count(*) from join_requests where email = 'gone@example.com') as n")).n, 0);
+  assert.ok(!w.users.has("late@example.com") && !w.users.has("gone@example.com") && w.users.has("dana@example.com"));
+});
+
+test("opening a link does not hand a member's name over, and tells the parent of someone waiting", async () => {
+  const w = await makeWorld();
+  const leah = await signedIn(w, "leah@example.com");
+  const { token } = (await leah.api("sitter_link", { id: await sitterId(w, "Nora") })).data;
+  const tomas = await signedIn(w, "tomas@example.com");
+  const id = await accountId(w, "tomas@example.com");
+  await tomas.api("open_link", { token });
+  assert.equal((await leah.api("member", { id })).data.member.name, "Tomas O.");
+  const b = await join(w, "new@example.com");
+  await b.api("update_account", { name: "Nina New" });
+  w.outbox.length = 0;
+  await b.api("open_link", { token });
+  await b.api("open_link", { token });
+  assert.deepEqual(w.outbox.map((m) => [m.to, m.subject]), [["leah@example.com", "Do you know Nina New?"]]);
+  // Someone who opened it signed out, and signed in from there, counts as new too.
+  const c = await join(w, "rosa@example.com");
+  await c.api("update_account", { name: "Rosa New" });
+  const out = w.browser();
+  await out.post("/auth/start", { email: "rosa@example.com", link: token });
+  await out.post("/auth/verify", { email: "rosa@example.com", code: w.otps.get("rosa@example.com").code });
+  w.outbox.length = 0;
+  await out.api("open_link", { token });
+  assert.deepEqual(w.outbox.map((m) => m.subject), ["Do you know Rosa New?"]);
+  // Confirming her does not hand over her address.
+  await leah.api("confirm", { id: await accountId(w, "new@example.com"), yes: true });
+  assert.doesNotMatch(JSON.stringify((await leah.api("people")).data), /new@example\.com/);
+});
+
+test("a refused profile leaves a new member new, so whoever approves them still hears", async () => {
+  const w = await makeWorld();
+  const b = await join(w, "new@example.com");
+  await w.db.exec("insert into schools (name, city, state, zip) values ('Sixth School', 'Queens', 'NY', '11427')");
+  const all = (await w.db.query("select id from schools where not pending limit 6")).rows.map((x) => x.id);
+  assert.equal(all.length, 6);
+  assert.equal((await b.api("update_account", { name: "Nina New", school_ids: all })).data.reason, "schools");
+  await b.api("update_account", { name: "Nina New", school_ids: all.slice(0, 2) });
+  assert.equal(w.outbox.at(-1).subject, "Do you know Nina New?");
+});
+
+test("a page can be paused after 12th grade, and a grade past it cannot be given", async () => {
+  const w = await makeWorld();
+  const dana = await signedIn(w, "dana@example.com");
+  const leo = await sitterId(w, "Leo");
+  await w.db.query("update sitters set class_year = sbs_school_year() - 1 where id = $1", [leo]);
+  assert.equal((await dana.api("save_sitter", { id: leo, paused: true })).status, 200);
+  assert.equal((await dana.api("save_sitter", { id: leo, grade: 14 })).data.reason, "grade");
+});
+
+test("trouble at Supabase is said to be trouble, and signs nobody out", async () => {
+  const w = await makeWorld();
+  const dana = await signedIn(w, "dana@example.com");
+  const failing = async (part, status, run) => {
+    w.trouble = (url) => (url.includes(part) ? status : 0);
+    const quiet = console.error;
+    console.error = () => {};
+    try { return await run(); } finally { w.trouble = null; console.error = quiet; }
+  };
+  w.forget();
+  const r = await failing("/auth/v1/user", 503, () => dana.get("/auth/me"));
+  assert.equal(r.status, 503);
+  assert.equal((await dana.get("/auth/me")).data.me.name, "Dana Rivera", "and her session is still there");
+  w.forget();
+  await failing("/auth/v1/", 401, () => dana.get("/auth/me"));
+  assert.equal((await dana.get("/auth/me")).data.me, null, "one that is over is over");
+  const v = w.browser();
+  const { token } = (await (await signedIn(w, "dana@example.com")).api("sitter_link", { id: await sitterId(w, "Leo") })).data;
+  await v.post("/auth/start", { email: "dana@example.com" });
+  const { code } = w.otps.get("dana@example.com");
+  assert.equal((await failing("/auth/v1/verify", 500, () => v.post("/auth/verify", { email: "dana@example.com", code }))).status, 503, "not that the code is wrong");
+  await failing("/rest/v1/rpc/", 500, async () => {
+    assert.equal((await v.get("/auth/link?token=" + token)).status, 503);
+    assert.equal((await v.get("/auth/schools?zip=11215")).status, 503);
+    assert.equal((await v.post("/auth/start", { email: "dana@example.com" })).status, 503);
+    assert.equal((await v.post("/auth/verify", { email: "dana@example.com", code: "12345678" })).status, 503);
+  });
+});
+
+test("every family whose link someone came by is told, and an address left behind goes with the sitter", async () => {
+  const w = await makeWorld();
+  const [dana, leah] = [await signedIn(w, "dana@example.com"), await signedIn(w, "leah@example.com")];
+  const link = async (b, name) => (await b.api("sitter_link", { id: await sitterId(w, name) })).data.token;
+  const [leo, nora] = [await link(dana, "Leo"), await link(leah, "Nora")];
+  const b = w.browser();
+  for (const l of [leo, nora]) await b.post("/auth/start", { email: "nina@example.com", link: l });
+  await b.post("/auth/verify", { email: "nina@example.com", code: w.otps.get("nina@example.com").code });
+  w.outbox.length = 0;
+  await b.api("update_account", { name: "Nina New" });
+  assert.deepEqual(w.outbox.map((m) => m.to).sort(), ["dana@example.com", "leah@example.com"]);
+  await b.post("/auth/start", { email: "never@example.com", link: leo });
+  assert.ok(w.users.has("never@example.com"));
+  await dana.api("remove_sitter", { id: await sitterId(w, "Leo") });
+  await b.post("/tasks/daily");
+  assert.ok(!w.users.has("never@example.com") && w.users.has("nina@example.com"));
 });

@@ -9,8 +9,8 @@ declare
 begin
   insert into accounts (email, name, phone, welcomed_at, created_at) values
     ('evan@example.com', 'Evan Appleby', '', now(), now() - interval '90 days') returning id into evan;
-  insert into accounts (email, name, phone, welcomed_at, created_at, verified_at) values
-    ('dana@example.com', 'Dana Rivera', '718 555 0142', now(), now() - interval '80 days', now() - interval '70 days') returning id into dana;
+  insert into accounts (email, name, phone, welcomed_at, created_at) values
+    ('dana@example.com', 'Dana Rivera', '718 555 0142', now(), now() - interval '80 days') returning id into dana;
   insert into accounts (email, name, phone, welcomed_at, created_at) values
     ('priya@example.com', 'Priya Shah', '347 555 0117', now(), now() - interval '60 days') returning id into priya;
   insert into accounts (email, name, phone, welcomed_at, created_at) values
@@ -100,7 +100,7 @@ begin
     (nora, hannah, 'hired', 'Nora handled our baby''s bottle and nap without a single text to me.', now() - interval '8 days');
 
   insert into requests (sitter_id, sitter_name, from_id, to_id, day, start_time, end_time, kids, who, parent_home, status,
-      rate, created_at, decided_at, last_at, last_by, from_read_at, to_read_at, hire_again, feedback_note, feedback_at)
+      rate, created_at, decided_at, last_at, state_by, from_read_at, to_read_at, hire_again, feedback_note, feedback_at)
     values (leo, 'Leo', priya, dana, current_date - 26, '18:00', '21:30', 2, '{"preschool": 1, "school": 1}', false, 'accepted', 21,
       now() - interval '30 days', now() - interval '29 days', now() - interval '29 days', dana, now() - interval '28 days', now() - interval '29 days',
       true, 'Leo was great. Thank you for the ride home.', now() - interval '25 days') returning id into r1;
@@ -109,7 +109,7 @@ begin
     (r1, dana, 'He would love to. I will drop him off and pick him up.', now() - interval '29 days');
 
   insert into requests (sitter_id, sitter_name, from_id, to_id, day, start_time, end_time, kids, who, parent_home, status,
-      rate, created_at, decided_at, last_at, last_by, from_read_at, to_read_at)
+      rate, created_at, decided_at, last_at, state_by, from_read_at, to_read_at)
     values (maya, 'Maya', priya, dana, current_date + 5, '15:30', '17:30', 2, '{"preschool": 1, "school": 1}', true, 'accepted', 12,
       now() - interval '2 days', now() - interval '1 day', now() - interval '3 hours', dana, now() - interval '1 day', now() - interval '3 hours') returning id into r2;
   insert into messages (request_id, author_id, body, created_at) values
@@ -118,7 +118,7 @@ begin
     (r2, dana, 'She can walk over from school with your two if that helps.', now() - interval '3 hours');
 
   insert into requests (sitter_id, sitter_name, from_id, to_id, day, start_time, end_time, kids, who, parent_home, status,
-      rate, created_at, last_at, last_by, from_read_at)
+      rate, created_at, last_at, state_by, from_read_at)
     values (zoe, 'Zoe', hannah, marcus, current_date + 9, '18:30', '22:00', 1, '{"school": 1}', false, 'sent', 16,
       now() - interval '5 hours', now() - interval '5 hours', hannah, now() - interval '5 hours') returning id into r3;
   insert into messages (request_id, author_id, body, created_at) values
@@ -126,7 +126,7 @@ begin
 
   -- Earlier sits, so the counts on each sitter's page have something to count.
   insert into requests (sitter_id, sitter_name, from_id, to_id, day, start_time, end_time, kids, rate, status,
-      created_at, decided_at, last_at, last_by, from_read_at, to_read_at, hire_again, feedback_at)
+      created_at, decided_at, last_at, state_by, from_read_at, to_read_at, hire_again, feedback_at)
   select x.sitter, x.name, x.asker, x.parent, current_date - x.ago, '18:00', '21:00', x.kids, x.rate, 'accepted',
       now() - make_interval(days => x.ago + 4), now() - make_interval(days => x.ago + 3), now() - make_interval(days => x.ago + 3), x.parent,
       now() - make_interval(days => x.ago), now() - make_interval(days => x.ago), x.again, case when x.again then now() - make_interval(days => x.ago - 1) end
@@ -145,5 +145,5 @@ begin
   insert into account_schools (account_id, school_id) select tomas, id from schools where name = 'Parkside Elementary';
   insert into reports (reporter_id, sitter_id, reason, created_at) values
     (hannah, eli, 'The page says CPR trained, but his dad told me the class is next month.', now() - interval '6 hours');
-  update requests set state_at = last_at, state_by = last_by, from_seen_at = from_read_at, to_seen_at = to_read_at;
+  update requests set state_at = last_at, from_seen_at = from_read_at, to_seen_at = to_read_at;
 end $$;

@@ -83,12 +83,18 @@ function emailOf(user) {
   return email && (user.email_confirmed_at || user.confirmed_at) ? email : null;
 }
 
+/** Whether Supabase says a session is over. Anything else it answers is trouble of its own, and nobody is signed out for that. */
+function ended(resp) {
+  if ([400, 401, 403, 404].includes(resp.status)) return null;
+  throw new Error("Supabase Auth answered " + resp.status);
+}
+
 async function emailForToken(env, token) {
   const key = await sha(token);
   const hit = seen.get(key);
   if (hit && Date.now() - hit.at < SEEN_TTL) return hit.email;
   const resp = await authFetch(env, "user", { token });
-  if (!resp.ok) return null;
+  if (!resp.ok) return ended(resp);
   const email = emailOf(await resp.json().catch(() => null));
   if (email) {
     if (seen.size > 5000) seen.clear();
@@ -103,7 +109,7 @@ function refresh(env, rt) {
     // One swap per refresh token, however many requests arrive together.
     p = (async () => {
       const resp = await authFetch(env, "token?grant_type=refresh_token", { method: "POST", body: { refresh_token: rt } });
-      if (!resp.ok) return null;
+      if (!resp.ok) return ended(resp);
       const s = await resp.json().catch(() => null);
       return s && s.access_token && s.refresh_token && emailOf(s.user) ? s : null;
     })();
@@ -150,11 +156,15 @@ export function isSuperadmin(env, email) {
  * a minute, and the sbs_ functions still check the account on every call.
  */
 export async function whoIs(request, env, fresh = false) {
-  const id = await identify(request, env);
+  let id;
+  try { id = await identify(request, env); } catch (e) {
+    console.error("Nobody could be signed in: " + String((e && e.message) || e));
+    return { email: null, reason: "down", setCookies: [] };
+  }
   if (!id.email) return { email: null, reason: "signed_out", setCookies: id.setCookies };
   const admin = isSuperadmin(env, id.email);
   const hit = known.get(id.email);
-  if (!fresh && hit && Date.now() - hit.at < KNOWN_TTL) return { email: id.email, accountId: hit.id, admin, setCookies: id.setCookies };
+  if (!fresh && hit && Date.now() - hit.at < KNOWN_TTL) return { email: id.email, accountId: hit.id, agreed: hit.agreed, admin, setCookies: id.setCookies };
   const r = await rpc(env, "sbs_session", { p_email: id.email, p_admin: admin });
   if (r.error || !r.data) return { email: null, reason: "down", setCookies: id.setCookies };
   if (!r.data.ok) {
@@ -162,8 +172,8 @@ export async function whoIs(request, env, fresh = false) {
     return { email: null, reason: r.data.reason, setCookies: clearCookies() };
   }
   if (known.size > 5000) known.clear();
-  known.set(id.email, { at: Date.now(), id: r.data.me.id });
-  return { email: id.email, accountId: r.data.me.id, admin, me: r.data.me, setCookies: id.setCookies };
+  known.set(id.email, { at: Date.now(), id: r.data.me.id, agreed: r.data.me.agreed !== false });
+  return { email: id.email, accountId: r.data.me.id, agreed: r.data.me.agreed !== false, admin, me: r.data.me, setCookies: id.setCookies };
 }
 
 /** A request that changes something must come from the site's own pages. */
@@ -183,9 +193,13 @@ export async function rpc(env, name, args) {
       headers: { ...asWhom(key), "Content-Type": "application/json" },
       body: JSON.stringify(args || {}),
     });
-    if (!resp.ok) return { error: "The database refused that." };
+    if (!resp.ok) {
+      console.error(name + " failed: " + resp.status);
+      return { error: "The database refused that." };
+    }
     return { data: await resp.json() };
   } catch {
+    console.error(name + " could not be reached.");
     return { error: "The database could not be reached." };
   }
 }
@@ -205,4 +219,19 @@ export async function readBody(request, limit = 64 * 1024) {
     const body = JSON.parse(text || "{}");
     return body && typeof body === "object" && !Array.isArray(body) ? body : null;
   } catch { return null; }
+}
+
+/**
+ * Deletes these sign-ins from Supabase Auth, which names a user only by an
+ * id. Making a link says which. One that fails stays in login_drops, and
+ * the daily work tries it again.
+ */
+export async function dropLogins(env, emails) {
+  const done = [];
+  for (const email of emails) {
+    const made = await authFetch(env, "admin/generate_link", { method: "POST", body: { type: "magiclink", email } }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    const gone = made && /^[0-9a-f-]{36}$/.test(made.id || "") ? await authFetch(env, "admin/users/" + made.id, { method: "DELETE" }).catch(() => null) : null;
+    if (gone && gone.ok) done.push(email); else console.error("A sign-in to be deleted is still in Supabase Auth.");
+  }
+  if (done.length) await rpc(env, "sbs_dropped", { p_emails: done });
 }

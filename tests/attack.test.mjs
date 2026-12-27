@@ -215,7 +215,7 @@ test("Supabase's public key opens nothing, whatever a migration forgets", async 
 });
 
 test("every action refuses a stranger, and one member cannot act on another's things", async () => {
-  const { w, dana, priya, tomas, sitter, id } = await scene("dana", "priya", "tomas");
+  const { w, dana, tomas, sitter, id } = await scene("dana", "tomas");
   const source = readFileSync(new URL("../functions/api/[[route]].js", import.meta.url), "utf8");
   const listed = (name) => [...source.match(new RegExp("const " + name + " = [\\s\\S]*?\\n\\}\\)\\);"))[0].matchAll(/^ {2}(\w+): "/gm)].map((m) => m[1]);
   const [actions, admin] = [listed("ACTIONS"), listed("ADMIN")];
@@ -228,7 +228,7 @@ test("every action refuses a stranger, and one member cannot act on another's th
   const leo = await sitter("Leo");
   const sit = (await w.one("select id from requests where from_id = $1 and to_id = $2 and status = 'accepted' and day > current_date", [await id("priya"), await id("dana")])).id;
   const before = JSON.stringify([(await dana.api("family")).data, (await w.db.query("select * from requests where id = $1", [sit])).rows, (await w.one("select email, status, name from accounts where id = $1", [await id("dana")]))]);
-  for (const a of actions.filter((x) => !["block", "know", "delete_account", "update_account", "sitters", "suggest", "schools", "requests", "talks", "people", "family", "hired", "standing", "sitter", "member", "save", "recommend", "message_parent", "report", "invite", "add_school", "match_contacts", "add_partner"].includes(x))) {
+  for (const a of actions.filter((x) => !["block", "know", "delete_account", "update_account", "sitters", "suggest", "schools", "requests", "talks", "house", "save_house", "people", "family", "hired", "standing", "sitter", "member", "save", "recommend", "message_parent", "report", "invite", "add_school", "match_contacts", "add_partner"].includes(x))) {
     for (const target of [leo, sit, danaId]) {
       const r = await tomas.api(a, { id: target, sitter_id: a === "send_request" ? "sitr_0000000000000000" : target, accept: true, yes: true, body: "x", day: at(40), start: "12:00", end: "14:00", hours: {}, mode: "off", hire_again: "true", first_name: "X", grade: 9, rate: 1, _by: "dana@example.com" });
       assert.ok(r.status >= 400 || ["unrecommend", "decline_ask"].includes(a), a + " on " + target.slice(0, 4) + " answered " + r.status);
@@ -241,7 +241,7 @@ test("every action refuses a stranger, and one member cannot act on another's th
 });
 
 test("nothing another member is sent carries an email, an address, a distance or a phone number before its time", async () => {
-  const { w, dana, priya, tomas, sitter, id } = await scene("dana", "priya", "tomas");
+  const { w, dana, tomas, sitter, id } = await scene("dana", "tomas");
   await w.db.exec("update accounts set address = '1 Secret Way', phone = '555 000 1111', sit_info = '{\"health\": \"Secret peanut\"}' where email <> 'tomas@example.com'");
   const leo = await sitter("Leo");
   const seen = [];
@@ -268,4 +268,56 @@ test("what is kept of a sign-in or a search does not last, and no key is in the 
   for (const f of ["public", "functions", "scripts", "supabase", "docs", "tests"].flatMap(walk).filter((x) => /\.(m?js|html|sql|toml|md|json)$/.test(x) && !x.includes("vendor") && !x.endsWith("attack.test.mjs"))) {
     assert.doesNotMatch(readFileSync(new URL("../" + f, import.meta.url), "utf8"), /sb_secret_[A-Za-z0-9]{8}|sbp_[a-f0-9]{20}|eyJhbGciOi[A-Za-z0-9_-]{20}|-----BEGIN [A-Z ]*PRIVATE/, f);
   }
+});
+
+test("a block closes house info and the phone number, even just after a sit", async () => {
+  const { w, dana, hannah, sitter, id } = await scene("dana", "hannah");
+  const leo = await sitter("Leo");
+  const { id: r } = (await hannah.api("send_request", { sitter_id: leo, day: at(14), start: "12:00", end: "14:00", who: { school: 1 }, address: "1 Elm St" })).data;
+  await dana.api("decide_request", { id: r, accept: true });
+  await w.db.query("update accounts set phone = '555 0100' where email = 'hannah@example.com'");
+  await w.db.query("update requests set day = x::date, start_time = '00:00', end_time = x::time from (select date_trunc('minute', now() at time zone 'America/New_York' - interval '1 hour') x) t where id = $1", [r]);
+  const seen = async () => { const q = (await dana.api("request", { id: r })).data.request; return [q.sit && q.sit.house.wifi_password, q.phone]; };
+  await hannah.api("save_house", { wifi_password: "pancakes" });
+  assert.deepEqual(await seen(), ["pancakes", "555 0100"]);
+  await hannah.api("block", { id: await id("dana"), on: true });
+  assert.deepEqual(await seen(), [null, ""]);
+});
+
+test("the order of a list says nothing about a name held back", async () => {
+  const { w, dana, id } = await scene("dana");
+  const [a, b] = [await id("tomas"), await id("hannah")];
+  await w.db.query("delete from connections; ").catch(() => {});
+  for (const other of [a, b]) await w.db.query("insert into blocks (account_id, other_id) values ($1, $2) on conflict do nothing", [await id("dana"), other]);
+  const order = async (one, two) => {
+    await w.db.query("update accounts set name = $2 where id = $1", [a, one]);
+    await w.db.query("update accounts set name = $2 where id = $1", [b, two]);
+    return (await dana.get("/auth/me")).data.me.blocked.map((x) => x.id);
+  };
+  await w.db.query("delete from requests; ").catch(() => {});
+  assert.deepEqual(await order("Zoe Rabbit", "Zoe Rzz"), await order("Zoe Rzz", "Zoe Rabbit"));
+});
+
+test("typing someone's address on a link of one's own shows nothing of them", async () => {
+  const { w, dana, sitter } = await scene("dana");
+  const v = w.browser();
+  await v.post("/auth/join", { email: "vic@example.com", role: "family", zip: "11215" });
+  await v.post("/auth/verify", { email: "vic@example.com", code: w.otps.get("vic@example.com").code });
+  await v.api("update_account", { name: "Victoria Secretname" });
+  const { token } = (await dana.api("sitter_link", { id: await sitter("Leo") })).data;
+  const before = (await dana.api("requests")).data.joined.length;
+  await w.browser().post("/auth/start", { email: "vic@example.com", link: token });
+  await v.get("/auth/me");
+  assert.equal((await dana.api("requests")).data.joined.length, before);
+});
+
+test("a second parent's address opens nothing until they say it is them", async () => {
+  const { w, dana } = await scene("dana");
+  await dana.api("save_house", { wifi_password: "pancakes" });
+  await dana.api("add_partner", { name: "Sam", email: "sam@example.net" });
+  const sam = w.browser();
+  await sam.signIn("sam@example.net");
+  assert.equal((await sam.api("house")).status, 403);
+  assert.equal((await sam.api("partner_agree")).status, 200);
+  assert.equal((await sam.api("house")).data.house.wifi_password, "pancakes");
 });

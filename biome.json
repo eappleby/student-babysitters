@@ -1,0 +1,14 @@
+{
+  "files": { "includes": ["functions/**/*.js", "public/*.js", "public/*.css", "scripts/**", "tests/**", "!functions/_zips.js"] },
+  "formatter": { "enabled": false },
+  "assist": { "enabled": false },
+  "linter": {
+    "rules": {
+      "correctness": { "noUnusedVariables": "error", "noUnusedFunctionParameters": "error", "noUndeclaredVariables": "error" },
+      "suspicious": { "noRedundantUseStrict": "off", "noControlCharactersInRegex": "off", "noDuplicateProperties": "off" },
+      "complexity": { "useOptionalChain": "off", "noImportantStyles": "off" },
+      "style": { "useTemplate": "off", "noDescendingSpecificity": "off" }
+    }
+  },
+  "overrides": [{ "includes": ["public/*.js"], "javascript": { "globals": ["google"] } }]
+}

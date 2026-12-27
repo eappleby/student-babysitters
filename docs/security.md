@@ -7,7 +7,8 @@ What the site protects, from whom, and what a review on 2026-12-26 found.
 
 A student's page says a first name, a grade, a parent's name, schools, and
 when they are free. The worst outcome is an adult using it to find or reach
-a student. Next is a family's address, and what their kids are allergic to.
+a student. Next is a family's address and house info: their kids' names,
+what they are allergic to, and the wifi password.
 
 ## Who might try
 
@@ -34,6 +35,11 @@ a student. Next is a family's address, and what their kids are allergic to.
 | Reach the live database through old deployments, which Pages never takes down | Medium | New ones refuse. `npm run live prune` deletes the old |
 | Be accepted for two sits by two answers at one moment | Low | One waits for the other |
 | Put a student's first name and grade with a parent's full name and every school | High | Members see Marcus C. and only schools they share, until the families have something to do with each other |
+| Read a family's house info, address and phone after they block you, on the day of a sit | Medium | A block closes them at once |
+| Work out a last name that is held back from the order of a list | Medium | Lists are in the order of what is shown |
+| Learn who a waiting parent is by typing their email on a link of your own | Medium | Only opening the link signed in counts |
+| Read house info with an address mistyped for a second parent | Low | It opens nothing until they say it is them |
+| Send a parent your own sign-in link, so they write in your account | Low | The page says whose account it is |
 | Keep a parent's phone number for good after one sit | Low | 30 days |
 
 ## Tried, and held
@@ -44,6 +50,9 @@ a student. Next is a family's address, and what their kids are allergic to.
 * Supabase's public key, against every table and function, with the grants
   Supabase gives by default.
 * Known faults in the packages used: none.
+* House info in emails, logs, calendar files and Admin: it is in none.
+* Another family's booking, conversation or house info, by any id.
+* Two parents at one moment, on a real Postgres.
 
 ## What code cannot fix
 
@@ -54,7 +63,8 @@ a student. Next is a family's address, and what their kids are allergic to.
 * **The admin's most of all.** It opens everything. So do the Supabase,
   Cloudflare and GitHub accounts. Turn on two-step sign-in for all four,
   and for the Gmail account that sends.
-* **People take screenshots.**
+* **People take screenshots,** and a wifi password shared is shared. A guest
+  network is the safer one to give.
 
 ## When something goes wrong
 

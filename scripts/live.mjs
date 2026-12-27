@@ -15,7 +15,7 @@
 // go to neither site. Supabase asks before it changes anything.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
@@ -46,24 +46,21 @@ function run(tool, args, input) {
   if (r.status !== 0) stop(tool + " did not finish. Nothing after this step was done.");
 }
 
-/** The key the site calls Supabase with, read from the project so it never has to be copied. */
-async function serviceKey() {
-  if (env.SUPABASE_SERVICE_ROLE_KEY) return env.SUPABASE_SERVICE_ROLE_KEY;
+/** The project's keys, read with the token so they never have to be copied. */
+async function apiKeys() {
   need("SUPABASE_ACCESS_TOKEN", "SUPABASE_PROJECT_REF");
   const resp = await fetch("https://api.supabase.com/v1/projects/" + ref + "/api-keys?reveal=true", { headers: { Authorization: "Bearer " + env.SUPABASE_ACCESS_TOKEN } });
   if (resp.status === 401) stop("Supabase does not accept SUPABASE_ACCESS_TOKEN. Make a new one.");
   if (!resp.ok) stop("SUPABASE_ACCESS_TOKEN cannot open project " + ref + ". Make the token in the account that owns it.");
   const keys = await resp.json();
-  const key = keys.find((k) => k.type === "secret" && k.api_key) || keys.find((k) => k.name === "service_role" && k.api_key);
-  if (!key) stop("The project has no secret key. Make one under Project Settings, API Keys.");
-  return key.api_key;
+  const pick = (type, name) => (keys.find((k) => k.type === type && k.api_key) || keys.find((k) => k.name === name && k.api_key) || {}).api_key;
+  // The first is what the site calls Supabase with. The other is for browsers, and is asked for only to see that it opens nothing.
+  const [secret, open] = [pick("secret", "service_role"), pick("publishable", "anon")];
+  if (!secret) stop("The project has no secret key. Make one under Project Settings, API Keys.");
+  return { secret, open };
 }
-/** The key Supabase means for browsers. The site never uses it, and it is asked for only to see that it opens nothing. */
-async function publicKey() {
-  const resp = await fetch("https://api.supabase.com/v1/projects/" + ref + "/api-keys?reveal=true", { headers: { Authorization: "Bearer " + env.SUPABASE_ACCESS_TOKEN } });
-  const keys = resp.ok ? await resp.json() : [];
-  return (keys.find((k) => k.type === "publishable" && k.api_key) || keys.find((k) => k.name === "anon" && k.api_key) || {}).api_key;
-}
+/** Runs SQL as the project's owner, through Supabase's own API. */
+const query = (sql) => fetch("https://api.supabase.com/v1/projects/" + ref + "/database/query", { method: "POST", headers: { Authorization: "Bearer " + env.SUPABASE_ACCESS_TOKEN, "Content-Type": "application/json" }, body: JSON.stringify({ query: sql }) }).catch(() => null);
 /** Cloudflare's own API, for the Pages project. */
 async function pages(at = "", init = {}) {
   need("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID");
@@ -80,12 +77,16 @@ const supabase = (key, at, body) => fetch("https://" + ref + ".supabase.co" + at
 const steps = {
   async check() {
     need("SUPABASE_ACCESS_TOKEN", "SUPABASE_PROJECT_REF");
-    const key = await serviceKey();
+    const { secret: key, open } = await apiKeys();
     console.log("Supabase    the token opens " + ref);
     const r = await supabase(key, "/rest/v1/rpc/sbs_link_card", { p_token: "" });
-    console.log("Database    " + (r.ok ? "the tables and functions are there" : r.status === 404 ? "empty. npm run live db fills it" : "answered " + r.status));
+    // An older database answers too, so what has been applied is compared with what is here.
+    const had = r.ok ? await query("select version from supabase_migrations.schema_migrations") : null;
+    const done = had && had.ok ? (await had.json()).map((x) => String(x.version)) : null;
+    const missing = done && readdirSync(path.join(ROOT, "supabase", "migrations")).filter((f) => f.endsWith(".sql") && !done.includes(f.split("_")[0]));
+    console.log("Database    " + (!r.ok ? (r.status === 404 ? "empty. npm run live db fills it" : "answered " + r.status) : !missing ? "is there, but which changes it has could not be read"
+      : missing.length ? "is behind by " + missing.length + ". Run npm run live db" : "has every change"));
     // The key anyone may hold has to open nothing.
-    const open = await publicKey();
     if (open) {
       const table = await fetch("https://" + ref + ".supabase.co/rest/v1/accounts?select=id&limit=1", { headers: asService(open) });
       const fn = await supabase(open, "/rest/v1/rpc/sbs_link_card", { p_token: "" });
@@ -108,9 +109,9 @@ const steps = {
     need("SUPABASE_ACCESS_TOKEN", "SUPABASE_PROJECT_REF");
     run("supabase", ["db", "push", "--remote=" + ref]);
     // Supabase's scheduler calls the site through the morning. Each reminder goes once, so more calls only catch what one missed.
-    const query = "create extension if not exists pg_cron; create extension if not exists pg_net; " +
-      "select cron.schedule('sbs-daily', '*/10 15-18 * * *', $job$select net.http_post(url := '" + site.replace(/[^\w:/.-]/g, "") + "/tasks/daily', body := '{}'::jsonb)$job$);";
-    const r = await fetch("https://api.supabase.com/v1/projects/" + ref + "/database/query", { method: "POST", headers: { Authorization: "Bearer " + env.SUPABASE_ACCESS_TOKEN, "Content-Type": "application/json" }, body: JSON.stringify({ query }) }).catch(() => null);
+    const daily = "create extension if not exists pg_cron; create extension if not exists pg_net; " +
+      "select cron.schedule('sbs-daily', '*/10 15-18 * * *', $job$select net.http_post(url := '" + site.replace(/[^\w:/.-]/g, "") + "/tasks/daily', body := '{}'::jsonb, timeout_milliseconds := 20000)$job$);";
+    const r = await query(daily);
     if (r && r.ok) console.log("\nReminders go out each morning from " + site + ".");
     else console.log("\nThe database is up to date, but the daily reminders were not set" + (r ? " (" + r.status + "). " + (await r.text()).slice(0, 300) : ".") + "\nIn Supabase, turn on pg_cron and pg_net under Database, Extensions, then run npm run live db again.");
   },
@@ -120,7 +121,7 @@ const steps = {
   },
   async keys() {
     need("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "SUPABASE_PROJECT_REF", "SUPERADMIN_EMAILS");
-    const out = { SUPABASE_URL: "https://" + ref + ".supabase.co", SUPABASE_SERVICE_ROLE_KEY: await serviceKey() };
+    const out = { SUPABASE_URL: "https://" + ref + ".supabase.co", SUPABASE_SERVICE_ROLE_KEY: (await apiKeys()).secret };
     for (const n of [...SITE_NEEDS, ...CLOUDMAILIN, ...GMAIL, ...BOTS, ...SITE_MAY]) if (env[n]) out[n] = env[n];
     run("wrangler", ["pages", "secret", "bulk", "--project-name", PROJECT], JSON.stringify(out));
     console.log("They take effect at the next deploy.");
@@ -149,7 +150,7 @@ const steps = {
     const email = String(process.argv[3] || "").trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) stop("Say whose: npm run live link you@example.com");
     need("SUPABASE_PROJECT_REF");
-    const key = await serviceKey();
+    const { secret: key } = await apiKeys();
     await supabase(key, "/auth/v1/admin/users", { email, email_confirm: true });
     const r = await supabase(key, "/auth/v1/admin/generate_link", { type: "magiclink", email });
     const made = await r.json().catch(() => ({}));

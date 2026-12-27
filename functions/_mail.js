@@ -64,7 +64,7 @@ export function letter(env, site, m) {
         html: page(site, [from + " invited you to Student Babysitters, where parents find student babysitters through parents they know."], "Sign in", "/login" + fill(m)) };
     case "partner":
       return { to, subject: subjectFrom + " added you on Student Babysitters",
-        html: page(site, [from + " added you as the second parent on their family's account, so you can find sitters and answer messages together."], "Sign in", "/login" + fill(m)) };
+        html: page(site, [from + " added you as the second parent on their family's account, so you can find sitters and answer messages together.", "Sign in within 14 days."], "Sign in", "/login" + fill(m)) };
     case "signin":
       return { to, subject: "Sign in to Student Babysitters",
         html: page(site, ["Your code is:", '<span style="font-size:28px;font-weight:700;letter-spacing:4px">' + esc(m.code) + "</span>", "Or click this button:"],
@@ -101,7 +101,7 @@ export function letter(env, site, m) {
         html: page(site, [from + " declined your request for " + datesOf(m) + "."], "See the request", thread) };
     case "canceled":
       return { to, subject: subjectFrom + " canceled " + about + "'s sit",
-        html: page(site, [from + " canceled. " + sitter + " will not babysit on " + whenOf(m) + "."].concat(m.repeats ? ["This sit repeats, so check the other dates."] : []), "See the details", thread) };
+        html: page(site, [from + " canceled. " + sitter + " will not babysit on " + whenOf(m) + (m.more > 0 && !m.repeats ? ", or on any of the other dates" : "") + "."].concat(m.repeats ? ["This sit repeats, so check the other dates."] : []), "See the details", thread) };
     case "remind":
       return { to, subject: "Tomorrow: " + about + " babysits",
         html: page(site, [sitter + " babysits for " + (m.mine ? from : "you") + " tomorrow, " + whenOf(m) + ".",
@@ -147,25 +147,22 @@ async function sendCloudmailin(env, { to, subject, html, plain }) {
   if (!resp.ok) throw new Error("CloudMailin answered " + resp.status);
 }
 
-/** Sends what a database function asked for. Never throws. Returns how many left. */
+/** Sends what a database function asked for. Never throws. */
 export async function deliver(env, request, m) {
-  if (!m || !mailOn(env)) return 0;
+  if (!m || !mailOn(env)) return;
   const l = letter(env, new URL(request.url).origin, m);
-  if (!l) return 0;
+  if (!l) return;
   const send = cloudmailinOn(env) ? sendCloudmailin : sendGmail;
   const plain = l.html.replace(/<a href="([^"]+)"[^>]*>([^<]*)<\/a>/g, "$2: $1").replace(/<\/p>/g, "\n\n").replace(/<br>/g, "\n").replace(/<[^>]+>/g, "")
     .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
-  let sent = 0;
   for (const to of l.to.slice(0, 10)) {
     try {
       await send(env, { to, subject: l.subject.slice(0, 200), html: l.html, plain });
-      sent++;
     } catch (e) {
       // An email that does not leave changes nothing else. The reason goes to the Pages log, without the address.
       console.error("An email did not leave (" + m.kind + "): " + String((e && e.message) || e).replace(/[^\s<]+@[^\s>]+/g, "an address"));
     }
   }
-  return sent;
 }
 
 /** Sends several, each to the second parent on the account too when there is one. */

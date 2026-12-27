@@ -54,8 +54,9 @@ const byId = (key) => Object.values(people).find((a) => a.id === key);
 
 const me = { zip: "", role: "family", email: "alex@example.com", phone: ME.phone, start: null, notify: true, address: HOME, by_link: false, located: true, welcomed: true, owner: true, agreed: true, partner: null };
 const blocked = new Set();
-// What Alex last told a sitter, which starts off the next request.
-let info = { contact: "Ruth next door, 555 555 0150", health: "Sam is allergic to peanuts. The epinephrine pen is on top of the fridge.", routine: "Pasta at 6. Teeth, two books, lights out at 8.", other: "" };
+// The house info Alex keeps, and what other families do.
+let house = { kids: "Sam, 7, and Nico, 4", contact: "Ruth next door, 555 555 0150", wifi: "Cedar Guest", wifi_password: "pancakes", health: "Sam is allergic to peanuts. The epinephrine pen is on top of the fridge.", routine: "Pasta at 6. Teeth, two books, lights out at 8.", other: "" };
+const THEIRS = { kids: "Sam, 6", contact: "Grandma Jo, 555 555 0163", wifi: "Orchard Guest", wifi_password: "marmalade", health: "", routine: "A snack at 4 is fine.", other: "Our cat hides. That is normal." };
 
 const week = (school, friday, weekend) => ({ 0: weekend, 1: school, 2: school, 3: school, 4: school, 5: friday, 6: weekend });
 const ALL_STEPS = ["name", "kind", "kids", "price", "area", "hours", "training", "about", "seen"];
@@ -101,14 +102,14 @@ function ask(name, from, day, start, end, who, status, days, messages, more = {}
   const s = named(name);
   const r = { id: id("rqst"), sitter: s, from: people[from], to: s.parent, day, start, end, who, kids: sum(who), pets: {}, rate: s.rate + s.rate_extra * (sum(who) - 1), status, at: ago(days), parent_home: s.level === "helper",
     hire_again: null, feedback_note: "", seen: true, change: null, series: null, address: from === "Alex" ? HOME : "61 Orchard Street, Fairview",
-    info: from === "Alex" ? copy(info) : { contact: "", health: "", routine: "A snack at 4 is fine.", other: "Our cat hides. That is normal." }, messages: messages.map(([by, when, body]) => ({ id: id("mesg"), by: people[by], at: ago(when), body })), ...more };
+    note: "", messages: messages.map(([by, when, body]) => ({ id: id("mesg"), by: people[by], at: ago(when), body })), ...more };
   r.last = r.messages.length ? r.messages[r.messages.length - 1].at : r.at;
   requests.push(r);
 }
 const saturday = (after) => { let n = after; while (dow(dayFrom(n)) !== 6) n++; return dayFrom(n); };
 const weekday = (after) => { let n = after; while ([0, 5, 6].includes(dow(dayFrom(n)))) n++; return dayFrom(n); };
 ask("Maya", "Hannah", weekday(3), "15:30", "17:30", { school: 1 }, "sent", 0.1, [["Hannah", 0.1, "Hi Alex! Could Maya come play with Sam after school while I finish some work? I will be home the whole time."]], { seen: false });
-ask("Zoe", "Alex", saturday(4), "18:00", "21:30", { preschool: 1, school: 1 }, "accepted", 3, [["Alex", 3, "Hi Marcus, we have a dinner on Saturday. Is Zoe free?"], ["Marcus", 2.9, "She is, and she is excited. I will drop her off a little before 6."], ["Alex", 2.8, "Great. I will drive her home."]], { pets: { dog: 1 } });
+ask("Zoe", "Alex", saturday(4), "18:00", "21:30", { preschool: 1, school: 1 }, "accepted", 3, [["Alex", 3, "Hi Marcus, we have a dinner on Saturday. Is Zoe free?"], ["Marcus", 2.9, "She is, and she is excited. I will drop her off a little before 6."], ["Alex", 2.8, "Great. I will drive her home."]], { pets: { medium_dog: 1 } });
 ask("Nora", "Alex", dayFrom(-6), "18:00", "22:00", { preschool: 1, school: 1 }, "accepted", 12, [["Alex", 12, "Could Nora do bedtime for our two?"], ["Leah", 11, "Yes! She will drive herself over."]]);
 ask("Asha", "Alex", dayFrom(-27), "17:30", "21:00", { preschool: 1, school: 1 }, "accepted", 33, [["Alex", 33, "Is Asha around for our anniversary dinner?"], ["Priya", 32, "She would love to."]], { hire_again: true, feedback_note: "The kids want her back." });
 ask("Maya", "Priya", dayFrom(-13), "15:30", "17:30", { preschool: 1, school: 1 }, "accepted", 18, [["Priya", 18, "Would Maya like to come over after school next week?"], ["Alex", 17, "Yes. She can walk over with yours."]], { hire_again: true, feedback_note: "Maya was great with both of them." });
@@ -145,7 +146,7 @@ function lines() {
   const seen = new Map();
   for (const r of [...requests].sort((a, b) => talk(b).last.localeCompare(talk(a).last) || String(a.day).localeCompare(String(b.day)))) {
     const key = r.series && !(r.status === "accepted" && r.day < dayFrom(0)) ? r.series + r.status : r.id;
-    if (seen.has(key)) seen.get(key).more++; else seen.set(key, { ...r, series: r.series, more: 0 });
+    if (seen.has(key)) seen.get(key).more++; else seen.set(key, { ...r, more: 0 });
   }
   return [...seen.values()];
 }
@@ -195,17 +196,17 @@ const HANDLE = {
       recommendations: [...s.recs].sort(byNew).map((r) => ({ id: r.id, author: personOf(r.author), relation: r.relation, note: r.note, at: r.at, mine: r.author === ME })) } };
   },
   save(p) { find(p.sitter_id); saved[p.on ? "add" : "delete"](p.sitter_id); return { saved: !!p.on }; },
-  requests: () => ({ asks: [], joined: [], requests: lines().filter((r) => r.status !== "chat").map((r) => ({ id: r.id, ...faceOf(r), ...parties(r), day: r.day, start: r.start, end: r.end, status: r.status, last_at: talk(r).last, more: r.more,
+  requests: () => ({ asks: [], joined: [], requests: lines().filter((r) => r.status !== "chat").map((r) => ({ id: r.id, ...faceOf(r), ...parties(r), day: r.day, start: r.start, end: r.end, status: r.status, more: r.more,
     change: r.change ? (r.change.by === ME ? "mine" : "theirs") : null, unread: !talk(r).seen })) }),
   request(p) {
     const r = mineRequest(p.id);
     const t = talk(r);
     t.seen = true;
     const who = parties(r);
-    return { unread: unread(), request: { id: r.id, ...faceOf(r), ...who, at: r.at, day: r.day, start: r.start, end: r.end, who: r.who, kids: r.kids, pets: r.pets, rate: r.rate, status: r.status, phone: r.status === "accepted" ? byId(who.other.id).phone : null,
+    return { unread: unread(), request: { id: r.id, ...faceOf(r), ...who, day: r.day, start: r.start, end: r.end, who: r.who, kids: r.kids, pets: r.pets, rate: r.rate, status: r.status, phone: r.status === "accepted" ? byId(who.other.id).phone : null,
       note: t.messages.length && t.messages[0].by === t.from ? t.messages[0].body : "", needs_ride: r.sitter ? r.sitter.needs_ride : null, level: r.sitter ? r.sitter.level : null,
-      blocked: blocked.has(who.other.id), change: r.change ? { mine: r.change.by === ME, day: r.change.day, start: r.change.start, end: r.change.end } : null,
-      sit: r.day && (r.from === ME || r.status === "accepted") ? { ...r.info, address: r.address } : null, dates: r.series ? together(r).map((x) => ({ id: x.id, day: x.day, start: x.start, end: x.end, status: x.status })) : [], confirmed: false, parent_is: r.sitter && who.asked ? r.sitter.parent_is : null, hire_again: r.hire_again, parent_home: r.parent_home, feedback_note: r.feedback_note } };
+      blocked: blocked.has(who.other.id), writable: ["sent", "accepted"].includes(r.status) && !blocked.has(who.other.id), change: r.change ? { mine: r.change.by === ME, day: r.change.day, start: r.change.start, end: r.change.end } : null,
+      sit: r.day && (r.from === ME || r.status === "accepted") ? { address: r.address, note: r.note, house: copy(r.from === ME ? house : THEIRS) } : null, dates: r.series ? together(r).map((x) => ({ id: x.id, day: x.day, start: x.start, end: x.end, status: x.status })) : [], confirmed: false, parent_is: r.sitter && who.asked ? r.sitter.parent_is : null, hire_again: r.hire_again, parent_home: r.parent_home, feedback_note: r.feedback_note } };
   },
   send_request(p) {
     const s = find(p.sitter_id);
@@ -218,7 +219,7 @@ const HANDLE = {
     for (let n = 0; n < Math.max(1, Number(p.repeat) || 1); n++) {
       const day = ymd(new Date(y, m - 1, d + 7 * n));
       if (free(s, day, p.start, p.end)) all.push({ id: id("rqst"), sitter: s, from: ME, to: s.parent, day, start: p.start, end: p.end, who: copy(p.who), kids, pets: copy(p.pets || {}), rate: s.rate + s.rate_extra * (kids - 1), status: "sent", at: now, last: now,
-      parent_home: s.level === "helper" || !!p.parent_home, hire_again: null, feedback_note: "", seen: true, address: p.address || HOME, info: copy(info), change: null, series: null, messages: [] });
+      parent_home: s.level === "helper" || !!p.parent_home, hire_again: null, feedback_note: "", seen: true, address: p.address || HOME, note: "", change: null, series: null, messages: [] });
       else skipped.push(day);
     }
     const r = all[0];
@@ -241,7 +242,7 @@ const HANDLE = {
     if (!to || to === ME) throw new No("That is no longer here.", 404);
     let r = requests.find((x) => x.status === "chat" && x.to === to && x.sitter === s);
     if (!r) {
-      r = { id: id("rqst"), sitter: s, from: ME, to, day: null, start: null, end: null, who: {}, kids: 0, pets: null, rate: null, status: "chat", change: null, series: null, info: null, address: "", at: new Date().toISOString(), parent_home: null, hire_again: null, feedback_note: "", messages: [] };
+      r = { id: id("rqst"), sitter: s, from: ME, to, day: null, start: null, end: null, who: {}, kids: 0, pets: null, rate: null, status: "chat", change: null, series: null, note: "", address: "", at: new Date().toISOString(), parent_home: null, hire_again: null, feedback_note: "", messages: [] };
       requests.push(r);
     }
     say(r, ME, p.body);
@@ -260,7 +261,7 @@ const HANDLE = {
     const all = requests.filter((r) => other(r) === a);
     if (!a || !all.length) throw new No("That is no longer here.", 404);
     for (const r of all) r.unheard = false;
-    return { unread: unread(), talk: { other: personOf(a), blocked: blocked.has(a.id), open: all.some((r) => ["sent", "accepted", "chat"].includes(r.status)), unconfirmed: false,
+    return { unread: unread(), talk: { other: personOf(a), blocked: blocked.has(a.id), open: !blocked.has(a.id) && all.some((r) => ["sent", "accepted", "chat"].includes(r.status)), unconfirmed: false,
       bookings: all.filter((r) => ["sent", "accepted"].includes(r.status) && !isOver(r)).sort((x, y) => x.day.localeCompare(y.day)).map((r) => { const f = faceOf(r);
         return { id: r.id, sitter: f.sitter, avatar: f.avatar, color: f.color, asked: r.from === ME, day: r.day, start: r.start, end: r.end, status: r.status, change: r.change ? (r.change.by === ME ? "mine" : "theirs") : null }; }),
       messages: written(a).map((m) => ({ id: m.id, mine: m.by === ME, body: m.body, at: m.at, signed: "", about: m.opens ? { sitter: faceOf(m.r).sitter, booking: m.r.status === "chat" ? null : m.r.id, day: m.r.day, start: m.r.start, end: m.r.end } : null })) } };
@@ -288,10 +289,11 @@ const HANDLE = {
     return {};
   },
   set_sit(p) {
-    info = Object.fromEntries(["contact", "health", "routine", "other"].map((k) => [k, p[k] || ""]));
-    for (const x of together(mineRequest(p.id))) Object.assign(x, { info: copy(info), address: p.address || "" });
+    Object.assign(mineRequest(p.id), { note: p.note || "", address: p.address || "" });
     return {};
   },
+  house: () => ({ house: copy(house) }),
+  save_house(p) { house = Object.fromEntries(Object.keys(house).map((k) => [k, k in p ? p[k] : house[k]])); return {}; },
   block(p) {
     blocked[p.on ? "add" : "delete"](p.id);
     if (p.on) {
@@ -336,11 +338,10 @@ const HANDLE = {
   },
   remove_sitter(p) { sitters.splice(sitters.indexOf(mine(p.id)), 1); return {}; },
   set_hours(p) { const s = mine(p.id); s.hours = copy(p.hours); s.max_hours = Number(p.max_hours); if (!s.steps.includes("hours")) s.steps = s.steps.concat("hours"); return {}; },
-  set_day(p) { return HANDLE.set_days({ ...p, from: p.day, to: p.day, days: null }); },
   set_days(p) {
     const s = mine(p.id);
     if (!p.from || !p.to || p.to < p.from) throw new No("Choose a first and a last date within the next year.");
-    if (p.mode === "hours" && !(p.start < p.end)) throw new No("Choose a start and a later end.");
+    if (p.mode === "hours" && endOf(p.start, p.end) <= mins(p.start)) throw new No("Choose a start and a later end.");
     const on = p.days && p.days.map(Number);
     if (on && !on.length) throw new No("Choose at least one day of the week.");
     for (let n = 0; n <= 366; n++) {
@@ -357,7 +358,6 @@ const HANDLE = {
   suggest: (p) => ({ suggestions: ["24 Cedar Lane, Fairview", "8 Orchard Street, Fairview", "310 Lake Avenue, Fairview"].filter((x) => x.toLowerCase().includes(String(p.text || "").toLowerCase())), from: "demo" }),
   know(p) { KNOWN[p.on ? "add" : "delete"](p.id); return {}; },
   drop_referral(p) { for (const s of sitters) if (s.parent === ME) s.recs = s.recs.filter((r) => r.id !== p.id); return {}; },
-  add_partner: notHere, remove_partner: notHere, delete_account: notHere, invite: notHere, ask_referral: notHere, referral_people: notHere, sitter_link: notHere, report: notHere, match_contacts: notHere, add_school: notHere, update_account: notHere,
 };
 
 const whoAmI = () => copy({ ...me, id: ME.id, name: ME.name, login: me.email, called: ME.name, blocked: [...blocked].map((k) => ({ id: k, name: nameOf(byId(k)) })), unread: unread(),
@@ -365,7 +365,7 @@ const whoAmI = () => copy({ ...me, id: ME.id, name: ME.name, login: me.email, ca
 
 /** Answers what app.js would have sent to the site, as { status, data }. */
 window.studentBabysittersDemo = async (path, body) => {
-  if (path === "/auth/me") return { status: 200, data: { me: whoAmI(), admin: false, google: null } };
+  if (path === "/auth/me") return { status: 200, data: { me: whoAmI(), admin: false, google: null, turnstile: null } };
   const action = path.replace(/^\/api\//, "");
   try {
     if (!Object.hasOwn(HANDLE, action)) notHere();

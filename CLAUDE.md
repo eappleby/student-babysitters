@@ -13,10 +13,9 @@ Same shape as condoboard. Setup is in README.md. The decisions behind it
 are in `docs/adr/`.
 
 The live projects are `student-babysitters` on Cloudflare Pages and
-`fbhfetzhcrgcjwfsxyrd` on Supabase. As of 2026-12-25 only the static files
-had been uploaded, by hand, and the functions had not run against real
-Supabase or CloudMailin. `npm run live check` says how things stand. Never
-read or print `.env`. Update this when Evan says it is live.
+`fbhfetzhcrgcjwfsxyrd` on Supabase, live since 2026-12-26 and sending from
+Gmail. `npm run live check` says how things stand. Never read or print
+`.env`.
 
 ## House style, set by Evan
 
@@ -203,7 +202,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 23.
+See ADR 8 to ADR 24.
 
 ## Architecture
 
@@ -373,7 +372,8 @@ has a case for each rule. Add a case with any new rule.
   Matches become `connections`. Limit: five checks a day, 5,000 hashes.
 * Daily limits: 20 invitations, 20 referral requests, 50 new addresses
   from one link, 10 new requests, 200 messages, 10 reports,
-  30 address lookups and 300 address suggestions per account, and 50 school requests in all.
+  30 address lookups and 300 address suggestions per account, and 5 new schools
+  a day. An account has 5 schools at most, and 3 new ones in 30 days.
 * Admin actions leave a row in `audit_log`.
 
 ## The grade
@@ -457,9 +457,23 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
 * An account may have two parents. `p_me` is the account. Which parent it is
   arrives in `p ->> '_by'`, which only the API sets. Ask `sbs_owner()`
   before anything that could take the account away.
-* `requests.address` and `requests.info` are where a child is and what they
-  are allergic to. They go to the sitter's parent after accepting, never in
-  an email, and `sbs_daily()` empties them. Keep it so.
+* `requests.address`, a booking's note in `requests.info` and house info in
+  `accounts.sit_info` are where a child is, their name and what they are
+  allergic to. They go to the sitter's parent from accepting until the day
+  after, never in an email. House info is read live, never copied to a
+  booking. See ADR 24.
+* **What moves a sit** calls `sbs_lock_sit()` before it reads the request,
+  and is sent the date and time its page showed, so a parent never agrees
+  to what they did not see. Sits are called off through `sbs_call_off()`,
+  which tells the other parents even when they turned emails off.
+* **Whether a sit is over is `sbs_over()`**, by the clock where it is
+  (`sbs_zone()`). Never compare `sbs_ends()` with a clock of your own.
+* A date is compared with `sbs_today()`, never `current_date`, which is
+  London's and a day ahead of an evening here.
+* A sign-in is deleted from Supabase Auth through `login_drops`, which keeps
+  it until `dropLogins()` has done it. `sbs_expected()` says who stays.
+* `rpc()` gives `error` when the database fails. Say so with a 503. Never
+  read it as an empty answer.
 * Emails go through `deliverAll()`, which adds the second parent.
 * A plpgsql function is not checked until it runs, so a dropped table shows
   only when it is called. Test every branch.
@@ -486,6 +500,10 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
 
 ## Testing
 
+* `npm run check` is lint, set in `biome.json`. Run it with the tests after
+  every change. `tests/repo.test.mjs` holds what lint cannot see: a
+  database function, action or class nothing uses, and a refusal with no
+  words. A review goes by `docs/review/README.md`.
 * `npm test` runs `tests/site.test.mjs`: the real migrations in PGlite and
   the real functions, with `tests/world.mjs` standing in for Supabase Auth,
   Supabase's database API, Turnstile, CloudMailin, Gravatar and the Census geocoder,
