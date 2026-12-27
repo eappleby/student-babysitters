@@ -315,15 +315,17 @@ const siblingSay = (s) => (!s.tie.class.length ? "" : s.tie.class.some((c) => c.
 const tieLines = (tie, who) => [tie.known ? "You know " + who : tie.says ? who + " says they know you" : "", parentsSay(tie)]
   .concat(classSay(tie)).filter(Boolean);
 const tieList = (tie, who) => { const l = tieLines(tie, who); return '<ul class="tie">' + (l.length ? l : ["You have no connection to " + who + " yet"]).map((x) => "<li>" + esc(x) + "</li>").join("") + "</ul>"; };
-const knowButton = (p, tie) => (S.me.by_link ? "" : '<button type="button" class="btn know" data-know="' + esc(p.id) + '" aria-pressed="' + tie.known + '" aria-label="I know them, ' + esc(p.name) + '"' + (tie.known && !tie.tapped ? " disabled" : "") + ">" + icon("known_mark") + "<span>I know them</span></button>");
+const knowSays = (on) => (on ? "I know them" : "Know them?");
+const knowButton = (p, tie) => (S.me.by_link ? "" : '<button type="button" class="btn know" data-know="' + esc(p.id) + '" data-name="' + esc(p.name) + '" aria-pressed="' + tie.known + '" aria-label="' + knowSays(tie.known) + " " + esc(p.name) + '"' + (tie.known && !tie.tapped ? " disabled" : "") + ">" + icon("known_mark") + "<span>" + knowSays(tie.known) + "</span></button>");
+const setKnown = (b, on) => { b.setAttribute("aria-pressed", String(on)); b.setAttribute("aria-label", knowSays(on) + " " + b.dataset.name); $("span", b).textContent = knowSays(on); };
 // One tap says it and another takes it back. The button changes at once, and changes back if that could not be kept.
 document.addEventListener("click", async (e) => {
   const b = e.target.closest && e.target.closest("[data-know]");
   if (!b || b.disabled || b.dataset.busy) return;
   const on = b.getAttribute("aria-pressed") !== "true";
-  b.setAttribute("aria-pressed", String(on));
+  setKnown(b, on);
   b.dataset.busy = "1";
-  try { await api("know", { id: b.dataset.know, on }); } catch (x) { b.setAttribute("aria-pressed", String(!on)); if (!(x instanceof Halt)) toast(x.message); }
+  try { await api("know", { id: b.dataset.know, on }); } catch (x) { setKnown(b, !on); if (!(x instanceof Halt)) toast(x.message); }
   delete b.dataset.busy;
 });
 

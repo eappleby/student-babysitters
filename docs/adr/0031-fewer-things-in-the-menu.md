@@ -17,5 +17,6 @@ else it is named.
 * Parents you know has three tabs: You know, with who says they know the
   member and who invited whom; Same grades, for parents who may be known; and
   Invitations. The old addresses lead there.
-* I know them looks like Save: a button whose icon fills in and whose words
-  stay. The check is green and the heart is red, so the two are not confused.
+* The button for it looks like Save: its icon fills in, and Know them? becomes I
+  know them the way Save becomes Saved. The check is green and the heart is red,
+  so the two are not confused.

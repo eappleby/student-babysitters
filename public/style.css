@@ -373,7 +373,7 @@ form .actions { margin-top: 20px; }
 .know:disabled { cursor: default; opacity: 1; }
 .know span, .rows .know span { color: inherit; font-size: inherit; }
 .rows .know { flex: none; margin-left: auto; }
-.know { white-space: nowrap; }
+.know { min-width: 172px; white-space: nowrap; }
 .when { font-weight: 400; }
 .tie-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 8px; }
 .to-know { margin-top: 20px; }
