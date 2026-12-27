@@ -526,7 +526,9 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   foot in `letter()`. One that goes out to people who unsubscribed is in
   `ALWAYS` in `_mail.js`, which is only for what changes a booking or an
   account they have, and one that promotes the site to people with no account
-  is in `promotes()` (ADR 47). Emails say booking, never sit.
+  is in `promotes()` (ADR 47). Emails and
+  pages say booking, never sit, but for the count of past sits on a sitter's
+  tile and page.
 * **Whether a sit is over is `sbs_over()`**, by the clock where it is
   (`sbs_zone()`). Never compare `sbs_ends()` with a clock of your own.
 * A date is compared with `sbs_today()`, never `current_date`, which is

@@ -690,7 +690,7 @@ function bindBlock(root) {
   for (const b of $$("[data-block]", root)) b.addEventListener("click", async () => {
     const on = !!b.dataset.on;
     const name = b.textContent.replace(/^(Block|Unblock) /, "");
-    if (on && !(await confirmFirst("Block " + name + "?", "Neither of you will see the other's students or be able to write. Any sit coming up between you is canceled.", "Block"))) return;
+    if (on && !(await confirmFirst("Block " + name + "?", "Neither of you will see the other's students or be able to write. Any booking coming up between you is canceled.", "Block"))) return;
     try {
       S.me = { ...S.me, ...(await api("block", { id: b.dataset.block, on })).me };
       toast(name + (on ? " blocked" : " unblocked"));
@@ -1230,7 +1230,7 @@ function requestDialog(s, pick) {
       picks("Will animals be home?", "animals", [["no", "No"], ["yes", "Yes"]], null) + '<div id="pets" role="group" aria-label="Animals" hidden></div>',
     submit: "Send request",
     work: async (v) => {
-      if (!v.address) throw new Error("Enter the address of the sit.");
+      if (!v.address) throw new Error("Enter the address of the booking.");
       if (!v.animals) throw new Error("Say whether animals will be home.");
       if (v.animals === "yes" && !total(pets)) throw new Error("Add the animals that will be home.");
       const r = await api("send_request", { note: v.note, address: v.address, parent_home: s.level === "helper" || v.parent_home === "true", sitter_id: s.id, day: pick.day, start: pick.start, end: pick.end, who: pick.who, pets: v.animals === "yes" ? pets : {} });
@@ -1738,7 +1738,7 @@ async function housePage() {
   const { house } = await api("house");
   return {
     title: "House info",
-    html: section("Settings", "/house") + '<div class="narrow"><p class="sub">A sitter\'s parent sees this from when they accept until the day after the sit.</p><form id="house" class="block" novalidate>' +
+    html: section("Settings", "/house") + '<div class="narrow"><p class="sub">A sitter\'s parent sees this from when they accept until the day after the booking.</p><form id="house" class="block" novalidate>' +
       Object.entries(HOUSE).map(([k, [label, hint, size]]) => field(label, size > 80 ? '<textarea name="' + k + '" maxlength="' + size + '">' + esc(house[k]) + "</textarea>"
         : '<input type="text" name="' + k + '" maxlength="' + size + '" autocomplete="off" autocapitalize="none" spellcheck="false" value="' + esc(house[k]) + '">', hint)).join("") +
       '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Save</button></div></form></div>',
@@ -1847,7 +1847,7 @@ function toCalendar(r, sits) {
   const fold = (l) => { const out = []; let line = ""; for (const c of l) { if (new TextEncoder().encode(line + c).length > 73) { out.push(line); line = " "; } line += c; } return out.concat(line).join("\r\n"); };
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([lines.map(fold).join("\r\n") + "\r\n"], { type: "text/calendar" }));
-  a.download = r.sitter + (sits.length > 1 ? " sits" : " " + r.day) + ".ics";
+  a.download = r.sitter + (sits.length > 1 ? " bookings" : " " + r.day) + ".ics";
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
@@ -1907,7 +1907,7 @@ async function bookingPage(asked) {
     (editing ? '<div class="actions block-s"><a class="btn" href="/house">' + (knows ? "Change" : "Add") + ' house info</a></div><h3 class="block">For this booking</h3><form id="sit" class="block-s" novalidate>' +
       field("Address", '<input type="text" name="address" maxlength="200" autocomplete="street-address" value="' + esc(r.sit.address) + '">') +
       field("Note", '<textarea name="note" maxlength="2000">' + esc(r.sit.note) + "</textarea>") +
-      '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Save</button></div></form><p class="sub small block-s">' + esc(who) + " sees all of this from when they accept until the day after the sit.</p>"
+      '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Save</button></div></form><p class="sub small block-s">' + esc(who) + " sees all of this from when they accept until the day after the booking.</p>"
       : knows && booked ? '<div class="actions block-s"><button type="button" class="btn" id="share-sit">Share with ' + esc(r.sitter) + "</button></div>" : "");
   const rates = booked && r.asked && (over || !r.day || r.day <= today());
   // An email's Yes or No arrives with that answer picked, for the parent to save.
@@ -2063,7 +2063,7 @@ function accountForm(welcome) {
       field(me.owner ? "Your name" : "Name on the account", '<input type="text" name="name" maxlength="80" autocomplete="name" required value="' + esc(me.name) + '">') +
       field("Phone", '<input type="tel" name="phone" maxlength="30" autocomplete="tel" value="' + esc(me.phone) + '">') +
       '<div class="field"><span>Email</span><p>' + esc(me.login) + "</p></div>" +
-      '<label class="check"><input type="checkbox" name="initial_only"' + (me.initial_only ? " checked" : "") + "><span>Show other parents only my last initial<small>Until you know each other or book a sit.</small></span></label></div>" +
+      '<label class="check"><input type="checkbox" name="initial_only"' + (me.initial_only ? " checked" : "") + "><span>Show other parents only my last initial<small>Until you know each other or have a booking.</small></span></label></div>" +
       '<div><div id="home">' + field("Home address", '<input type="text" name="street" maxlength="100" autocomplete="address-line1" value="' + esc(home.street) + '">', free ? "Optional" : "") +
       '<div class="row">' + field("Apt or suite", '<input type="text" name="apt" maxlength="20" autocomplete="address-line2" value="' + esc(home.apt) + '">') +
       field("City", '<input type="text" name="city" maxlength="60" autocomplete="address-level2" value="' + esc(home.city) + '">') + '</div><div class="row">' +
@@ -2166,7 +2166,7 @@ const weekRow = (s, i) => {
     '<select name="e' + i + '" aria-label="' + LONG_DAYS[i] + ' end">' + endOptions(h ? h[1] : "20:00", h ? h[0] : "16:00") + "</select></div>";
 };
 const weekFields = (s) => '<div class="block-s">' + [1, 2, 3, 4, 5, 6, 0].map((i) => weekRow(s, i)).join("") + "</div>" +
-  field("Longest sit", '<select name="max_hours">' + options(Array.from({ length: 12 }, (_, i) => [i + 1, fmtHours(i + 1)]), s.max_hours) + "</select>");
+  field("Longest booking", '<select name="max_hours">' + options(Array.from({ length: 12 }, (_, i) => [i + 1, fmtHours(i + 1)]), s.max_hours) + "</select>");
 function readWeek(v) {
   const hours = {};
   for (let i = 0; i < 7; i++) {
@@ -2306,7 +2306,7 @@ const reach = (s) => { const i = STEPS.findIndex((x) => NEEDED.includes(x.key) &
 const nextStep = (s) => (STEPS.find((x) => !s.steps.includes(x.key)) || STEPS[STEPS.length - 1]).key;
 
 async function dropSitter(s) {
-  if (!(await confirmFirst("Remove " + s.first_name + "'s page?", "Any sit coming up is canceled, and the other parent is told.", "Remove"))) return;
+  if (!(await confirmFirst("Remove " + s.first_name + "'s page?", "Any booking coming up is canceled, and the other parent is told.", "Remove"))) return;
   try { await api("remove_sitter", { id: s.id }); } catch (x) { if (!(x instanceof Halt)) toast(x.message); return; }
   await loadMe();
   go("/family", true);
@@ -2420,7 +2420,7 @@ function sitsCalendar(box, under, sits) {
   const days = [...byDay.keys()].sort();
   const list = (title, some) => {
     under.innerHTML = some.length ? some.map((x) => { const h = hoursBetween(x.start, x.end); return '<li><a class="hire" href="/bookings/' + esc(x.id) + '">' + (x.avatar ? avatar(x, "tiny") : "") + "<span><strong>" + esc(x.sitter) + "</strong><span>" + esc(fmtSpan(x)) + "</span></span></a>" +
-      (h && x.rate != null ? "<span>$" + Math.round(x.rate * h) + "</span>" : "") + "</li>"; }).join("") : '<li class="sub">No sits in ' + esc(title) + "</li>";
+      (h && x.rate != null ? "<span>$" + Math.round(x.rate * h) + "</span>" : "") + "</li>"; }).join("") : '<li class="sub">No bookings in ' + esc(title) + "</li>";
   };
   const ym = now.slice(0, 7);
   calendar(box, { shows: days.some((d) => d.startsWith(ym)) ? now : days.filter((d) => d < now).pop() || days[0] || now, from: days[0], months: 13,
@@ -2482,7 +2482,7 @@ async function accountPage() {
       const gone = $("#delete-me");
       if (gone) gone.addEventListener("click", () => dialog({
         title: "Delete your account?",
-        body: "<p>This cannot be undone. Any sit coming up is canceled, and the other parent is told.</p>" + field("Type delete to confirm", '<input type="text" name="sure" autocomplete="off" autocapitalize="none" required>'),
+        body: "<p>This cannot be undone. Any booking coming up is canceled, and the other parent is told.</p>" + field("Type delete to confirm", '<input type="text" name="sure" autocomplete="off" autocapitalize="none" required>'),
         submit: "Delete account",
         work: async (v) => {
           if (v.sure.toLowerCase() !== "delete") throw new Error("Type the word delete.");
@@ -2880,7 +2880,7 @@ async function adminPage(tab) {
       for (const b of $$("[data-hide]")) b.addEventListener("click", () => act("admin_set_sitter", { id: b.dataset.hide, hidden: !!b.dataset.on }, b.dataset.on ? "Hidden" : "Shown"));
       for (const b of $$("[data-account]")) {
         b.addEventListener("click", async () => {
-          if (b.dataset.status === "suspended" && !(await confirmFirst("Suspend this account?", "Any sit coming up is canceled, and the other parent is told.", "Suspend"))) return;
+          if (b.dataset.status === "suspended" && !(await confirmFirst("Suspend this account?", "Any booking coming up is canceled, and the other parent is told.", "Suspend"))) return;
           act("admin_set_account", { id: b.dataset.account, status: b.dataset.status }, "Saved");
         });
       }
