@@ -27,12 +27,22 @@ export function esc(s) {
 const LINK = /(?:https?:|www\.)\S*|[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}(?:[/?#:]\S*)?/gi;
 const oneLine = (s, n) => String(s == null ? "" : s).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e\u2060-\u2069]+/g, " ").replace(LINK, "").replace(/[<>@]/g, "").replace(/ +/g, " ").trim().slice(0, n);
 
-/** lines, then a button, then an optional line under it. */
-function page(site, lines, label, path, under = "") {
+/** A link in a line of text. label is already safe. */
+const at = (site, path, label) => '<a href="' + esc(site + path) + '" style="color:#0b7a6e">' + label + "</a>";
+/** A parent's name, linked to their page. */
+const who = (site, p) => { const name = esc(oneLine((p || {}).name, 80)) || "A parent"; return p && p.id ? at(site, "/members/" + encodeURIComponent(p.id), name) : name; };
+const STANDS = { sent: "Not answered yet", accepted: "Accepted", declined: "Declined", canceled: "Canceled" };
+// What the grown-up is to the student, when not a parent, and whose profile it is.
+const KIN = { guardian: "guardian", grandmother: "grandmother", grandfather: "grandfather", aunt: "aunt", uncle: "uncle" };
+const THEIR = { she: "her", he: "his", they: "their" };
+const button = (site, label, path, plain) => '<a href="' + esc(site + path) + '" style="display:inline-block;background:' + (plain ? "#ffffff;color:#0b7a6e" : "#0b7a6e;color:#ffffff") + ';border:1px solid #0b7a6e;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:8px">' + esc(label) + "</a>";
+
+/** lines, then a button or two, then an optional line under them. */
+function page(site, lines, label, path, under = "", second = null) {
   return '<div style="font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;color:#22303c;max-width:480px;margin:0 auto;padding:24px 12px">' +
     '<p style="margin:0 0 16px;font-size:18px;font-weight:700">Student Babysitters</p>' +
     lines.map((l) => '<p style="margin:0 0 12px">' + l + "</p>").join("") +
-    '<p style="margin:8px 0 0"><a href="' + esc(site + path) + '" style="display:inline-block;background:#0b7a6e;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:8px">' + esc(label) + "</a></p>" + (under ? '<p style="margin:16px 0 0">' + under + "</p>" : "") + "</div>";
+    '<p style="margin:8px 0 0">' + button(site, label, path) + (second ? "&nbsp; " + button(site, second[0], second[1], true) : "") + "</p>" + (under ? '<p style="margin:16px 0 0">' + under + "</p>" : "") + "</div>";
 }
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -102,7 +112,8 @@ function write(env, site, m) {
         m.role === "sitter" ? "Open your page" : "Find a babysitter", m.role === "sitter" ? "/family" : "/sitters") };
     case "referral":
       return { to, subject: subjectFrom + " would like a referral for " + about,
-        html: page(site, [from + " would like you to write a few words about " + sitter + ", who babysits."], "Write a referral",
+        html: page(site, [sitter + " would like to use " + at(site, "/", "Student Babysitters") + " to find families to babysit for.",
+          sitter + "'s " + (KIN[m.parent_is] || "parent") + ", " + from + ", is asking for referrals to help establish " + (THEIR[m.pronouns] || sitter + "'s") + " babysitting profile. Would you write a few words about " + sitter + "?"], "Write a referral",
         "/sitters/" + encodeURIComponent(String(m.id || "")) + "/refer" + (m.joins ? fill(m) : "")) };
     case "request":
       return { to, subject: subjectFrom + " would like to hire " + about,
@@ -114,29 +125,29 @@ function write(env, site, m) {
       return { to, subject: about + " cannot babysit for you",
         html: page(site, [from + " declined your request for " + datesOf(m) + "."], "See the request", thread) };
     case "canceled":
-      return { to, subject: subjectFrom + " canceled " + about + "'s sit",
-        html: page(site, [from + " canceled. " + sitter + " will not babysit on " + whenOf(m) + (m.more > 0 && !m.repeats ? ", or on any of the other dates" : "") + "."].concat(m.repeats ? ["This sit repeats, so check the other dates."] : []), "See the details", thread) };
+      return { to, subject: subjectFrom + " canceled " + about + "'s booking",
+        html: page(site, [from + " canceled. " + sitter + " will not babysit on " + whenOf(m) + (m.more > 0 && !m.repeats ? ", or on any of the other dates" : "") + "."].concat(m.repeats ? ["This booking repeats, so check the other dates."] : []), "See the details", thread) };
     case "remind":
-      return { to, subject: "Tomorrow: " + about + " babysits",
-        html: page(site, [sitter + " babysits for " + (m.mine ? from : "you") + " tomorrow, " + whenOf(m) + ".",
-          m.mine ? "Check the address and what the family wants " + sitter + " to know." : "Make sure the address and what " + sitter + " needs to know are right. " + from + " is the parent to call."], "See the details", thread) };
+      return { to, subject: "Reminder: " + about + " babysits tomorrow",
+        html: page(site, [sitter + " babysits for " + (m.mine ? from : "you") + " tomorrow, " + whenOf(m) + "."], "See the details", thread) };
     case "after":
+      // Each button opens the booking with that answer picked. Nothing is saved until the parent saves it there.
       return { to, subject: "How did it go with " + about + "?",
-        html: page(site, ["Would you hire " + sitter + " again? A yes counts on " + sitter + "'s page."], "Answer", thread) };
+        html: page(site, ["Would you hire " + sitter + " again?"], "Yes", thread + "?again=yes", "", ["No", thread + "?again=no"]) };
     case "change":
-      return { to, subject: subjectFrom + " would like to change " + about + "'s sit",
+      return { to, subject: subjectFrom + " would like to change " + about + "'s booking",
         html: page(site, [from + " would like to change when " + sitter + " babysits.", "Old: " + whenOf(m) + "<br>New: " + whenOf(m.change || {}), "Accept by " + untilOf(m) + ", or the booking is canceled."], "View the change", thread) };
     case "changed":
-      return { to, subject: about + "'s sit has a new date or time",
+      return { to, subject: about + "'s booking has a new date or time",
         html: page(site, [m.asked ? from + " changed their request for " + sitter + ". It is now for " + whenOf(m) + "." : from + " agreed. " + sitter + " will now babysit on " + whenOf(m) + "."], m.asked ? "View the request" : "See the details", thread) };
     case "change_no":
-      return { to, subject: about + "'s sit is canceled",
+      return { to, subject: about + "'s booking is canceled",
         html: page(site, [from + " cannot make the new date or time, so the booking is canceled.", "Old: " + whenOf(m) + "<br>New: " + whenOf(m.change || {})], "See the details", thread) };
     case "lapsed":
-      return { to, subject: about + "'s sit is canceled",
+      return { to, subject: about + "'s booking is canceled",
         html: page(site, [(m.mine ? from + " did not answer" : "You did not answer " + from) + " about the new date or time by " + untilOf(m) + ", so the booking is canceled.", "Old: " + whenOf(m) + "<br>New: " + whenOf(m.change || {})], "See the details", thread) };
     case "left":
-      return { to, subject: about + "'s sit is canceled",
+      return { to, subject: about + "'s booking is canceled",
         html: page(site, [from + " deleted their account. " + sitter + " will not babysit on " + whenOf(m) + (m.repeats ? ", or on any later date you had planned" : "") + "."], "Open Bookings", "/bookings") };
     case "message":
       return { to, subject: subjectFrom + " sent a message" + (sitter ? " about " + about : ""),
@@ -144,12 +155,21 @@ function write(env, site, m) {
     case "looks":
       return { to, subject: subjectFrom + " has looked at a lot of students today",
         html: page(site, [from + " opened 200 lists and pages today, the most allowed. If you do not know why, suspend their account."], "Open Admin", "/admin/people") };
-    case "report":
-      return { to, subject: subjectFrom + " reported a concern",
-        html: page(site, [from + " reported a concern."], "Read the report", "/admin/reports") };
-    case "school":
+    case "report": {
+      const b = m.booking;
+      const s = m.student;
+      return { to, subject: subjectFrom + " reported a concern" + (s ? " about " + oneLine(s.name, 40) : m.about ? " about " + oneLine(m.about.name, 80) : ""),
+        html: page(site, [who(site, { id: m.from_id, name: m.from }) + " reported a concern.",
+          s ? "About: " + (s.id ? at(site, "/sitters/" + encodeURIComponent(s.id), esc(oneLine(s.name, 40))) : esc(oneLine(s.name, 40))) + "<br>Parent: " + who(site, s.parent) : m.about && "About: " + who(site, m.about),
+          b && "Booking: " + esc(oneLine(b.sitter, 40)) + " for " + who(site, b.hirer) + "<br>" + whenOf(b) + "<br>" + (STANDS[b.status] || "") + "<br>" + esc(oneLine(b.sitter, 40)) + "'s parent: " + who(site, b.parent)].filter(Boolean),
+        "Read the report", "/admin/reports") };
+    }
+    case "school": {
+      const town = esc(oneLine(m.city, 80)) + ", " + esc(oneLine(m.state, 2)) + " " + esc(oneLine(m.zip, 5));
       return { to, subject: subjectFrom + " would like to add " + school,
-        html: page(site, [from + " would like to add " + esc(school) + "."], "Approve or decline", "/admin/schools") };
+        html: page(site, [who(site, { id: m.from_id, name: m.from }) + " would like to add a school.",
+          "<strong>" + esc(school) + "</strong><br>" + town + '<br><a href="https://www.google.com/maps/search/?api=1&amp;query=' + encodeURIComponent([school, oneLine(m.city, 80), oneLine(m.state, 2), oneLine(m.zip, 5)].join(" ")) + '" style="color:#0b7a6e">Find it on a map</a>'], "Approve or decline", "/admin/schools") };
+    }
     case "digest": {
       const n = m.new || {};
       const open = m.open || {};
@@ -157,10 +177,10 @@ function write(env, site, m) {
       const news = list([[n.waiting, "parent joined the waitlist", "parents joined the waitlist"], [n.members, "new member", "new members"], [n.sitters, "student listed", "students listed"], [n.schools, "school added", "schools added"],
         [n.requests, "booking request", "booking requests"], [n.booked, "booking accepted", "bookings accepted"], [n.reports, "concern reported", "concerns reported"]]);
       const waits = list([[open.waiting, "parent to approve", "parents to approve"], [open.schools, "school to approve", "schools to approve"], [open.reports, "report to read", "reports to read"]]);
-      const who = (m.who || []).map((w) => esc(oneLine(w.name, 80)) + (w.school ? ", " + esc(oneLine(w.school, 120)) : "")).join("<br>");
+      const waitlist = (m.who || []).map((w) => esc(oneLine(w.name, 80)) + (w.school ? ", " + esc(oneLine(w.school, 120)) : "")).join("<br>");
       return { to, subject: { daily: "Daily", weekly: "Weekly", monthly: "Monthly" }[m.period] + " summary",
         html: page(site, ["<strong>" + { daily: "New since the last summary", weekly: "The past week", monthly: "The past month" }[m.period] + "</strong><br>" + (news || "Nothing new"),
-          who && "<strong>On the waitlist</strong><br>" + who, waits && "<strong>Waiting for you</strong><br>" + waits].filter(Boolean), "Open Admin", "/admin") };
+          waitlist && "<strong>On the waitlist</strong><br>" + waitlist, waits && "<strong>Waiting for you</strong><br>" + waits].filter(Boolean), "Open Admin", "/admin") };
     }
     default:
       return null;
@@ -193,7 +213,7 @@ export async function deliver(env, request, m) {
     const { token, stopped } = (keys || {})[to.toLowerCase()] || {};
     if (stopped && !always) continue;
     const { subject, html } = letter(env, site, m, token);
-    const plain = html.replace(/<a href="([^"]+)"[^>]*>([^<]*)<\/a>/g, "$2: $1").replace(/<\/p>/g, "\n\n").replace(/<br>/g, "\n").replace(/<[^>]+>/g, "")
+    const plain = html.replace(/<a href="([^"]+)"[^>]*>([^<]*)<\/a>/g, "$2: $1").replace(/<\/p>/g, "\n\n").replace(/<br>/g, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp; /g, "\n")
       .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
     // What a mail app's own Unsubscribe button uses.
     const headers = token && !always ? { "List-Unsubscribe": "<" + site + "/unsubscribe/" + token + ">", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } : {};

@@ -259,7 +259,8 @@ Run `npm run live prune` after a push that fixes something, and
   after.
 * **Reminders.** `npm run live db` has Supabase's scheduler call
   `/tasks/daily` every 10 minutes from 15:00 to 18:59 UTC. Both parents hear
-  the day before a sit, and the one who hired is asked how it went after.
+  the day before a sit, and the one who hired is asked how it went after
+  the first time that student babysits for them.
   Each goes out once. In Supabase, Integrations, Cron shows whether it ran.
   Run `npm run live db` again after setting `CANONICAL_URL`.
 * **Changing a booking.** The other parent accepts the new date or time by

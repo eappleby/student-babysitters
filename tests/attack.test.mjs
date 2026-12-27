@@ -209,9 +209,10 @@ test("a second parent is not taken in by someone else's invitation", async () =>
 test("no name can put a link in an email the site sends", () => {
   const env = { SUPERADMIN_EMAILS: "a@example.com" };
   for (const from of ["Win http://evil.test/x", "evil.com", "Go www.evil.test now", "Login: evil.co/x", "A\u202e\nBcc: x@y.test", "<a href=//evil.test>x</a>"]) {
-    for (const kind of ["invite", "request", "message", "joined", "partner", "accepted", "looks"]) {
-      const l = letter(env, "https://site.test", { kind, to: "p@example.com", from, sitter: from, id: "rqst_1", name: from });
-      assert.doesNotMatch(l.subject + l.html.replaceAll("https://site.test", ""), /evil\.\w|http:|www\.|@y|\n|\u202e|<a href=\/\//, kind + ": " + from);
+    for (const kind of ["invite", "request", "message", "joined", "partner", "accepted", "looks", "referral", "remind", "after", "report", "school"]) {
+      const l = letter(env, "https://site.test", { kind, to: "p@example.com", from, sitter: from, id: "rqst_1", name: from, school: from, city: from, state: "NY", zip: "11215", about: { id: "acct_1", name: from }, student: { id: "sitr_1", name: from, parent: { id: "acct_1", name: from } },
+        booking: { sitter: from, hirer: { name: from }, parent: { name: from }, day: "2027-01-09", start: "18:00", end: "21:00", status: "accepted" } });
+      assert.doesNotMatch(l.subject + l.html.replaceAll("https://site.test", "").replace("https://www.google.com/maps/", ""), /evil\.\w|http:|www\.|@y|\n|\u202e|<a href=\/\//, kind + ": " + from);
     }
   }
   assert.match(letter(env, "https://site.test", { kind: "invite", to: "p@example.com", from: "J.R. O'Neil-St. John Jr." }).subject, /^J\.R\. O'Neil-St\. John Jr\. invited/);

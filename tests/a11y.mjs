@@ -305,6 +305,9 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await check("bookings-past");
   await page.click("#pane-past .thread a:has(.mark.done) >> nth=0");
   await page.waitForSelector("#feedback");
+  await open(new URL(page.url()).pathname + "?again=yes");
+  await page.waitForSelector("#feedback [value=true]:checked");
+  if (new URL(page.url()).search) problems.push(size + ": the answer from an email stays in the address");
   await check("booking-past");
   if (await page.$("[data-do=cancel]")) problems.push(size + ": a past sit can be canceled");
   await open("/parents/invitations");

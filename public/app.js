@@ -1756,7 +1756,7 @@ async function housePage() {
 
 // The emails a member may turn off, and the admin's own.
 const MAILS = [["requests", "Booking requests", "New requests, and answers to yours."], ["messages", "Messages", ""], ["reminders", "Reminders", "The day before a booking."],
-  ["after", "How it went", "After a sitter babysits for you."], ["referrals", "Referral requests", ""], ["links", "New parents from your student's link", ""]];
+  ["after", "How it went", "The first time a sitter babysits for you."], ["referrals", "Referral requests", ""], ["links", "New parents from your student's link", ""]];
 const ADMIN_MAILS = [["admin_school", "Schools to approve", ""], ["admin_report", "Reported concerns", ""], ["admin_looks", "Unusual activity", "A parent opens 200 pages in a day."]];
 const DIGESTS = [["daily", "Daily", "Only when there is something new."], ["weekly", "Weekly", "Mondays."], ["monthly", "Monthly", "The first of the month."]];
 
@@ -1910,10 +1910,13 @@ async function bookingPage(asked) {
       '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Save</button></div></form><p class="sub small block-s">' + esc(who) + " sees all of this from when they accept until the day after the sit.</p>"
       : knows && booked ? '<div class="actions block-s"><button type="button" class="btn" id="share-sit">Share with ' + esc(r.sitter) + "</button></div>" : "");
   const rates = booked && r.asked && (over || !r.day || r.day <= today());
+  // An email's Yes or No arrives with that answer picked, for the parent to save.
+  const again = { yes: true, no: false }[new URLSearchParams(location.search).get("again")];
+  const hire = r.hire_again === null && again !== undefined ? again : r.hire_again;
   const went = rates ? '<h2>Would you hire ' + esc(r.sitter) + ' again?</h2><form id="feedback" class="block-s" novalidate>' +
       '<fieldset class="picks"><legend class="sr">Would you hire ' + esc(r.sitter) + " again?</legend>" +
-      '<label><input type="radio" name="hire_again" value="true"' + (r.hire_again === true ? " checked" : "") + "><span>Yes</span></label>" +
-      '<label><input type="radio" name="hire_again" value="false"' + (r.hire_again === false ? " checked" : "") + "><span>No</span></label></fieldset>" +
+      '<label><input type="radio" name="hire_again" value="true"' + (hire === true ? " checked" : "") + "><span>Yes</span></label>" +
+      '<label><input type="radio" name="hire_again" value="false"' + (hire === false ? " checked" : "") + "><span>No</span></label></fieldset>" +
       field("Note to " + (role || who), '<textarea name="note" maxlength="500">' + esc(r.feedback_note) + "</textarea>", "Only " + who + " sees your answer and this note. A yes adds to " + r.sitter + "'s count of families who would hire again.") +
       '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Save</button></div></form>'
     : !r.asked && r.hire_again !== null ? "<h2>" + esc(who) + (r.hire_again ? " would hire " : " would not hire ") + esc(r.sitter) + " again</h2>" + (r.feedback_note ? '<p class="prose block-s">' + esc(r.feedback_note) + "</p>" : "") : "";
@@ -1963,10 +1966,16 @@ async function bookingPage(asked) {
         } catch (x) { if (!x || x.name !== "AbortError") toast("That could not be shared."); }
       });
       const fb = $("#feedback");
+      if (again !== undefined) {
+        history.replaceState(null, "", location.pathname);
+        if (fb) setTimeout(() => { fb.previousElementSibling.scrollIntoView({ block: "start" }); $("[name=note]", fb).focus({ preventScroll: true }); });
+      }
       if (fb) onSubmit(fb, async (v) => {
         if (!v.hire_again) throw new Error("Choose yes or no.");
         await api("feedback", { id, hire_again: v.hire_again === "true", note: v.note });
         toast("Saved");
+        // Whoever would hire them again is asked for the words other parents read.
+        if (v.hire_again === "true" && r.may_review) recommendDialog({ id: r.sitter_id, first_name: r.sitter }, null);
       });
       bindReport(main);
     },
@@ -2838,7 +2847,7 @@ async function adminPage(tab) {
     is: { status: stands(p), sitters: p.sitters ? "yes" : "no" } })),
   { order: [[4, "desc"]], none: "Nobody yet.", filters: [["status", "Status", Object.entries(STANDS)], ["sitters", "Sitters", [["yes", "Has sitters"], ["no", "No sitters"]]]] });
   const reports = adminTable("reports", ["Report", "From", "About", "Sent"], d.reports.map((r) => ({
-    cells: [esc(r.reason) + (r.note ? '<span class="sub block-line">' + esc(r.note) + "</span>" : ""), person(r.reporter), (r.sitter ? esc(r.sitter.first_name) + '<span class="sub block-line names">Parent: ' + person(r.sitter.parent) + "</span>" : person(r.account)) + (r.request_id ? '<span class="sub block-line">About a booking</span>' : ""), when(r.at)],
+    cells: [esc(r.reason) + (r.note ? '<span class="sub block-line">' + esc(r.note) + "</span>" : ""), person(r.reporter), (r.sitter ? esc(r.sitter.first_name) + '<span class="sub block-line names">Parent: ' + person(r.sitter.parent) + "</span>" : person(r.account)) + (r.request_id ? '<span class="sub block-line names">' + (r.booking ? esc(r.booking.sitter) + " for " + person(r.booking.hirer) + ", " + esc(fmtSpan(r.booking)) + ", " + esc(r.booking.status === "sent" ? "not answered" : r.booking.status) : "About a booking") + "</span>" : ""), when(r.at)],
     does: (r.sitter ? button(r.sitter.hidden ? "Show" : "Hide", r.sitter.first_name, 'data-hide="' + esc(r.sitter.id) + '" data-on="' + (r.sitter.hidden ? "" : "1") + '"') : "") + button("Close", "report", 'data-close-report="' + esc(r.id) + '"'),
     is: { about: r.sitter ? "sitter" : "parent" } })),
   { order: [[3, "asc"]], none: "No open reports.", filters: [["about", "About", [["sitter", "A sitter"], ["parent", "A parent"]]]] });
