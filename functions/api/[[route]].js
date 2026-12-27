@@ -61,7 +61,6 @@ const ACTIONS = new Map(Object.entries({
   save_house: "sbs_save_house",
   save_kids: "sbs_save_kids",
   save_school: "sbs_save_school",
-  show_grades: "sbs_show_grades",
   block: "sbs_block",
   know: "sbs_know",
   classmates: "sbs_classmates",

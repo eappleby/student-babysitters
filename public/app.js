@@ -1635,14 +1635,12 @@ function kidsPage() {
     title: "Kids and schools",
     html: section("Settings", "/kids") + '<div class="narrow">' +
       (S.me.new_year && S.me.kids.some((k) => k.grade !== null) ? '<div class="note" id="new-year"><p>A new school year has begun, and every grade went up by one. Are the schools and grades still right?</p><div class="actions block-s"><button type="button" class="btn" id="year-ok">Yes, they are right</button></div></div>' : "") +
-      '<section class="block"><h2>Kids</h2><p class="sub">Include the ones who babysit. Grades go up every summer.</p><div id="kids" class="block-s"></div>' +
-      '<label class="check" id="grades-on"><input type="checkbox"' + (S.me.show_grades ? " checked" : "") + "><span>Show parents in the same grades that we are here<small>First name, last initial and grade.</small></span></label></section>" +
+      '<section class="block"><h2>Kids</h2><p class="sub">Include the ones who babysit. Grades go up every summer.</p><div id="kids" class="block-s"></div></section>' +
       '<section class="block"><h2>Other schools</h2><p class="sub">Schools your kids used to go to, where families may still know you.</p><ul class="people block-s" id="other-schools"></ul>' +
-      '<div id="add-school"' + (S.me.home ? "" : " hidden") + ">" + field("Add a school", '<select id="pick-school"></select>') + '<button type="button" class="linkish" id="no-school">Farther away or not listed</button></div></section></div>',
+      '<div class="block-s" id="add-school"' + (S.me.home ? "" : " hidden") + ">" + field("Add a school", '<select id="pick-school"></select>') + '<button type="button" class="linkish" id="no-school">Farther away or not listed</button></div></section></div>',
     bind() {
       const draw = () => {
         const others = S.me.schools.filter((x) => !x.by_kid);
-        $("#grades-on").hidden = !S.me.kids.some((k) => k.school && k.grade !== null);
         $("#other-schools").hidden = !others.length;
         $("#other-schools").innerHTML = others.map((x) => "<li><span>" + esc(x.name) + '<span class="sub">, ' + esc(x.city) + "</span>" + (x.pending ? ' <span class="mark wait">Pending</span>' : "") + '</span><button type="button" class="linkish" data-drop-school="' + esc(x.id) + '">Remove<span class="sr"> ' + esc(x.name) + "</span></button></li>").join("");
         for (const b of $$("[data-drop-school]")) b.addEventListener("click", () => orToast(save({ id: b.dataset.dropSchool, remove: true })));
@@ -1653,7 +1651,6 @@ function kidsPage() {
       draw();
       $("#pick-school").addEventListener("change", (e) => { if (e.target.value) orToast(save({ id: e.target.value })); });
       $("#no-school").addEventListener("click", () => findSchool(myZip(), (x) => (S.me.schools.some((y) => y.id === x.id) ? draw() : orToast(save({ id: x.id })))));
-      $("#grades-on input").addEventListener("change", (e) => orToast(api("show_grades", { on: e.target.checked }).then(() => { S.me.show_grades = e.target.checked; })));
       if ($("#year-ok")) $("#year-ok").addEventListener("click", () => orToast(api("save_kids", { checked: true }).then((d) => { keepKids(d); S.me.new_year = false; $("#new-year").remove(); })));
     },
   };
@@ -2529,7 +2526,7 @@ async function gradesPage() {
   return {
     title: "Same grades",
     html: parentsHead("/parents/grades") + '<div class="narrow">' + (some.length ? PICK + [...by.values()].sort((x, y) => x.g - y.g || x.t.localeCompare(y.t)).map((x) => peopleList(x.t, x.people.map((p) => knowRow(p)))).join("")
-      : !graded || !S.me.show_grades ? '<p class="empty"><a href="/kids">' + (graded ? "Turn on grades" : "Add your kids' grades") + "</a> to see parents you may know.</p>"
+      : !graded ? '<p class="empty"><a href="/kids">Add your kids\' grades</a> to see parents you may know.</p>'
       : '<p class="empty">Nobody new in your kids\' grades. <a href="/parents/invitations">Invite someone</a></p>') + "</div>",
   };
 }

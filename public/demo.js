@@ -61,7 +61,7 @@ const schoolsOf = (a) => a.schools.filter((x) => openTo(a) || ME.schools.include
 const personOf = (a) => ({ id: a.id, name: nameOf(a), by_link: false });
 const byId = (key) => Object.values(people).find((a) => a.id === key);
 
-const me = { zip: "10000", new_year: false, role: "family", email: "alex@example.com", phone: ME.phone, start: null, notify: true, address: HOME, home: { street: "24 Cedar Lane", apt: "", city: "Fairview", state: "NY", zip: "10000" }, by_link: false, located: true, welcomed: true, owner: true, agreed: true, partner: null, show_grades: true, kids: [] };
+const me = { zip: "10000", new_year: false, role: "family", email: "alex@example.com", phone: ME.phone, start: null, notify: true, address: HOME, home: { street: "24 Cedar Lane", apt: "", city: "Fairview", state: "NY", zip: "10000" }, by_link: false, located: true, welcomed: true, owner: true, agreed: true, partner: null, kids: [] };
 const blocked = new Set();
 // The house info Alex keeps, and what other families do.
 let house = { contact: "Ruth next door, 555 555 0150", wifi: "Cedar Guest", wifi_password: "pancakes", health: "Sam is allergic to peanuts. The epinephrine pen is on top of the fridge.", routine: "Pasta at 6. Teeth, two books, lights out at 8.", other: "" };
@@ -333,7 +333,6 @@ const HANDLE = {
     return { kids: copy(me.kids), schools: mySchools() };
   },
   save_school(p) { others[p.remove ? "delete" : "add"](p.id); kidSchools(); return { schools: mySchools() }; },
-  show_grades(p) { me.show_grades = !!p.on; return {}; },
   save_house(p) { house = Object.fromEntries(Object.keys(house).map((k) => [k, k in p ? p[k] : house[k]])); return {}; },
   block(p) {
     blocked[p.on ? "add" : "delete"](p.id);

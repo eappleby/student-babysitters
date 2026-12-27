@@ -606,9 +606,6 @@ test("families are connected by what both of them say, or by a grade, seen from 
   // A profile saved keeps them.
   await hannah.api("update_account", { name: "Hannah Goldberg" });
   assert.deepEqual((await hannah.get("/auth/me")).data.me.schools.find((x) => x.id === maple).grades, [0, 3]);
-  await ok(hannah, "show_grades", { on: false });
-  assert.deepEqual([(await ok(hannah, "classmates")).people, (await ok(priya, "classmates")).people], [[], []], "hidden both ways");
-  await ok(hannah, "show_grades", { on: true });
   // Nobody can go through a school grade by grade.
   let last;
   for (const g of [1, 2, 4, 6, 7, 8, 9, 10, 11]) last = await grade(hannah, [g]);

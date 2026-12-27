@@ -200,7 +200,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 34.
+See ADR 8 to ADR 35.
 
 ## Architecture
 
@@ -293,7 +293,9 @@ has a case for each rule. Add a case with any new rule.
   alone, so strangers cannot let each other in.
 * A school has a ZIP code and its middle as a point, set in the API by
   `zipPoint()`, never by a page. `sbs_schools_near()` gives those within
-  twenty miles, and `sbs_schools()` with `find` any by name. A `pending`
+  twenty miles, and `sbs_schools()` with `find` any by name.
+  `sbs_school_key()` makes PS 107 and P.S. 107 the same name, for that and
+  for `sbs_school_named()`, which adds one. A `pending`
   one is in nobody's list, is shown only to those
   who have it (`sbs_own_schools()`, not `sbs_family_schools()`), and has no
   lead until the admin approves it. `sbs_admin_edit_school()` corrects
@@ -487,7 +489,7 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   `sbs_kid_schools()` writes from the kids and nothing else does. A row with
   `by_kid` false is a school they used to go to, or the one given when
   joining. See ADR 33. Grades are read through
-  `sbs_classes()`, which also checks that both families show theirs. A tile
+  `sbs_classes()`, and there is no hiding them (ADR 35). A tile
   says it with `connection()`, and every I know them button is
   `knowButton()`. See ADR 27 to ADR 30.
 * **What moves a sit** calls `sbs_lock_sit()` before it reads the request,

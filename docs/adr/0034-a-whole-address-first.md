@@ -23,4 +23,7 @@ miles, so a school farther away looked as if it were not on the site.
 * Under the list, Farther away or not listed searches every school on the site
   by name, nearest first. Only when none is right does it ask where the school
   is, and then it is added as before.
+* PS 107, PS107, P.S. 107 and Public School 107 are one name, as are Middle
+  School and MS, or Saint and St. The search finds any of them, and adding one
+  that is there in the same town or ZIP code gives the one there.
 * Joining still asks for a ZIP code alone.

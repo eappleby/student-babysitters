@@ -507,6 +507,22 @@ test("anyone may join, and sees no students until someone approves them", async 
   assert.deepEqual([await find("x"), await find("%"), await find("no such school")], [[], [], []]);
   await w.db.exec("insert into schools (name, city, state, zip, pending) values ('Unseen Academy', 'Queens', 'NY', '11427', true)");
   assert.deepEqual(await find("unseen"), []);
+  // One school, however it is written.
+  await w.db.exec("insert into schools (name, city, state, zip, lat, lng) values ('P.S. 107', 'Brooklyn', 'NY', '11215', 40.67, -73.98), ('PS 1070', 'Brooklyn', 'NY', '11215', 40.671, -73.978), ('St. Ann''s School', 'Brooklyn', 'NY', '11201', 40.69, -73.99)");
+  for (const text of ["PS 107", "PS107", "ps107", "P.S. 107", "P.S.107", "P S 107", "PS #107", "Public School 107", "107"]) assert.equal((await find(text)).find((n) => /107/.test(n)), "P.S. 107", text);
+  assert.deepEqual(await find("PS 107 John W. Kimball"), ["P.S. 107"]);
+  // The other way around, whichever way the site has it.
+  for (const recorded of ["PS 107", "PS107", "Public School 107", "P.S. 107 John W. Kimball"]) {
+    await w.db.query("update schools set name = $1 where name like '%107' or name like '%Kimball'", [recorded]);
+    for (const text of ["PS 107", "PS107", "P.S. 107", "P.S.107", "Public School 107"]) assert.equal((await find(text))[0], recorded, text + " for " + recorded);
+  }
+  await w.db.exec("update schools set name = 'P.S. 107' where name like '%Kimball'");
+  await w.db.exec("insert into schools (name, city, state, zip, lat, lng) values ('Saint Mary HS', 'Brooklyn', 'NY', '11201', 40.69, -73.99)");
+  for (const text of ["St. Mary High School", "st mary", "Saint Mary", "St Mary H.S."]) assert.deepEqual(await find(text), ["Saint Mary HS"], text);
+  assert.deepEqual([await find("saint anns"), await find("Lincoln MS"), await find("lincoln midd")], [["St. Ann's School"], ["Lincoln Middle School"], ["Lincoln Middle School"]]);
+  const ps = (await w.one("select id from schools where name = 'P.S. 107'")).id;
+  for (const [school, city] of [["PS107", "Brooklyn"], ["Public School 107", "New York"]]) assert.equal((await finder.api("add_school", { school, city, state: "NY", school_zip: "11215" })).data.school.id, ps, "adding it again gives the one there");
+  assert.notEqual((await finder.api("add_school", { school: "PS 107", city: "Queens", state: "NY", school_zip: "11427" })).data.school.id, ps, "another town's is another school");
   const maple = schools.find((s) => s.name === "Maple Street School").id;
   const b = await join(w, "new@example.com", { school_id: maple });
   const me = (await b.get("/auth/me")).data.me;

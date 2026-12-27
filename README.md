@@ -230,6 +230,7 @@ Run `npm run live prune` after a push that fixes something, and
   search and request. Grades go up every summer, and a parent is asked to
   check them. A school a kid leaves is kept under Other schools. The list has
   the schools within 20 miles of home. Any other on the site is found by name,
+  with PS 107 and P.S. 107 taken as the same,
   and one that is not there can be added.
 * **Home.** A whole address, in its parts, filled in from what is typed. Kids
   and schools come after it.
