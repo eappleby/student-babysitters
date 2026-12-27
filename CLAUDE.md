@@ -504,7 +504,8 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   `sbs_classes()`, and there is no hiding them (ADR 35). A tile
   says it with `connection()`, or how far away they are when there is
   nothing closer to say (ADR 39). A grade names the reader's own kid
-  (Sibling in Hazel's grade) and not the school. Every I know them button is
+  and the school (Sibling in Hazel's grade at PS 107), and `fitTies()` says
+  Sibling at PS 107 where that does not fit. Every I know them button is
   `knowButton()`. See ADR 27 to ADR 30.
 * **What moves a sit** calls `sbs_lock_sit()` before it reads the request,
   and is sent the date and time its page showed, so a parent never agrees

@@ -358,10 +358,11 @@ const classSay = (tie) => tie.class.map((c) => "They also have " + graderOf(c.gr
 function siblingSay(s) {
   const sibling = s.tie.class.find((c) => c.grade !== s.grade);
   const c = sibling || s.tie.class[0];
-  if (!c) return "";
-  // The reader's own kid, by name. The school goes without saying: it is that kid's.
+  if (!c) return null;
+  // The reader's own kid, by name, and the school, since sitters come from many. Where that does not fit, the school alone.
   const mine = S.me.kids.filter((k) => k.grade === c.grade && k.school && k.school.id === c.school_id).map((k) => k.name);
-  return (sibling ? "Sibling in " : "In ") + (mine.length ? mine.join(" and ") : "your kid") + "'s grade";
+  const at = shortest(c.school);
+  return { long: (sibling ? "Sibling in " : "In ") + (mine.length ? mine.join(" and ") : "your kid") + "'s grade at " + at, short: (sibling ? "Sibling at " : "Goes to ") + at };
 }
 /** The ways a family is connected to the reader, the closest first. A grade is only ever what they say. */
 const tieLines = (tie, who) => [tie.known ? "You know " + who : tie.says ? who + " says they know you" : "", parentsSay(tie)]
@@ -388,11 +389,20 @@ const awaySay = (miles) => (miles < 1 ? "Less than a mile away" : "About " + plu
 function connection(s) {
   if (s.mine || S.me.by_link) return "";
   const known = parentsSay(s.tie, shortest);
-  const grade = known || s.tie.known ? "" : siblingSay(s);
+  const grade = known || s.tie.known ? null : siblingSay(s);
   // Everyone else is about so far away. A school in common says little more than that.
-  const says = known || grade || (s.away == null ? "" : awaySay(s.away));
-  return says ? '<p class="tile-tie">' + icon(known ? "handshake" : grade ? "schoolhouse" : "pin") + "<span>" + esc(says) + "</span></p>" : "";
+  const says = known || (grade ? grade.long : s.away == null ? "" : awaySay(s.away));
+  return says ? '<p class="tile-tie">' + icon(known ? "handshake" : grade ? "schoolhouse" : "pin") + "<span" + (grade ? ' data-long="' + esc(grade.long) + '" data-short="' + esc(grade.short) + '"' : "") + ">" + esc(says) + "</span></p>" : "";
 }
+
+/** A tile's line that is too long for it is said the short way. */
+function fitTies() {
+  for (const el of $$(".tile-tie [data-short]")) {
+    el.textContent = el.dataset.long;
+    if (el.scrollWidth > el.clientWidth) el.textContent = el.dataset.short;
+  }
+}
+window.addEventListener("resize", fitTies);
 
 /** Whether others may see the page, so that sharing it is any use. */
 const isShown = (s) => !s.paused && !s.hidden && s.grade <= 12;
@@ -1183,6 +1193,7 @@ async function sittersPage() {
     for (const b of $$("[data-chip]")) b.addEventListener("click", () => { CHIPS[b.dataset.chip][2](); draw('[data-chip="' + b.dataset.chip + '"]'); });
     $("#tally").textContent = plural(rows.length, "sitter", "sitters") + (more ? ", and " + plural(more, "Mother's Helper", "Mother's Helpers") + " if a parent will be home" : "");
     $("#rows").innerHTML = rows.map((s) => tile(s, { hours: d.hours, kids })).join("");
+    fitTies();
     $("#none").hidden = rows.length > 0 || !!problem;
     $("#none").innerHTML = all.length ? "No sitters match these filters."
       : q.day || q.where ? "Nobody fits that. Try another day, other hours or another address."
@@ -1378,7 +1389,6 @@ async function sitterPage(id, then) {
       '<div class="book-who" id="b-who" role="group" aria-label="Kids" hidden><div></div><p class="sub small max">Max ' + esc(s.max_kids) + "</p></div>" +
       (s.level === "helper" ? '<label class="check"><input type="checkbox" id="b-home"' + (q.home ? " checked" : "") + "><span>" + HOME_SAYS + "</span></label>" : "") +
       area + '<button type="button" class="btn primary" id="ask"' + (s.in_area === false ? " disabled" : "") + ">Request</button>" +
-      '<p class="book-sum" id="b-sum" role="status"></p>' +
       (s.my_request ? '<a class="btn" href="/bookings/' + esc(s.my_request) + '">Open your request</a>' : "") +
       '<button type="button" class="btn" id="msg">Message ' + esc(parentOf(s.first_name, s.parent_is)) + "</button>" +
       '<p class="sub small center">' + esc(parentOf(s.first_name, s.parent_is)) + ", " + esc(who) + ", answers messages" + (S.me.by_link && !s.parent.by_link ? " and has to confirm you before accepting a request" : "") + "</p>";
@@ -1466,7 +1476,6 @@ async function sitterPage(id, then) {
         const many = kids > 1 ? " for " + kids + " kids" : "";
         $("#b-price").textContent = "$" + (hours ? Math.round(price * hours) : price);
         $("#b-unit").textContent = hours ? "total" : "an hour" + many;
-        $("#b-sum").textContent = hours ? "$" + price + " an hour" + many + ", " + fmtHours(hours) : "";
       };
       function setDay(day, fromPage) {
         pick.day = day;
@@ -2897,6 +2906,7 @@ function show(view) {
   document.title = view.title ? view.title + ", Student Babysitters" : "Student Babysitters";
   main.innerHTML = view.html;
   if (view.bind) view.bind();
+  fitTies();
 }
 
 const ROUTES = [

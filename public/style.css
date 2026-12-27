@@ -439,8 +439,6 @@ form .actions { margin-top: 20px; }
 .book .btn { width: 100%; margin-top: 12px; }
 .book .btn.primary { margin-top: 16px; }
 .book .btn + .sub { margin-top: 10px; }
-.book-sum { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
-.book-sum:empty { display: none; }
 .book-who { margin-top: 8px; padding: 4px 16px 12px; border: 1px solid var(--edge); border-radius: 12px; }
 .bill { border: 1px solid var(--line); border-radius: 16px; padding: 4px 18px; margin-bottom: 20px; }
 .bill div { display: flex; justify-content: space-between; gap: 20px; padding: 11px 0; }
