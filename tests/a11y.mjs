@@ -64,7 +64,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click(".hero-card a[href='/demo']");
   await page.waitForSelector(".tile");
   await check("demo-sitters");
-  await page.click(".tile h2 a >> text=Theo");
+  await page.click(".tile-top a >> text=Theo");
   await page.waitForSelector("#cal button:not([disabled])");
   await check("demo-sitter");
   await page.click("#b-day");
@@ -208,7 +208,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.waitForSelector("dialog[open]");
   await check("search-filters");
   await page.click("#f-clear");
-  await page.click(".tile h2 a >> text=Leo");
+  await page.click(".tile-top a >> text=Leo");
   await page.waitForSelector(".book");
   await check("sitter");
   await page.click("#b-day");
@@ -239,7 +239,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await page.keyboard.press("Escape");
   }
   await open("/sitters");
-  await page.click(".tile h2 a >> text=Leo");
+  await page.click(".tile-top a >> text=Leo");
   await page.waitForSelector(".book");
   await page.click("#msg");
   await page.waitForSelector("dialog[open]");
@@ -289,6 +289,12 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await open("/sitters");
   await part("who");
   await check("search-own-kids");
+  await open("/account");
+  await page.waitForSelector("[data-grade]");
+  await page.selectOption("[data-grade]", "3");
+  await check("account-grades");
+  await open("/classmates");
+  await check("classmates");
   await open("/sitters?parent=dana");
   await check("search-parent");
   await open("/account");
@@ -363,7 +369,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await check("availability-set");
   // Dana asks for a referral and shares Leo's link.
   await open("/family");
-  await page.click(".tile h2 a >> text=Leo");
+  await page.click(".tile-top a >> text=Leo");
   await page.waitForSelector("#ask-ref");
   await check("sitter-own");
   await page.click("#ask-ref");

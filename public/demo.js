@@ -45,6 +45,12 @@ adult("Joan", "Joan Whitaker", 75, [HIGH], "Hannah");
 adult("Wei", "Wei Zhang", 14, [MIDDLE, HIGH], "Priya");
 const ME = people.Alex;
 const KNOWN = new Set([people.Priya.id, people.Hannah.id]);
+// Who the families Alex knows also know, and the grades their kids are in at each school.
+const FRIENDS = { Priya: ["Marcus", "Leah"], Hannah: ["Leah"] };
+const GRADES = { Alex: { [ELEMENTARY.id]: [2], [MIDDLE.id]: [7] }, Priya: { [ELEMENTARY.id]: [2] }, Hannah: { [ELEMENTARY.id]: [1] }, Tomas: { [MIDDLE.id]: [7, 8] }, Wei: { [MIDDLE.id]: [7] }, Marcus: { [MIDDLE.id]: [6] } };
+const keyOf = (a) => Object.keys(people).find((k) => people[k] === a);
+const tieOf = (a) => ({ known: KNOWN.has(a.id), friends: a === ME ? [] : Object.keys(FRIENDS).filter((k) => KNOWN.has(people[k].id) && FRIENDS[k].includes(keyOf(a))).map((k) => personOf(people[k])),
+  class: a === ME ? [] : ME.schools.flatMap((s) => ((GRADES[keyOf(a)] || {})[s.id] || []).filter((g) => (GRADES.Alex[s.id] || []).includes(g)).map((grade) => ({ school_id: s.id, school: s.name, grade }))) });
 // As on the site, a last name and the schools not shared stay back until the two families have something to do with each other.
 const openTo = (a) => a === ME || KNOWN.has(a.id) || requests.some((r) => (r.from === ME && r.to === a && r.status === "accepted") || (r.from === a && r.to === ME));
 const nameOf = (a) => (openTo(a) ? a.name : a.name.replace(/^(\S+).*\s(\S)\S*$/, "$1 $2."));
@@ -52,7 +58,7 @@ const schoolsOf = (a) => a.schools.filter((x) => openTo(a) || ME.schools.include
 const personOf = (a) => ({ id: a.id, name: nameOf(a), by_link: false });
 const byId = (key) => Object.values(people).find((a) => a.id === key);
 
-const me = { zip: "", role: "family", email: "alex@example.com", phone: ME.phone, start: null, notify: true, address: HOME, by_link: false, located: true, welcomed: true, owner: true, agreed: true, partner: null, kids: [] };
+const me = { zip: "", role: "family", email: "alex@example.com", phone: ME.phone, start: null, notify: true, address: HOME, by_link: false, located: true, welcomed: true, owner: true, agreed: true, partner: null, show_grades: true, kids: [] };
 const blocked = new Set();
 // The house info Alex keeps, and what other families do.
 let house = { contact: "Ruth next door, 555 555 0150", wifi: "Cedar Guest", wifi_password: "pancakes", health: "Sam is allergic to peanuts. The epinephrine pen is on top of the fridge.", routine: "Pasta at 6. Teeth, two books, lights out at 8.", other: "" };
@@ -125,7 +131,7 @@ const byNew = (a, b) => b.at.localeCompare(a.at);
 function card(s) {
   const recs = [...s.recs].sort(byNew);
   const q = recs.find((r) => r.relation === "hired" && r.note);
-  return copy({ id: s.id, ages: s.ages, mine: s.parent === ME, rate: s.rate, recs: recs.length, sits: s.sits, about: s.about, color: s.color, draft: s.draft, grade: s.grade, helps: s.helps, known: KNOWN.has(s.parent.id), level: s.level,
+  return copy({ id: s.id, ages: s.ages, mine: s.parent === ME, rate: s.rate, recs: recs.length, sits: s.sits, about: s.about, color: s.color, draft: s.draft, grade: s.grade, helps: s.helps, known: KNOWN.has(s.parent.id), tie: tieOf(s.parent), level: s.level,
     quote: q ? { name: nameOf(q.author), note: q.note, relation: q.relation } : null, saved: saved.has(s.id), avatar: s.avatar, hidden: s.hidden, parent: personOf(s.parent), second: s.second || "", paused: s.paused, repeat: s.repeat, skills: s.skills,
     schools: schoolsOf(s.parent), families: s.families, max_kids: s.max_kids, pronouns: s.pronouns, training: s.training, max_hours: s.max_hours, parent_is: s.parent_is, first_name: s.first_name, needs_ride: s.needs_ride,
     rate_extra: s.rate_extra, training_on: s.training_on, training_other: s.training_other });
@@ -187,7 +193,7 @@ const HANDLE = {
       if (hours !== null && hours > s.max_hours) return false;
       return !p.day || !!free(s, p.day, p.start, p.end);
     });
-    return { kids, hours, sitters: rows.map((s) => {
+    return { kids, hours, to_know: 0, sitters: rows.map((s) => {
       const price = s.rate + s.rate_extra * (kids - 1);
       return { ...card(s), free: p.day ? free(s, p.day, p.start, p.end) : null, price, total: hours === null ? null : Math.round(price * hours) };
     }) };
@@ -216,7 +222,7 @@ const HANDLE = {
     return { unread: unread(), request: { id: r.id, ...faceOf(r), ...who, day: r.day, start: r.start, end: r.end, who: r.who, kids: r.kids, pets: r.pets, rate: r.rate, status: r.status, phone: r.status === "accepted" ? byId(who.other.id).phone : null,
       note: t.messages.length && t.messages[0].by === t.from ? t.messages[0].body : "", needs_ride: r.sitter ? r.sitter.needs_ride : null, level: r.sitter ? r.sitter.level : null,
       blocked: blocked.has(who.other.id), writable: ["sent", "accepted"].includes(r.status) && !blocked.has(who.other.id), change: r.change ? { mine: r.change.by === ME, day: r.change.day, start: r.change.start, end: r.change.end } : null,
-      area: "Fairview, NY", sit: r.day && (r.from === ME || r.status === "accepted") ? { address: r.address, note: r.note, house: copy(r.from === ME ? { ...house, kids: kidsSay(r) } : THEIRS) } : null, dates: r.series ? together(r).map((x) => ({ id: x.id, day: x.day, start: x.start, end: x.end, status: x.status })) : [], confirmed: false, parent_is: r.sitter && who.asked ? r.sitter.parent_is : null, hire_again: r.hire_again, parent_home: r.parent_home, feedback_note: r.feedback_note } };
+      tie: { ...tieOf(other(r)), says: r.from !== ME && !!r.says }, area: "Fairview, NY", sit: r.day && (r.from === ME || r.status === "accepted") ? { address: r.address, note: r.note, house: copy(r.from === ME ? { ...house, kids: kidsSay(r) } : THEIRS) } : null, dates: r.series ? together(r).map((x) => ({ id: x.id, day: x.day, start: x.start, end: x.end, status: x.status })) : [], confirmed: false, parent_is: r.sitter && who.asked ? r.sitter.parent_is : null, hire_again: r.hire_again, parent_home: r.parent_home, feedback_note: r.feedback_note } };
   },
   send_request(p) {
     const s = find(p.sitter_id);
@@ -337,7 +343,7 @@ const HANDLE = {
   member(p) {
     const a = byId(p.id);
     if (!a) throw new No("That is no longer here.", 404);
-    return { member: { ...personOf(a), me: a === ME, known: KNOWN.has(a.id), blocked: blocked.has(a.id), trusted: KNOWN.has(a.id), since: a.since, schools: copy(schoolsOf(a)), invited_by: [{ id: people[a.by].id, name: nameOf(people[a.by]), approved: false }],
+    return { member: { ...personOf(a), tie: tieOf(a), me: a === ME, known: KNOWN.has(a.id), blocked: blocked.has(a.id), trusted: KNOWN.has(a.id), since: a.since, schools: copy(schoolsOf(a)), invited_by: [{ id: people[a.by].id, name: nameOf(people[a.by]), approved: false }],
       sitters: sitters.filter((s) => s.parent === a && !s.draft && !s.paused && !blocked.has(a.id)).map(card) } };
   },
   people: () => ({ left: 20, known: [...KNOWN].map((k) => ({ id: k, name: nameOf(byId(k)), sitters: sitters.filter((s) => s.parent.id === k).length })),
@@ -378,12 +384,13 @@ const HANDLE = {
   schools: () => ({ schools: copy([MIDDLE, ELEMENTARY, HIGH]) }),
   standing: () => ({ schools: [] }),
   suggest: (p) => ({ suggestions: ["24 Cedar Lane, Fairview", "8 Orchard Street, Fairview", "310 Lake Avenue, Fairview"].filter((x) => x.toLowerCase().includes(String(p.text || "").toLowerCase())), from: "demo" }),
+  classmates: () => ({ people: Object.values(people).filter((a) => a !== ME && !blocked.has(a.id) && tieOf(a).class.length).map((a) => ({ ...personOf(a), second: "", known: KNOWN.has(a.id), trusted: KNOWN.has(a.id), class: tieOf(a).class })) }),
   know(p) { KNOWN[p.on ? "add" : "delete"](p.id); return {}; },
   drop_referral(p) { for (const s of sitters) if (s.parent === ME) s.recs = s.recs.filter((r) => r.id !== p.id); return {}; },
 };
 
 const whoAmI = () => copy({ ...me, id: ME.id, name: ME.name, login: me.email, called: ME.name, blocked: [...blocked].map((k) => ({ id: k, name: nameOf(byId(k)) })), unread: unread(),
-  schools: ME.schools.map((x) => ({ ...x, pending: false })), sitters: sitters.filter((s) => s.parent === ME).length });
+  schools: ME.schools.map((x) => ({ ...x, pending: false, grades: GRADES.Alex[x.id] || [] })), sitters: sitters.filter((s) => s.parent === ME).length });
 
 /** Answers what app.js would have sent to the site, as { status, data }. */
 window.studentBabysittersDemo = async (path, body) => {

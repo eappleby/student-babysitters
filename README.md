@@ -240,8 +240,11 @@ Run `npm run live prune` after a push that fixes something, and
   has to agree. One that repeats is canceled and sent again until then.
 * **Kids.** First name, birth month and year, saved once. The ones who usually
   need a sitter are chosen in every search and request.
-* **Parents by name.** Find a sitter also searches by a parent's name, and
-  each tile names the parents and the schools in common.
+* **How you know them.** Find a sitter is grouped: families you know, friends of
+  families you know, the same grade, the same school, others nearby. A request
+  tells the sitter's parent the same. Who you know lists parents in your kids'
+  grades.
+* **Parents by name.** Find a sitter also searches by a parent's name.
 * **A school at a time.** Admin, Waitlist approves everyone at a school.
 * **House info.** Emergency contacts, wifi, allergies, bedtime
   and anything else, written once and shown with every booking. The

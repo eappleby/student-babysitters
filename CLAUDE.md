@@ -202,7 +202,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 26.
+See ADR 8 to ADR 27.
 
 ## Architecture
 
@@ -471,6 +471,12 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   never goes to another member. `groupOf()` in app.js and demo.js must agree
   with `sbs_age_group()`. In the pages, count kids with `whoOf()`, never
   `q.who`, which holds only the others.
+* **How two families are connected is `sbs_tie(p_me, p_other)`**, always from
+  the reader's side. A friend of a friend counts only connections both sides
+  made, `sbs_circle()`. One family's claim is shown to nobody but the family
+  it asks to hire from. Grades are `account_schools.class_years`, read
+  through `sbs_classes()`, which also checks that both families show theirs.
+  See ADR 27.
 * **A search by a parent's name** goes through `sbs_is_named()`, which never
   finds a last name that is half typed. See ADR 26.
 * **What moves a sit** calls `sbs_lock_sit()` before it reads the request,

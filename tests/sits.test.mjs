@@ -563,3 +563,71 @@ test("the admin lets in the families of a school together", async () => {
   assert.deepEqual(w.outbox.slice(sent).map((m) => m.to).sort(), ["one@example.com", "two@example.com"]);
   assert.equal((await admin.api("admin_approve", { ids: ids.slice(0, 2) })).status, 404, "once each");
 });
+
+test("families are connected by what both of them say, or by a grade, seen from the reader's side", async () => {
+  const { w, dana, priya, marcus, hannah, leah, leo, ok } = await scene();
+  await w.db.exec("delete from invitations; delete from connections");
+  const idOf = async (n) => (await w.one("select id from accounts where email = $1", [n + "@example.com"])).id;
+  const id = Object.fromEntries(await Promise.all(["dana", "priya", "marcus", "hannah", "leah"].map(async (n) => [n, await idOf(n)])));
+  const tie = async (b, other) => (await ok(b, "member", { id: id[other] })).member.tie;
+  const know = (b, other, on = true) => ok(b, "know", { id: id[other], on });
+  assert.deepEqual(await tie(priya, "dana"), { known: false, friends: [], class: [] });
+
+  // One side's word changes only what that side sees.
+  await know(priya, "leah");
+  assert.equal((await tie(priya, "leah")).known, true);
+  assert.equal((await tie(leah, "priya")).known, false);
+  await know(leah, "dana");
+  await know(dana, "leah");
+  assert.deepEqual((await tie(priya, "dana")).friends, [], "Leah has not said she knows Priya");
+  assert.deepEqual((await tie(dana, "priya")).friends, []);
+  await know(leah, "priya");
+  assert.deepEqual((await tie(priya, "dana")).friends.map((x) => x.id), [id.leah]);
+  assert.deepEqual((await tie(dana, "priya")).friends.map((x) => x.id), [id.leah], "and the same from the other side");
+  assert.deepEqual((await tie(marcus, "dana")).friends, [], "nobody else is told");
+  await ok(leah, "block", { id: id.dana, on: true });
+  assert.deepEqual((await tie(priya, "dana")).friends, []);
+  await ok(leah, "block", { id: id.dana, on: false });
+
+  // A request tells the sitter's parent that they are said to be known, and not the one asking.
+  await know(priya, "dana");
+  const { id: sit } = await ok(priya, "send_request", { sitter_id: leo, day: saturday(), start: "12:00", end: "15:00", who: { school: 1 } });
+  assert.deepEqual([(await ok(dana, "request", { id: sit })).request.tie.says, (await ok(dana, "request", { id: sit })).request.tie.known], [true, false]);
+  assert.equal((await ok(priya, "request", { id: sit })).request.tie.says, false);
+
+  // The same grade at the same school, once both have said so.
+  const maple = (await w.one("select id from schools where name = 'Maple Street School'")).id;
+  const grade = async (b, grades, more = {}) => { const { me } = (await b.get("/auth/me")).data; return b.api("update_account", { name: me.name, address: "11215", school_ids: me.schools.map((x) => x.id), grades: { [maple]: grades }, ...more }); };
+  await grade(hannah, [3, 0]);
+  assert.deepEqual((await ok(hannah, "classmates")).people, []);
+  await grade(priya, [3, 5]);
+  const [mate] = (await ok(hannah, "classmates")).people;
+  assert.deepEqual([mate.id, mate.class.map((c) => [c.school, c.grade])], [id.priya, [["Maple Street School", 3]]]);
+  assert.match(mate.name, /^Priya \w\.$/, "a last name stays held back");
+  assert.doesNotMatch(JSON.stringify(mate), /"grade":5/, "nor any grade that is not shared");
+  assert.deepEqual((await tie(marcus, "priya")).class, []);
+  // Saving a profile without a word on grades keeps them, and each year they move up.
+  await grade(hannah, [3, 0], { grades: undefined });
+  assert.deepEqual((await hannah.get("/auth/me")).data.me.schools.find((x) => x.id === maple).grades, [0, 3]);
+  await grade(hannah, [3, 0], { show_grades: false });
+  assert.deepEqual([(await ok(hannah, "classmates")).people, (await ok(priya, "classmates")).people], [[], []], "hidden both ways");
+  await grade(hannah, [3], { show_grades: true });
+  // Nobody can go through a school grade by grade.
+  let last;
+  for (const g of [1, 2, 4, 6, 7, 8, 9, 10, 11]) last = await grade(hannah, [g]);
+  assert.equal(last.data.reason, "grades");
+});
+
+test("being let in by the admin is not knowing them", async () => {
+  const w = await makeWorld();
+  await w.db.query("insert into accounts (email, name, by_link, welcomed_at) values ('new.one@example.com', 'New One', true, now())");
+  const { id } = await w.one("select id from accounts where email = 'new.one@example.com'");
+  const admin = w.browser();
+  await admin.signIn(ADMIN_EMAIL);
+  const evan = (await admin.get("/auth/me")).data.me.id;
+  await admin.api("admin_approve", { id });
+  const them = w.browser();
+  await them.signIn("new.one@example.com");
+  assert.equal((await them.api("member", { id: evan })).data.member.known, false);
+  assert.equal((await admin.api("member", { id })).data.member.known, false);
+});

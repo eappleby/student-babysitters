@@ -360,11 +360,11 @@ form .actions { margin-top: 20px; }
 .tile-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .heart + .tile-head .tile-top { padding-right: 40px; }
 .tile-top strong { white-space: nowrap; }
-.tile h2 { font-size: 1.125rem; }
-.tile h2 a { color: var(--ink); text-decoration: none; }
-.tile h2 a::after { content: ""; position: absolute; inset: 0; border-radius: 20px; }
-.tile h2 a:focus-visible { outline: none; }
-.tile h2 a:focus-visible::after { outline: 3px solid var(--teal-deep); outline-offset: 2px; }
+.tile h2, .tile h3 { font-size: 1.125rem; }
+.tile h2 a, .tile h3 a { color: var(--ink); text-decoration: none; }
+.tile h2 a::after, .tile h3 a::after { content: ""; position: absolute; inset: 0; border-radius: 20px; }
+.tile h2 a:focus-visible, .tile h3 a:focus-visible { outline: none; }
+.tile h2 a:focus-visible::after, .tile h3 a:focus-visible::after { outline: 3px solid var(--teal-deep); outline-offset: 2px; }
 .tile-sub { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tile-words { margin-top: 16px; }
 .clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
@@ -377,7 +377,16 @@ form .actions { margin-top: 20px; }
 .heart .icon { width: 26px; height: 26px; }
 .heart:hover { background: var(--wash); }
 .heart[aria-pressed="true"] .icon, .save[aria-pressed="true"] .icon { fill: var(--heart); stroke: var(--heart); }
-.tile-price { margin-top: 6px; }
+.tile-price { display: flex; align-items: center; gap: 6px; margin-top: 6px; min-height: 48px; }
+.tile-price .linkish { position: relative; z-index: 1; margin-left: auto; font-size: 0.875rem; }
+.near + .near { margin-top: 36px; }
+.near > h2 { margin-bottom: 14px; }
+.to-know { margin-top: 20px; }
+.tie { margin-top: 8px; }
+.grades { display: flex; flex-wrap: wrap; gap: 8px; flex-basis: 100%; }
+.grades select { width: auto; }
+.grades .chip .icon { width: 16px; height: 16px; }
+.check small { display: block; color: var(--ink-2); font-weight: 400; }
 .tile-price strong { text-decoration: underline; text-underline-offset: 3px; }
 .tile-price span { color: var(--ink-2); }
 .tile-foot { position: relative; z-index: 1; margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; }
