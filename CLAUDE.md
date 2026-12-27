@@ -200,7 +200,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 31.
+See ADR 8 to ADR 32.
 
 ## Architecture
 
@@ -344,8 +344,8 @@ has a case for each rule. Add a case with any new rule.
 * `sbs_over()` says a sit is past. One that is cannot be canceled or
   accepted. A request's `who` and `pets` are counts by name, read by
   `sbs_counts()`, and `who` may hold only ages the sitter watches.
-* `sbs_hired()` gives a member their own accepted requests and nobody
-  else's. `open` says whether that sitter's page can still be seen.
+* `sbs_sits()` gives a member the accepted sits they are part of, hiring or as
+  the sitter's parent, and nobody else's.
 * A sitter's `travel_miles`, `zips` and `hours` go to their own parent
   only, through `sbs_family()`. `sbs_card()` holds none of them. Other
   members get `in_area`, true or false, and `calendar`, the free dates
@@ -422,8 +422,8 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   unchanged and loaded on this page alone. Evan asked for it by name. It
   needs no jQuery, and its look is ours, at the end of `style.css`. A new
   version is a new file with its number in the name.
-* `hiredPage()` is Sitters hired. `calendar()` takes `from`, `faces` and
-  `onMonth` for it.
+* `sitsCalendar()` draws the calendar on Bookings and on a sitter's `/hired/ID`.
+  `calendar()` takes `from`, `faces` and `onMonth` for it. See ADR 32.
 * A sitter's page opens with a small avatar, the name and Save, then four
   numbers and the calendar, then rows with icons, ages as colored tiles,
   training as tags, referrals and More. Beside it a card stays in

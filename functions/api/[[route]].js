@@ -43,7 +43,7 @@ const ACTIONS = new Map(Object.entries({
   request: "sbs_request",
   talks: "sbs_talks",
   talk: "sbs_talk",
-  hired: "sbs_hired",
+  sits: "sbs_sits",
   send_request: "sbs_send_request",
   decide_request: "sbs_decide_request",
   cancel_request: "sbs_cancel_request",

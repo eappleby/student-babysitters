@@ -85,7 +85,7 @@ export function letter(env, site, m) {
         html: page(site, [from + " would like to be a lead for " + esc(school) + "."], "Accept or decline", "/admin/waitlist") };
     case "lead":
       return { to, subject: "You are a lead for " + school,
-        html: page(site, [from + " made you a lead for " + esc(school) + ". You can help get the word out, and invite up to 100 parents a day."], "Invite parents", "/parents") };
+        html: page(site, [from + " made you a lead for " + esc(school) + ". You can help get the word out, and invite up to 100 parents a day."], "Invite parents", "/parents/invitations") };
     case "referral":
       return { to, subject: subjectFrom + " would like a referral for " + about,
         html: page(site, [from + " would like you to write a few words about " + sitter + ", who babysits."], "Write a referral",

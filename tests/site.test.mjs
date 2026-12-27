@@ -814,10 +814,10 @@ test("a sitter's page is filled in a step at a time and shows only once publishe
   assert.equal((await priya.api("save_sitter", { id, rate: "" })).data.reason, "rate");
 });
 
-test("a member sees every sit they hired for, and only theirs", async () => {
+test("a member sees every sit they are part of, and only theirs", async () => {
   const w = await makeWorld();
   const priya = await signedIn(w, "priya@example.com");
-  const sits = (await priya.api("hired")).data.sits;
+  const sits = (await priya.api("sits")).data.sits;
   assert.deepEqual([...new Set(sits.map((x) => x.sitter))].sort(), ["Leo", "Maya", "Nora"]);
   assert.deepEqual(sits.map((x) => x.day), sits.map((x) => x.day).sort().reverse(), "newest first");
   assert.doesNotMatch(JSON.stringify(sits), /example\.com|555/);
@@ -825,11 +825,13 @@ test("a member sees every sit they hired for, and only theirs", async () => {
   assert.equal((await priya.api("sitter", { id: leo })).data.sitter.hired, sits.filter((x) => x.sitter_id === leo).length);
   // A sitter who is paused stays in the history, without a page to open.
   await w.db.query("update sitters set paused = true where id = $1", [leo]);
-  const again = (await priya.api("hired")).data.sits.filter((x) => x.sitter_id === leo);
+  const again = (await priya.api("sits")).data.sits.filter((x) => x.sitter_id === leo);
   assert.ok(again.length && again.every((x) => x.open === false));
-  // Being asked is not hiring.
+  assert.ok(sits.every((x) => x.asked), "she hired for all of them");
+  // Leah hires nobody. Hers are Nora's.
   const leah = await signedIn(w, "leah@example.com");
-  assert.deepEqual((await leah.api("hired")).data.sits, []);
+  const hers = (await leah.api("sits")).data.sits;
+  assert.ok(hers.length && hers.every((x) => !x.asked && x.sitter === "Nora"));
 });
 
 test("a request says who the kids are and what animals there are, and the past stays as it was", async () => {

@@ -71,7 +71,7 @@ test("the demo's answers have the shape of the real ones", async () => {
 
   const [f, g] = [await real("family"), await fake("family")];
   same("family", f.sitters[0], g.sitters[0]);
-  same("hired", (await real("hired")).sits[0], (await fake("hired")).sits[0]);
+  same("sits", (await real("sits")).sits[0], (await fake("sits")).sits[0]);
   const [k, l] = [(await real("member", { id: s.parent.id })).member, (await fake("member", { id: t.parent.id })).member];
   same("a member", k, l);
   same("who invited them", k.invited_by[0], l.invited_by[0]);

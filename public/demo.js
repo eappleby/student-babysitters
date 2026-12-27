@@ -337,7 +337,7 @@ const HANDLE = {
     return {};
   },
   unrecommend(p) { const s = find(p.sitter_id); s.recs = s.recs.filter((r) => r.author !== ME); return {}; },
-  hired: () => ({ sits: requests.filter((r) => r.from === ME && r.status === "accepted").sort((a, b) => b.day.localeCompare(a.day)).map((r) => ({ id: r.id, ...faceOf(r), day: r.day, start: r.start, end: r.end, kids: r.kids, rate: r.rate, open: true })) }),
+  sits: () => ({ sits: requests.filter((r) => r.status === "accepted").sort((a, b) => b.day.localeCompare(a.day)).map((r) => ({ id: r.id, asked: r.from === ME, ...faceOf(r), day: r.day, start: r.start, end: r.end, kids: r.kids, rate: r.rate, open: true })) }),
   member(p) {
     const a = byId(p.id);
     if (!a) throw new No("That is no longer here.", 404);

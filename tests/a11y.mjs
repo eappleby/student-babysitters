@@ -267,7 +267,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.waitForSelector("#feedback");
   await check("booking-past");
   if (await page.$("[data-do=cancel]")) problems.push(size + ": a past sit can be canceled");
-  await open("/invites");
+  await open("/parents/invitations");
   await check("invites");
   await open("/saved");
   await check("saved");
@@ -289,7 +289,9 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.waitForSelector("[data-grade]");
   await page.selectOption("[data-grade]", "3");
   await check("account-grades");
-  await open("/classmates");
+  await open("/parents");
+  await check("parents");
+  await open("/parents/grades");
   await check("classmates");
   await open("/account");
   await check("account");
@@ -333,8 +335,11 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.waitForSelector(".mark.wait");
   await check("family-draft");
   await open("/hired");
-  await check("hired");
-  await page.click(".hires a >> text=Nora");
+  await page.waitForSelector("#pane-calendar .day.busy");
+  await check("bookings-calendar");
+  await page.click("#month a >> nth=0");
+  await page.click("dl a[href*='/sitters/']");
+  await page.click("a[href*='/hired/']");
   await page.waitForSelector(".day.busy");
   await check("hired-one");
   await as("dana@example.com");
@@ -396,10 +401,10 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.fill("dialog textarea", "Is Leo free on Sundays?");
   await page.click("dialog button[type=submit]");
   await page.waitForSelector("#talk .msg");
-  await open("/invites");
+  await open("/parents/invitations");
   await check("invites-guest");
   await as("dana@example.com");
-  await open("/invites");
+  await open("/parents/invitations");
   await check("invites-came");
   await open("/bookings");
   await page.waitForSelector("[data-confirm]");
@@ -414,7 +419,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click("dialog button[type=submit]");
   await page.waitForSelector("[data-confirm]", { state: "detached" });
   await as("priya@example.com");
-  await open("/invites");
+  await open("/parents/invitations");
   await page.click(".names a >> text=Dana Rivera");
   await page.waitForSelector("main h1 >> text=Dana Rivera");
   await check("member");

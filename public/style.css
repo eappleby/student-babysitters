@@ -271,14 +271,11 @@ form .actions { margin-top: 20px; }
 .ava.tiny svg { padding: 8%; }
 
 /* The sitters someone has hired */
-.hires a, .hire { display: flex; align-items: center; gap: 14px; color: var(--ink); text-decoration: none; }
-.hires a { padding: 12px; border-radius: 16px; }
-.hires a:hover, .hires a[aria-current] { background: var(--wash); }
-.hires strong, .hires span span, .hire strong, .hire span span { display: block; }
-.hires span span, .hire span span { color: var(--ink-2); }
+.hire { display: flex; align-items: center; gap: 14px; color: var(--ink); text-decoration: none; }
+.hire strong, .hire span span { display: block; }
+.hire span span { color: var(--ink-2); font-weight: 400; }
 .ava.all { display: flex; align-items: center; justify-content: center; background: var(--wash); }
 .ava.all svg { width: 24px; height: 24px; padding: 0; }
-.hires a[aria-current] .ava.all { background: #fff; }
 .hire { min-height: 48px; }
 .hire .ava { width: 40px; border-radius: 12px; }
 
@@ -485,7 +482,7 @@ form .actions { margin-top: 20px; }
 .thread a { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; padding: 16px 0; color: var(--ink); text-decoration: none; }
 .thread-text { min-width: 0; }
 .thread-text > span { display: block; }
-.thread-when { font-weight: 600; }
+.thread-when { color: var(--ink-2); }
 .thread a:hover .thread-title { text-decoration: underline; }
 .thread-title { font-weight: 700; font-size: 1.0625rem; }
 .thread-preview { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -499,6 +496,7 @@ form .actions { margin-top: 20px; }
 .msg small { display: block; color: var(--ink-2); font-size: 0.875rem; margin-top: 4px; }
 .about-line { align-self: center; margin-top: 10px; color: var(--ink-2); font-size: 0.9375rem; text-align: center; }
 .chat { max-width: 720px; margin: 0 auto; }
+.narrow-only { display: none !important; }
 .narrow { max-width: 720px; }
 .lists > .block:first-child { margin-top: 0; }
 .talk-bookings { margin-bottom: 24px; }
@@ -552,6 +550,7 @@ td .btn { padding: 0 14px; }
   .wide-only { display: none !important; }
   .brand { font-size: 1.0625rem; }
   .menu { margin-left: 2px; }
+  .narrow-only { display: flex !important; }
   .top-in { gap: 8px; }
   .me { width: 48px; padding: 0; border: 0; justify-content: center; }
   .me .icon { display: none; }
@@ -589,7 +588,8 @@ td .btn { padding: 0 14px; }
 @media (max-width: 759px) {
   .thread a { grid-template-columns: 56px minmax(0, 1fr); align-items: start; }
   .thread .mark:not(.new), .thread-at { grid-column: 2; justify-self: start; }
-  .tabs button { padding: 0 12px; }
+  .tabs { gap: 0; }
+  .tabs button, .tabs a { padding: 0 9px; }
   .choices:not(.small) .choice-in { flex-direction: row; align-items: center; }
   .choices:not(.small) .choice-pic { flex: none; width: 88px; height: 88px; }
   .choices:not(.small) .choice-pic svg { width: 68px; height: 68px; }

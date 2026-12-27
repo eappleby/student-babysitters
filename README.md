@@ -55,8 +55,8 @@ sends. Nothing else needs to be installed. The data resets when it stops.
   their schools and parents they know, or only parents they know.
 * **Adding a sitter** goes a step at a time with picture buttons. After
   the name, kind, kids and price, steps can be skipped, and the page stays a draft until it is published.
-* **Sitters hired.** Everyone a member has hired, with a calendar of every
-  sit or of one sitter's.
+* **Calendar.** Bookings has a calendar of every sit, hired for or by a student
+  of theirs. A sitter's page leads to when that one was hired.
 * **Where a sitter goes.** How far from home, in miles, or a list of ZIP
   codes. Other parents never see either. A search only tells
   them whether the sitter comes to their address.
