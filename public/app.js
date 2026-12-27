@@ -1317,7 +1317,7 @@ async function sitterPage(id, then) {
       row("clock", "Up to " + fmtHours(s.max_hours) + " at a time", getsHome(s)) +
       row("one", '<span class="names">' + person(s.parent) + "</span> is " + esc(parentOf(s.first_name, s.parent_is)),
         (s.mine || S.me.by_link ? [] : tieLines({ ...s.tie, known: false }, who)).concat(s.second ? "With " + s.second : []).map(esc).join("<br>"), s.mine ? "" : knowButton(s.parent, s.tie)) +
-      (s.hired ? row("clock", '<span class="names"><a href="/hired/' + esc(s.id) + '">You hired ' + esc(s.first_name) + " " + (s.hired === 1 ? "once" : s.hired === 2 ? "twice" : s.hired + " times") + "</a></span>", "") : "") +
+      (s.hired ? row("clock", '<span class="names"><a href="/hired/' + esc(s.id) + '">You hired ' + esc(s.first_name) + "</a></span> " + plural(s.hired, "time", "times"), "") : "") +
       "</ul>" + (s.about ? '<p class="prose">' + esc(s.about) + "</p>" : "") +
       (s.ages.length ? '<section class="block"><h2>Ages</h2><ul class="ages">' + Object.keys(WHO).filter((k) => s.ages.includes(k)).map((k) =>
         '<li class="age-' + k + '">' + pic(k) + "<strong>" + WHO[k][0] + "</strong><span>" + WHO[k][1] + "</span></li>").join("") + "</ul></section>" : "") +
