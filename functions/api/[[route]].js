@@ -13,7 +13,7 @@
 
 import { clearCookies, configured, dropLogins, forget, json, readBody, rpc, sameOrigin, whoIs } from "../_auth.js";
 import { deliverAll } from "../_mail.js";
-import { placeFor, suggest, zipPoint } from "../_geo.js";
+import { areaOf, placeFor, suggest, zipPoint } from "../_geo.js";
 
 const ACTIONS = new Map(Object.entries({
   update_account: "sbs_update_account",
@@ -174,6 +174,11 @@ export async function onRequest(context) {
       return json({ error: SAY[place.reason] || "That could not be done.", reason: place.reason }, STATUS[place.reason] || 400, who.setCookies);
     }
     Object.assign(body, place);
+  }
+  // The other parent is shown the town of a sit before they answer. It comes from the address, never from the page.
+  if (action === "send_request" || action === "set_sit") {
+    const at = typeof body.address === "string" ? body.address.trim().slice(0, 200) : "";
+    body.area = at ? await areaOf(env, who.accountId, at) : "";
   }
   // A school is placed by its ZIP code, and the ones to choose from are near one.
   const code = action === "schools" ? body.near : ["add_school", "admin_add_school", "admin_edit_school"].includes(action) ? body.school_zip : "";

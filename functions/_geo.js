@@ -87,7 +87,7 @@ async function candidates(env, text, near) {
     if (!city) continue;
     const zip = /^\d{5}/.test(r.zip || "") ? String(r.zip).slice(0, 5) : "";
     const says = number + " " + r.street + ", " + city + ", " + r.state + (zip ? " " + zip : "");
-    if (!out.has(says)) out.set(says, { text: says, lat: lat.toFixed(5), lng: lng.toFixed(5), zip });
+    if (!out.has(says)) out.set(says, { text: says, lat: lat.toFixed(5), lng: lng.toFixed(5), zip, town: city + ", " + r.state });
   }
   return [...out.values()].slice(0, 5);
 }
@@ -96,7 +96,10 @@ async function candidates(env, text, near) {
 const hasState = (address) => /\b\d{5}(-\d{4})?$/.test(address) ||
   Object.entries(STATES).some(([name, code]) => new RegExp("[\\s,](" + name + "|" + code + ")\\.?$", "i").test(address.replace(/, *(USA?|United States)$/i, "")));
 
-/** { lat, lng, zip } for an address, null when it matches nothing, or { down: true } when nothing can be reached. */
+/** Brooklyn, NY from the Census Bureau's BROOKLYN and NY. */
+const townOf = (c) => (c && c.city && c.state ? String(c.city).toLowerCase().replace(/\b[a-z]/g, (x) => x.toUpperCase()) + ", " + c.state : "");
+
+/** { lat, lng, zip, town } for an address, null when it matches nothing, or { down: true } when nothing can be reached. */
 export async function locate(env, address, near) {
   const zip = byZip(address);
   if (zip) return zip;
@@ -106,7 +109,7 @@ export async function locate(env, address, near) {
   const numbered = /^\s*\d+[A-Za-z]?(-\d+)?\s/.test(address);
   const nearest = async () => {
     const [first] = (numbered && await candidates(env, address, near)) || [];
-    return first ? { lat: first.lat, lng: first.lng, zip: first.zip } : null;
+    return first ? { lat: first.lat, lng: first.lng, zip: first.zip, town: first.town } : null;
   };
   const vague = !hasState(address);
   if (vague) {
@@ -119,7 +122,7 @@ export async function locate(env, address, near) {
     const lat = Number(hit.coordinates.y);
     const lng = Number(hit.coordinates.x);
     const code = String((hit.addressComponents && hit.addressComponents.zip) || "");
-    if (Number.isFinite(lat) && Number.isFinite(lng)) return { lat: lat.toFixed(5), lng: lng.toFixed(5), zip: /^\d{5}$/.test(code) ? code : "" };
+    if (Number.isFinite(lat) && Number.isFinite(lng)) return { lat: lat.toFixed(5), lng: lng.toFixed(5), zip: /^\d{5}$/.test(code) ? code : "", town: townOf(hit.addressComponents) };
   }
   return (!vague && await nearest()) || (data ? null : { down: true });
 }
@@ -138,8 +141,20 @@ export async function placeFor(env, me, where, keep = true) {
   const found = await locate(env, where, known.data.lat != null ? { lat: known.data.lat, lng: known.data.lng } : null);
   if (!found) return { reason: "address" };
   if (found.down) return { reason: "geocoder" };
-  if (keep) await rpc(env, "sbs_save_place", { p_me: me, p: { where, ...found } });
+  if (keep) await rpc(env, "sbs_save_place", { p_me: me, p: { where, lat: found.lat, lng: found.lng, zip: found.zip } });
   return found;
+}
+
+/**
+ * The town and ZIP code of an address, such as Brooklyn, NY 11215, and
+ * never any of its street. It is read from the address when that says so
+ * plainly, and looked up when it does not. Empty when neither can tell.
+ */
+export async function areaOf(env, me, address) {
+  const m = address.trim().replace(/, *(USA?|United States)$/i, "").match(/,\s*([^,\d]{2,40}?),?\s+([A-Za-z]{2})\.?,?\s*(\d{5})(?:-\d{4})?$/);
+  if (m && Object.values(STATES).includes(m[2].toUpperCase())) return m[1].trim() + ", " + m[2].toUpperCase() + " " + m[3];
+  const found = await placeFor(env, me, address, false);
+  return [found.town, found.zip].filter(Boolean).join(" ").slice(0, 80);
 }
 
 /**

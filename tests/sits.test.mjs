@@ -473,3 +473,23 @@ test("whether a sit is over goes by the clock where it is", async () => {
   assert.equal((await ok(priya, "request", { id })).request.change, null);
   await no(priya, "change_request", { id, day: plus(saturday(), 14), start: "12:00", end: "15:00" }, "closed");
 });
+
+test("the sitter's parent sees the town before answering, and nothing of the street", async () => {
+  const { w, dana, priya, marcus, leo, ok, no } = await scene();
+  const ask = async (address, n) => (await ok(priya, "send_request", { sitter_id: leo, day: plus(saturday(), 7 * n), start: "12:00", end: "15:00", who: { school: 1 }, address, area: "Somewhere else", note: "Is he free?" })).id;
+  const shown = async (id) => { const r = (await ok(dana, "request", { id })).request; assert.equal(r.sit, null); return r.area; };
+  const one = await ask("288 12th St, Apt 2, Brooklyn, NY 11215", 0);
+  assert.equal(await shown(one), "Brooklyn, NY 11215");
+  // One that does not say is looked up, and one nobody can place says nothing.
+  assert.equal(await shown(await ask("412 7th St", 1)), "Brooklyn, NY 11215");
+  assert.equal(await shown(await ask("Oak Lane NY", 2)), "");
+  const card = (await ok(dana, "talk", { id: (await priya.get("/auth/me")).data.me.id })).talk.bookings.find((b) => b.id === one);
+  assert.deepEqual([card.area, card.kids, card.rate > 0], ["Brooklyn, NY 11215", 1, true]);
+  const answers = JSON.stringify([await dana.api("request", { id: one }), await dana.api("requests"), await dana.api("talks"), w.outbox]);
+  assert.doesNotMatch(answers, /288|12th|Apt 2/);
+  await no(marcus, "request", { id: one }, "not_found");
+  await ok(priya, "set_sit", { id: one, address: "300 Sterling Pl, Queens, NY 11238", note: "" });
+  assert.equal(await shown(one), "Queens, NY 11238");
+  await ok(dana, "block", { id: (await priya.get("/auth/me")).data.me.id, on: true });
+  assert.equal((await ok(dana, "request", { id: one })).request.area, "");
+});

@@ -150,6 +150,7 @@ function lines() {
   }
   return [...seen.values()];
 }
+requests[0].unheard = true;
 const isOver = (r) => r.day < dayFrom(0);
 const other = (r) => (r.from === ME ? r.to : r.from);
 const needs = (r) => !isOver(r) && ((r.to === ME && r.status === "sent") || (r.change && r.change.by !== ME));
@@ -202,11 +203,13 @@ const HANDLE = {
     const r = mineRequest(p.id);
     const t = talk(r);
     t.seen = true;
+    // What came with the request is shown here. Anything written after it is read in Messages.
+    if (t.messages.length < 2) t.unheard = false;
     const who = parties(r);
     return { unread: unread(), request: { id: r.id, ...faceOf(r), ...who, day: r.day, start: r.start, end: r.end, who: r.who, kids: r.kids, pets: r.pets, rate: r.rate, status: r.status, phone: r.status === "accepted" ? byId(who.other.id).phone : null,
       note: t.messages.length && t.messages[0].by === t.from ? t.messages[0].body : "", needs_ride: r.sitter ? r.sitter.needs_ride : null, level: r.sitter ? r.sitter.level : null,
       blocked: blocked.has(who.other.id), writable: ["sent", "accepted"].includes(r.status) && !blocked.has(who.other.id), change: r.change ? { mine: r.change.by === ME, day: r.change.day, start: r.change.start, end: r.change.end } : null,
-      sit: r.day && (r.from === ME || r.status === "accepted") ? { address: r.address, note: r.note, house: copy(r.from === ME ? house : THEIRS) } : null, dates: r.series ? together(r).map((x) => ({ id: x.id, day: x.day, start: x.start, end: x.end, status: x.status })) : [], confirmed: false, parent_is: r.sitter && who.asked ? r.sitter.parent_is : null, hire_again: r.hire_again, parent_home: r.parent_home, feedback_note: r.feedback_note } };
+      area: "Fairview, NY", sit: r.day && (r.from === ME || r.status === "accepted") ? { address: r.address, note: r.note, house: copy(r.from === ME ? house : THEIRS) } : null, dates: r.series ? together(r).map((x) => ({ id: x.id, day: x.day, start: x.start, end: x.end, status: x.status })) : [], confirmed: false, parent_is: r.sitter && who.asked ? r.sitter.parent_is : null, hire_again: r.hire_again, parent_home: r.parent_home, feedback_note: r.feedback_note } };
   },
   send_request(p) {
     const s = find(p.sitter_id);
@@ -263,7 +266,7 @@ const HANDLE = {
     for (const r of all) r.unheard = false;
     return { unread: unread(), talk: { other: personOf(a), blocked: blocked.has(a.id), open: !blocked.has(a.id) && all.some((r) => ["sent", "accepted", "chat"].includes(r.status)), unconfirmed: false,
       bookings: all.filter((r) => ["sent", "accepted"].includes(r.status) && !isOver(r)).sort((x, y) => x.day.localeCompare(y.day)).map((r) => { const f = faceOf(r);
-        return { id: r.id, sitter: f.sitter, avatar: f.avatar, color: f.color, asked: r.from === ME, day: r.day, start: r.start, end: r.end, status: r.status, change: r.change ? (r.change.by === ME ? "mine" : "theirs") : null }; }),
+        return { id: r.id, sitter: f.sitter, avatar: f.avatar, color: f.color, asked: r.from === ME, day: r.day, start: r.start, end: r.end, status: r.status, who: r.who, kids: r.kids, rate: r.rate, area: "Fairview, NY", change: r.change ? (r.change.by === ME ? "mine" : "theirs") : null }; }),
       messages: written(a).map((m) => ({ id: m.id, mine: m.by === ME, body: m.body, at: m.at, signed: "", about: m.opens ? { sitter: faceOf(m.r).sitter, booking: m.r.status === "chat" ? null : m.r.id, day: m.r.day, start: m.r.start, end: m.r.end } : null })) } };
   },
   decide_request(p) { const r = mineRequest(p.id); r.status = p.accept ? "accepted" : "declined"; return {}; },

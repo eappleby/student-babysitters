@@ -202,7 +202,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 24.
+See ADR 8 to ADR 25.
 
 ## Architecture
 
@@ -329,8 +329,11 @@ has a case for each rule. Add a case with any new rule.
   was written on (`sbs_talk()`). `state_at` and the `seen` columns are the
   booking's, moved by `sbs_touch()`. The `read` columns are for messages
   alone. A booking counts at the top until it is seen, and until answered
-  when it needs an answer. The note with a request is one written in the
-  same moment as it, and counts as part of the booking. See ADR 23.
+  when it needs an answer. The message with a request is one written in
+  the same moment as it. It counts on both, and seeing the booking reads
+  it. See ADR 23 and ADR 25.
+* `requests.area` is a sit's town and ZIP code, from `areaOf()`, which the
+  sitter's parent sees before accepting. Nothing of the street is.
 * The search, `sbs_sitters()`, takes where, when and who. It leaves a
   sitter out when they watch fewer kids or not those ages, when the
   address is outside their area (`sbs_in_area()`: within `travel_miles` of

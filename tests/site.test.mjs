@@ -353,9 +353,9 @@ test("messages mark the other parent's list, with one email for a run of them", 
   const hannah = await signedIn(w, "hannah@example.com");
   const marcus = await signedIn(w, "marcus@example.com");
   const news = async (b) => (await b.get("/auth/me")).data.me.unread;
-  assert.deepEqual(await news(marcus), { bookings: 1, messages: 0 }, "a request is a booking, and its note is read there");
+  assert.deepEqual(await news(marcus), { bookings: 1, messages: 1 }, "what came with a request is a message too");
   const { id, other } = (await marcus.api("requests")).data.requests[0];
-  // Looking is not answering, so it goes on counting.
+  // It is shown with the request, so seeing that reads it. Looking is not answering, so the booking goes on counting.
   assert.deepEqual((await marcus.api("request", { id })).data.unread, { bookings: 1, messages: 0 });
   const before = w.outbox.length;
   await marcus.api("send_message", { account_id: other.id, body: "She is free." });

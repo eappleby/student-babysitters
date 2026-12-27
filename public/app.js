@@ -1081,7 +1081,7 @@ function requestDialog(s, pick) {
     body: '<dl class="bill">' + line("Date", fmtDay(pick.day)) + line("Time", fmtTime(pick.start) + " to " + fmtTime(pick.end)) +
       line("Kids", inWords(pick.who, WHO_ONE)) + line("Price", "$" + price + " an hour, " + fmtHours(hours)) + line("Total", "$" + Math.round(price * hours), "sum") + "</dl>" +
       field("Repeat", '<select name="repeat">' + options([[1, "Just this once"]].concat(Array.from({ length: 11 }, (_, i) => [i + 2, "Every " + LONG_DAYS[dateOf(pick.day).getDay()] + ", " + (i + 2) + " times"])), 1) + "</select>") +
-      field("Address", '<input type="text" name="address" maxlength="200" autocomplete="street-address" required value="' + esc([S.q.where, S.me.address].find((x) => /^\d+\S*\s+\S/.test(x || "")) || "") + '">', "Only " + who + " sees it, once they accept.") +
+      field("Address", '<input type="text" name="address" maxlength="200" autocomplete="street-address" required value="' + esc([S.q.where, S.me.address].find((x) => /^\d+\S*\s+\S/.test(x || "")) || "") + '">', who + " sees the town and ZIP code now, and the rest once they accept.") +
       field("Message to " + parentOf(s.first_name, s.parent_is), '<textarea name="note" maxlength="1000"></textarea>') +
       (s.level === "helper" ? "" : picks("Will an adult be home?", "parent_home", [["false", "No"], ["true", "Yes"]], "false")) +
       picks("Will animals be home?", "animals", [["no", "No"], ["yes", "Yes"]], null) + '<div id="pets" role="group" aria-label="Animals" hidden></div>',
@@ -1522,7 +1522,7 @@ async function bookingPage(asked) {
     fact("Date", esc(fmtDay(r.day))) + fact("Time", r.start && r.end ? esc(fmtTime(r.start) + " to " + fmtTime(r.end)) : "") +
     fact("Price", total ? total + ' <span class="sub">$' + esc(r.rate) + " an hour, " + esc(fmtHours(hours)) + "</span>" : r.rate == null ? "" : "$" + esc(r.rate) + " an hour") +
     fact("Kids", esc(inWords(r.who, WHO_ONE) || plural(r.kids, "kid", "kids"))) +
-    fact("Address", map || (answer ? "You see it once you accept" : "")) +
+    fact(map ? "Address" : "Town", map || (r.area ? esc(r.area) + (answer ? ' <span class="sub">The street once you accept</span>' : "") : answer ? "You see it once you accept" : "")) +
     fact("Getting home", r.level ? getsHome(r) : "") +
     fact("Adult at home", r.parent_home ? "Yes" : "No") + fact("Animals", r.pets ? esc(inWords(r.pets, PETS)) || "None" : "") +
     fact(role ? esc(capital(role.slice(r.sitter.length + 3))) : "Parent", '<span class="names">' + person(r.other) + "</span>") +
@@ -1549,7 +1549,7 @@ async function bookingPage(asked) {
       field("Note to " + (role || who), '<textarea name="note" maxlength="500">' + esc(r.feedback_note) + "</textarea>", "Only " + who + " sees your answer and this note. A yes adds to " + r.sitter + "'s count of families who would hire again.") +
       '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Save</button></div></form>'
     : !r.asked && r.hire_again !== null ? "<h2>" + esc(who) + (r.hire_again ? " would hire " : " would not hire ") + esc(r.sitter) + " again</h2>" + (r.feedback_note ? '<p class="prose block-s">' + esc(r.feedback_note) + "</p>" : "") : "";
-  const note = r.note ? "<h2>" + (r.asked ? "Your note" : "Note from " + esc(who)) + '</h2><p class="prose block-s">' + esc(r.note) + "</p>" : "";
+  const note = r.note ? "<h2>" + (r.asked ? "Your message" : "Message from " + esc(who)) + '</h2><p class="prose block-s">' + esc(r.note) + "</p>" : "";
   const beside = [went, note, sit].filter(Boolean).map((x, i) => "<section" + (i ? ' class="block"' : "") + ">" + x + "</section>").join("");
   return {
     title: says,
@@ -1624,7 +1624,7 @@ async function talkPage(id) {
   S.me.unread = d.unread;
   drawNav();
   const who = first(t.other.name);
-  const row = (b) => '<li><a class="hire" href="/bookings/' + esc(b.id) + '">' + (b.avatar ? avatar(b, "tiny") : "") + "<span><strong>" + esc(b.sitter) + "</strong><span>" + esc(fmtSpan(b)) + "</span></span></a>" + markOf(b) + "</li>";
+  const row = (b) => '<li><a class="hire" href="/bookings/' + esc(b.id) + '">' + (b.avatar ? avatar(b, "tiny") : "") + "<span><strong>" + esc(b.sitter) + "</strong><span>" + esc(fmtSpan(b)) + "</span><span>" + esc([b.rate == null ? "" : "$" + Math.round(b.rate * hoursBetween(b.start, b.end)), inWords(b.who, WHO_ONE) || plural(b.kids, "kid", "kids"), b.area].filter(Boolean).join(" \u00b7 ")) + "</span></span></a>" + markOf(b) + "</li>";
   // What a message was written with: a request, which is a link to it, or a question about a sitter.
   const about = (a) => (!a || !a.sitter ? "" : '<p class="about-line">' + (a.booking ? '<a href="/bookings/' + esc(a.booking) + '">' + esc(a.sitter + ", " + fmtSpan(a)) + "</a>" : "About " + esc(a.sitter)) + "</p>");
   return {
