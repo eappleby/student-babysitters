@@ -522,7 +522,7 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   an accepted one is agreed to by `sbs_answer_by()` or `sbs_lapse()` cancels
   it (ADR 45).
 * **An email that can be turned off** has a key in `sbs_save_mail()` and a
-  line in `MAILS` or `ADMIN_MAILS` in app.js (ADR 46). Every email gets its
+  line in `MAILS`, `PARENT_MAILS` or `ADMIN_MAILS` in app.js (ADR 46). Every email gets its
   foot in `letter()`. One that goes out to people who unsubscribed is in
   `ALWAYS` in `_mail.js`, which is only for what changes a booking or an
   account they have, and one that promotes the site to people with no account

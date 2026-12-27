@@ -161,6 +161,17 @@ select { appearance: none; -webkit-appearance: none; padding-right: 40px; backgr
 .check { display: flex; align-items: center; gap: 12px; min-height: 48px; cursor: pointer; }
 .check input { width: 24px; height: 24px; margin: 0; flex: none; accent-color: var(--teal); }
 .checks .check + .check { margin-top: 0; }
+/* What is saved as soon as it is turned on or off. */
+.switches { border: 0; min-width: 0; }
+.switches > legend { margin-bottom: 8px; }
+.switch { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 16px 0; border-bottom: 1px solid var(--line); font-weight: 600; cursor: pointer; }
+.switch small { display: block; margin-top: 2px; color: var(--ink-2); font-size: 0.9375rem; font-weight: 400; }
+.switch input { appearance: none; flex: none; width: 52px; height: 32px; margin: 0; padding: 3px; border: 0; border-radius: 16px; background: var(--edge); cursor: pointer; }
+.switch input::before { content: ""; display: block; width: 26px; height: 26px; border-radius: 50%; background: #fff; }
+.switch input:checked { background: var(--teal); }
+.switch input:checked::before { margin-left: 20px; }
+.switch input:focus-visible { border-radius: 16px; }
+@media (forced-colors: active) { .switch input { appearance: auto; width: 24px; height: 24px; } .switch input::before { content: none; } }
 .checks.inline { display: flex; flex-wrap: wrap; column-gap: 24px; }
 .checks.inline > legend { flex-basis: 100%; }
 .error { background: var(--bad-wash); color: var(--bad); border-left: 4px solid var(--bad); padding: 12px 14px; border-radius: 8px; font-weight: 600; margin-top: 16px; }

@@ -1755,9 +1755,9 @@ async function housePage() {
 }
 
 // The emails a member may turn off, and the admin's own.
-const MAILS = [["requests", "Booking requests", "New requests, and answers to yours."], ["messages", "Messages", ""], ["reminders", "Reminders", "The day before a booking."],
-  ["after", "How it went", "The first time a sitter babysits for you."], ["referrals", "Referral requests", ""], ["links", "New parents from your student's link", ""]];
-const ADMIN_MAILS = [["admin_school", "Schools to approve", ""], ["admin_report", "Reported concerns", ""], ["admin_looks", "Unusual activity", "A parent opens 200 pages in a day."]];
+const MAILS = [["requests", "Requests", "New requests, and answers to yours."], ["reminders", "Reminders", "The day before a booking."], ["after", "How it went", "The first time a sitter babysits for you."]];
+const PARENT_MAILS = [["messages", "Messages", "When a parent writes to you."], ["referrals", "Referral requests", "When a parent asks you to write one."], ["links", "New parents", "When someone joins from your student's link."]];
+const ADMIN_MAILS = [["admin_school", "Schools", "When a parent adds one to approve."], ["admin_report", "Concerns", "When a parent reports one."], ["admin_looks", "Unusual activity", "When a parent opens 200 pages in a day."]];
 const DIGESTS = [["daily", "Daily", "Only when there is something new."], ["weekly", "Weekly", "Mondays."], ["monthly", "Monthly", "The first of the month."]];
 
 // What goes to everyone, whatever they stopped.
@@ -1787,15 +1787,16 @@ function unsubscribePage(token, done) {
 /** Which emails to get. Each is saved as it is ticked. */
 async function mailPage() {
   const { stopped } = await api("mail");
-  const list = (legend, rows, on) => '<fieldset class="checks block"><legend><h2>' + legend + "</h2></legend>" + rows.map(([k, label, says]) =>
-    '<label class="check"><input type="checkbox" data-mail="' + k + '"' + (on(k) ? " checked" : "") + "><span>" + label + (says ? "<small>" + says + "</small>" : "") + "</span></label>").join("") + "</fieldset>";
+  const list = (legend, rows, on) => '<fieldset class="switches"><legend><h2>' + legend + "</h2></legend>" + rows.map(([k, label, says]) =>
+    '<label class="switch"><span>' + label + "<small>" + says + '</small></span><input type="checkbox" role="switch" data-mail="' + k + '"' + (on(k) ? " checked" : "") + "></label>").join("") + "</fieldset>";
   const wants = (k) => !S.me.mail_off.includes(k);
   return {
     title: "Notifications",
-    html: section("Settings", "/notifications") + '<div class="narrow">' + (stopped ? '<section><h2>You are unsubscribed from all emails</h2><div class="actions block-s"><button type="button" class="btn primary" data-all="1">Turn emails back on</button></div></section>' : list("Emails you get", MAILS, wants)) +
-      '<section class="block"><h2>Always sent</h2><p class="sub">' + capital(ALWAYS_SENT) + ".</p></section>" +
-      (S.admin && !stopped ? list("Admin summaries", DIGESTS, (k) => S.me.digest.includes(k)) + list("Admin emails", ADMIN_MAILS, wants) : "") +
-      (stopped ? "" : '<div class="actions block"><button type="button" class="btn" data-all="">Unsubscribe from all</button></div>') + "</div>",
+    html: section("Settings", "/notifications") + (stopped ? '<section><h2>You are unsubscribed from all emails</h2><div class="actions block-s"><button type="button" class="btn primary" data-all="1">Turn emails back on</button></div></section>'
+      : '<div class="split">' + list("Bookings", MAILS, wants) + list("Other parents", PARENT_MAILS, wants) + "</div>" +
+        (S.admin ? '<div class="split block">' + list("Admin summaries", DIGESTS, (k) => S.me.digest.includes(k)) + list("Admin alerts", ADMIN_MAILS, wants) + "</div>" : "")) +
+      '<section class="block"><h2>Always sent</h2><p class="sub block-s">' + capital(ALWAYS_SENT) + ".</p>" +
+      (stopped ? "" : '<div class="actions block-s"><button type="button" class="btn" data-all="">Unsubscribe from all other emails</button></div>') + "</section>",
     bind() {
       $("[data-all]").addEventListener("click", async (e) => {
         e.target.disabled = true;
