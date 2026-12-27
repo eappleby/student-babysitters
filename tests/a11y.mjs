@@ -67,6 +67,8 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   // The buttons over the results only ever narrow them. A Mother's Helper is listed with the rest, and their page asks for a parent at home.
   const everyone = (await page.$$(".tile")).length;
   await page.waitForSelector(".tile >> text=June");
+  await page.click(".chip >> text=Babysitter");
+  if (!(await page.$(".tile >> text=Eli")) || await page.$(".tile >> text=June")) problems.push(size + ": Babysitter should list Student + Parent and no Mother's Helper");
   await page.click(".chip >> text=Mother's Helper");
   await check("demo-helpers");
   if ((await page.$$(".tile")).length >= everyone) problems.push(size + ": a button over the results did not narrow them");
@@ -335,6 +337,8 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await check("search-usual-kids");
   await open("/parents");
   await check("parents");
+  await open("/parents/know-you");
+  await check("know-you");
   await open("/parents/may-know");
   await check("may-know");
   await open("/account");
@@ -496,7 +500,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click("dialog button[type=submit]");
   await page.waitForSelector("[data-confirm]", { state: "detached" });
   await as("priya@example.com");
-  await open("/parents/invitations");
+  await open("/parents");
   await page.click(".names a >> text=Dana Rivera");
   await page.waitForSelector("main h1 >> text=Dana Rivera");
   await check("member");

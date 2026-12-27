@@ -17,8 +17,11 @@ recognize.
   before, then within about a mile. It is one list, and a line under each name says why, as a tile does. Sixty at a time.
 * It is the You may know tab under Parents you know afterwards, in place of
   Same grades.
-* The You know tab shows four of them, different ones each visit, with a link
-  to the rest.
+* You know, Know you, You may know and Invitations are a tab each, and none
+  repeats another. Know you is parents who say they know the member, who has
+  not said so back.
+* Invitations lists the ones still pending, with the day each was sent. Whoever
+  has joined is under You know, which says who invited whom.
 * An approved member sees whole names everywhere. A parent can tick Show other
   parents only my last initial in their profile, and then the rule of ADR 22
   holds for them: a whole name only once two families have to do with each

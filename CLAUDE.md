@@ -248,7 +248,8 @@ See ADR 8 to ADR 42.
   log and never what was typed. The demo makes up its own list.
 * A start and an end chosen together are `start` and `end` in one form, or
   `s1` and `e1` in a `.dayrow`: one listener keeps the ends after the start.
-* The buttons over the results are filters and only ever narrow them. A
+* The buttons over the results are filters and only ever narrow them. Babysitter
+  keeps `with_adult`, since the parents can go out. A
   Mother's Helper is listed with the rest, and `#b-home` on their page has to
   be ticked before a request. See ADR 42.
 * Repeat sits are off in the pages and still whole in the database: a

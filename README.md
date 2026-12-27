@@ -230,7 +230,8 @@ Run `npm run live prune` after a push that fixes something, and
   the schools within 20 miles of home. Any other on the site is found by name,
   with PS 107 and P.S. 107 taken as the same,
   and one that is not there can be added.
-* **Mother's Helpers** are listed with the rest. Before asking for one, a parent
+* **Mother's Helpers** are listed with the rest. The Babysitter button
+  leaves them out and keeps Student + Parent. Before asking for one, a parent
   says on their page that they will be home the whole time.
 * **A ride home.** For a sitter who needs one, their page and the booking say
   about how many miles it is, never the address.
@@ -246,7 +247,8 @@ Run `npm run live prune` after a push that fixes something, and
 * **Parents you may know.** After their profile a new member is asked which
   parents at their kids' schools and within about a mile they know, by full
   name. A parent can show a last initial instead. It is a tab under Parents
-  you know afterwards, and a few of them are on the You know tab each visit.
+  you know afterwards, beside You know, Know you (parents who say they know
+  the member) and Invitations.
 * **Parent to parent, nearby** is what the site says of itself. A school is a
   way to recognize a family, not what a sitter has to share with you.
 * **A school at a time.** Admin, Waitlist approves everyone at a school.
