@@ -604,7 +604,7 @@ test("families are connected by what both of them say, or by a grade, seen from 
   assert.doesNotMatch(JSON.stringify(mate), /"grade":5/, "nor any grade that is not shared");
   assert.deepEqual((await tie(marcus, "priya")).class, []);
   // A profile saved keeps them.
-  await hannah.api("update_account", { name: "Hannah Goldberg", address: "11215" });
+  await hannah.api("update_account", { name: "Hannah Goldberg" });
   assert.deepEqual((await hannah.get("/auth/me")).data.me.schools.find((x) => x.id === maple).grades, [0, 3]);
   await ok(hannah, "show_grades", { on: false });
   assert.deepEqual([(await ok(hannah, "classmates")).people, (await ok(priya, "classmates")).people], [[], []], "hidden both ways");

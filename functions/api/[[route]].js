@@ -13,7 +13,7 @@
 
 import { clearCookies, configured, dropLogins, forget, json, readBody, rpc, sameOrigin, whoIs } from "../_auth.js";
 import { deliverAll } from "../_mail.js";
-import { areaOf, placeFor, suggest, zipPoint } from "../_geo.js";
+import { areaOf, homeOf, placeFor, suggest, zipPoint } from "../_geo.js";
 
 const ACTIONS = new Map(Object.entries({
   update_account: "sbs_update_account",
@@ -102,6 +102,7 @@ const SAY = {
   rate: "Enter an hourly rate from 0 to 200 dollars, in whole dollars.",
   rate_extra: "Enter what each additional kid adds, from 0 to 50 dollars, in whole dollars.",
   address: "That address was not found. Enter a street address with a city and state, or a ZIP code.",
+  home: "Enter your street address, city, state and ZIP code.",
   geocoder: "Addresses cannot be looked up right now. Try again in a minute.",
   travel: "Enter how far they go, from a quarter mile to 25 miles, or name a ZIP code.",
   max_hours: "Enter the longest sit, from 1 to 12 hours.",
@@ -172,9 +173,17 @@ export async function onRequest(context) {
   delete body.lat;
   delete body.lng;
   delete body.zip;
-  const where = action === "update_account" ? body.address : PLACED.has(action) ? body.where : "";
+  if (action === "update_account") {
+    delete body.address;
+    if (body.home) {
+      const at = await homeOf(env, who.accountId, body.home);
+      if (at.reason) return json({ error: SAY[at.reason] || "That could not be done.", reason: at.reason }, STATUS[at.reason] || 400, who.setCookies);
+      Object.assign(body, at);
+    }
+  }
+  const where = PLACED.has(action) ? body.where : "";
   if (typeof where === "string" && where.trim()) {
-    const place = await placeFor(env, who.accountId, where.trim().slice(0, 200), action !== "update_account");
+    const place = await placeFor(env, who.accountId, where.trim().slice(0, 200));
     if (place.reason) {
       return json({ error: SAY[place.reason] || "That could not be done.", reason: place.reason }, STATUS[place.reason] || 400, who.setCookies);
     }

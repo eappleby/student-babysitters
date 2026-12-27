@@ -262,9 +262,22 @@ test("how far a sitter goes and their hours stay with their parent", async () =>
   assert.equal((await priya.api("send_request", { sitter_id: leo, day, start: "17:00", end: "19:00", who: { school: 1 } })).status, 200);
   assert.equal((await priya.api("send_request", { sitter_id: leo, day, who: { school: 1 } })).data.reason, "when");
   // A member's address is theirs alone, and is looked up when it changes.
-  assert.equal((await dana.api("update_account", { name: "Dana Rivera", address: "nowhere at all" })).data.reason, "address");
-  const moved = (await dana.api("update_account", { name: "Dana Rivera", address: "75 Prospect Park West, Brooklyn, NY", lat: 1, lng: 1 })).data.me;
-  assert.deepEqual([moved.address, moved.located], ["75 Prospect Park West, Brooklyn, NY", true]);
+  const home = { street: "75 Prospect Park West", apt: "3R", city: "Brooklyn", state: "ny", zip: "11215" };
+  const moves = async (more, name = "Dana Rivera") => (await dana.api("update_account", { name, home: { ...home, ...more }, lat: 1, lng: 1 })).data;
+  for (const k of ["street", "city", "state", "zip"]) assert.equal((await moves({ [k]: " " })).reason, "home", k);
+  assert.equal((await moves({ state: "ZZ" })).reason, "home");
+  assert.equal((await moves({ zip: "00000" })).reason, "zip");
+  // A street the maps do not know is put in the middle of its ZIP code.
+  assert.equal((await moves({ street: "9999 Brand New Rd" })).me.located, true);
+  assert.equal((await w.one("select lat from accounts where email = 'dana@example.com'")).lat.toFixed(1), "40.7");
+  const moved = (await moves()).me;
+  assert.deepEqual([moved.address, moved.home, moved.located], ["75 Prospect Park West, 3R, Brooklyn, NY 11215", { ...home, state: "NY" }, true]);
+  // The same home again is not looked up again, and a save without one keeps it.
+  const looks = w.looked.length;
+  await moves({ apt: "4L" });
+  assert.equal(w.looked.length, looks);
+  assert.doesNotMatch(w.looked.at(-1), /3R/, "the apartment is not sent to the maps");
+  assert.equal((await dana.api("update_account", { name: "Dana Rivera", address: "elsewhere" })).data.me.address, "75 Prospect Park West, 4L, Brooklyn, NY 11215");
   const kept = await w.one("select lat, lng, zip from accounts where email = 'dana@example.com'");
   assert.deepEqual([kept.lat, kept.lng, kept.zip], [40.669, -73.974, "11215"], "rounded to about a block");
   assert.doesNotMatch(JSON.stringify((await priya.api("member", { id: moved.id })).data), /Prospect Park/);
@@ -486,11 +499,19 @@ test("anyone may join, and sees no students until someone approves them", async 
   assert.deepEqual(schools.map((s) => s.name), ["Lincoln Middle School", "Maple Street School", "Roosevelt High School", "Harbor Hill School"], "nearest first, none from Buffalo, none pending");
   assert.deepEqual((await v.get("/auth/schools?zip=14201")).data.schools.map((s) => s.name), ["Lakeside School"]);
   assert.deepEqual((await v.get("/auth/schools")).data.schools, []);
+  // A member finds one by name however far it is, and never one that is pending.
+  const finder = await signedIn(w, "dana@example.com");
+  const find = async (text) => (await finder.api("schools", { find: text })).data.schools.map((s) => s.name);
+  assert.deepEqual(await find("lakeside"), ["Lakeside School"]);
+  assert.deepEqual(await find("Buffalo LAKE"), ["Lakeside School"]);
+  assert.deepEqual([await find("x"), await find("%"), await find("no such school")], [[], [], []]);
+  await w.db.exec("insert into schools (name, city, state, zip, pending) values ('Unseen Academy', 'Queens', 'NY', '11427', true)");
+  assert.deepEqual(await find("unseen"), []);
   const maple = schools.find((s) => s.name === "Maple Street School").id;
   const b = await join(w, "new@example.com", { school_id: maple });
   const me = (await b.get("/auth/me")).data.me;
   assert.deepEqual([me.by_link, me.role, me.address, me.schools.map((s) => s.name)], [true, "family", "11215", ["Maple Street School"]]);
-  await b.api("update_account", { name: "Nina New", address: "11215" });
+  await b.api("update_account", { name: "Nina New", home: { street: "1 Elm St", apt: "", city: "Brooklyn", state: "NY", zip: "11215" } });
   assert.equal(w.outbox.at(-1).to, ADMIN_EMAIL, "though the school has a lead");
   assert.equal(w.outbox.at(-1).subject, "Do you know Nina New?");
   assert.match(w.outbox.at(-1).plain, /a parent at Maple Street School/);
@@ -770,7 +791,7 @@ test("a ZIP code alone is a place, and typing an address gets suggestions", asyn
   assert.deepEqual(names(await priya.api("sitters", { where: "90210" })), []);
   assert.equal(w.looked.length, 0);
   assert.equal((await priya.api("sitters", { where: "00000" })).data.reason, "address");
-  assert.equal((await priya.api("update_account", { name: "Priya Shah", address: "11215" })).data.me.located, true);
+  assert.equal((await priya.api("update_account", { name: "Priya Shah", home: { street: "412 7th St", apt: "", city: "Brooklyn", state: "NY", zip: "11215" } })).data.me.located, true);
 
   // Suggestions are whole addresses, to the borough, and never a point.
   let s = await priya.api("suggest", { text: "412 7t" });

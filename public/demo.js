@@ -27,7 +27,7 @@ let made = 0;
 const id = (kind, name) => kind + "_" + (name || "New" + (++made)).padEnd(16, "0");
 class No extends Error { constructor(says, status = 400) { super(says); this.status = status; } }
 
-const HOME = "24 Cedar Lane, Fairview";
+const HOME = "24 Cedar Lane, Fairview, NY 10000";
 const school = (name) => ({ id: id("schl", name.replace(/ /g, "").slice(0, 16)), city: "Fairview", name, state: "NY" });
 const ELEMENTARY = school("Fairview Elementary");
 const MIDDLE = school("Cedar Hill Middle School");
@@ -61,7 +61,7 @@ const schoolsOf = (a) => a.schools.filter((x) => openTo(a) || ME.schools.include
 const personOf = (a) => ({ id: a.id, name: nameOf(a), by_link: false });
 const byId = (key) => Object.values(people).find((a) => a.id === key);
 
-const me = { zip: "10000", new_year: false, role: "family", email: "alex@example.com", phone: ME.phone, start: null, notify: true, address: HOME, by_link: false, located: true, welcomed: true, owner: true, agreed: true, partner: null, show_grades: true, kids: [] };
+const me = { zip: "10000", new_year: false, role: "family", email: "alex@example.com", phone: ME.phone, start: null, notify: true, address: HOME, home: { street: "24 Cedar Lane", apt: "", city: "Fairview", state: "NY", zip: "10000" }, by_link: false, located: true, welcomed: true, owner: true, agreed: true, partner: null, show_grades: true, kids: [] };
 const blocked = new Set();
 // The house info Alex keeps, and what other families do.
 let house = { contact: "Ruth next door, 555 555 0150", wifi: "Cedar Guest", wifi_password: "pancakes", health: "Sam is allergic to peanuts. The epinephrine pen is on top of the fridge.", routine: "Pasta at 6. Teeth, two books, lights out at 8.", other: "" };
@@ -394,9 +394,9 @@ const HANDLE = {
     }
     return {};
   },
-  schools: () => ({ schools: copy([MIDDLE, ELEMENTARY, HIGH]) }),
+  schools: (p) => ({ schools: copy([MIDDLE, ELEMENTARY, HIGH].filter((s) => !p.find || p.find.toLowerCase().split(/\s+/).every((w) => (s.name + " " + s.city).toLowerCase().includes(w)))) }),
   standing: () => ({ schools: [] }),
-  suggest: (p) => ({ suggestions: ["24 Cedar Lane, Fairview", "8 Orchard Street, Fairview", "310 Lake Avenue, Fairview"].filter((x) => x.toLowerCase().includes(String(p.text || "").toLowerCase())), from: "demo" }),
+  suggest: (p) => ({ suggestions: ["24 Cedar Lane, Fairview, NY 10000", "8 Orchard Street, Fairview, NY 10000", "310 Lake Avenue, Fairview, NY 10000"].filter((x) => x.toLowerCase().includes(String(p.text || "").toLowerCase())), from: "demo" }),
   classmates: () => {
     const row = (a) => ({ ...personOf(a), second: "", tie: tieOf(a) });
     return { says: saying().map(row), people: Object.values(people).filter((a) => a !== ME && !blocked.has(a.id) && !saying().includes(a) && tieOf(a).class.length).map(row) };

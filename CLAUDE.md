@@ -200,7 +200,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 33.
+See ADR 8 to ADR 34.
 
 ## Architecture
 
@@ -238,6 +238,12 @@ See ADR 8 to ADR 33.
   `lng` or `zip` a page sent and suggestions carry no point, so a point
   only ever comes from an address. `sbs_place()` knows a member's home and
   the last address they searched, and counts new lookups. See ADR 11.
+* A home is `accounts.home`: street, apt, city, state and zip.
+  `accounts.address` is the same on one line, written with it by
+  `sbs_update_account()` and nowhere else. `homeOf()` checks it and finds the
+  point without the apartment. A street the maps do not know goes in the
+  middle of its ZIP code. `partsOf()` in `app.js` splits a line. Schools are
+  not offered until a home is whole. See ADR 34.
 * `suggestAddresses()` in `app.js` puts the list under a field, for the
   search and the profile. A search with no address is from home.
 * `functions/_turnstile.js` checks Turnstile's token for `/auth/start` and
@@ -287,7 +293,8 @@ has a case for each rule. Add a case with any new rule.
   alone, so strangers cannot let each other in.
 * A school has a ZIP code and its middle as a point, set in the API by
   `zipPoint()`, never by a page. `sbs_schools_near()` gives those within
-  twenty miles. A `pending` one is in nobody's list, is shown only to those
+  twenty miles, and `sbs_schools()` with `find` any by name. A `pending`
+  one is in nobody's list, is shown only to those
   who have it (`sbs_own_schools()`, not `sbs_family_schools()`), and has no
   lead until the admin approves it. `sbs_admin_edit_school()` corrects
   either kind. See ADR 17.

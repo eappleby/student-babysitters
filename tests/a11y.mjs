@@ -118,6 +118,12 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click("#code button[type=submit]");
   await page.waitForSelector("#account");
   await page.fill("#account input[name=name]", "Nina New");
+  if (await page.$("#add-kid")) problems.push(size + ": a kid can be added before the address");
+  await page.fill("#account input[name=street]", "412 7t");
+  await page.waitForSelector("#home [role=option]");
+  await check("welcome-address");
+  await page.click("#home [role=option]");
+  if (await page.inputValue("#account input[name=city]") !== "Brooklyn" || await page.inputValue("#account input[name=zip]") !== "11215") problems.push(size + ": an address taken from the list did not fill the rest");
   await page.waitForSelector("#add-kid");
   await check("welcome-sitter");
   await page.click("#add-kid");
@@ -125,8 +131,13 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await check("welcome-kid");
   await page.click("#kid-new-school");
   await page.waitForSelector("dialog input[name=school]");
+  await page.fill("dialog input[name=school]", "Lakeside");
+  await page.waitForSelector("#found input");
+  await check("welcome-find-school");
   await page.fill("dialog input[name=school]", size + " Academy");
+  await page.waitForSelector("dialog input[name=city]");
   await page.fill("dialog input[name=city]", "Brooklyn");
+  await page.fill("dialog input[name=school_zip]", "11215");
   await page.selectOption("dialog select[name=state]", "NY");
   await check("welcome-add-school");
   await page.click("dialog:has(input[name=school]) button[type=submit]");
@@ -158,7 +169,10 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await check("welcome");
     await page.fill("#account input[name=name]", "Sam Patel");
     await page.check('#account input[name=role][value="family"]');
-    await page.fill("#account input[name=address]", "11215");
+    await page.fill("#account input[name=street]", "1 Elm St");
+    await page.fill("#account input[name=city]", "Brooklyn");
+    await page.selectOption("#account select[name=state]", "NY");
+    await page.fill("#account input[name=zip]", "11215");
     await check("welcome-family");
     await page.click("#account button[type=submit]");
     await page.waitForSelector("#invite");
@@ -403,6 +417,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click("#code button[type=submit]");
   await page.waitForSelector("#account");
   await page.fill("#account input[name=name]", "Gia Guest");
+  await page.fill("#account input[name=street]", "1 Elm St, Brooklyn, NY 11215");
   await page.click("#account button[type=submit]");
   await page.waitForSelector(".book");
   if (!/\/sitters\/sitr_/.test(page.url())) problems.push(size + ": a new member did not land on the sitter");

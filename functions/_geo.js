@@ -146,6 +146,23 @@ export async function placeFor(env, me, where, keep = true) {
 }
 
 /**
+ * A home from its parts: { home, lat, lng }, or { reason }. One the maps do
+ * not know, such as a new building, is put in the middle of its ZIP code, so
+ * nobody is kept out by it.
+ */
+export async function homeOf(env, me, parts) {
+  const says = (k, max) => String(parts[k] || "").replace(/\s+/g, " ").trim().slice(0, max);
+  const home = { street: says("street", 100), apt: says("apt", 20), city: says("city", 60), state: says("state", 2).toUpperCase(), zip: says("zip", 5) };
+  if (!home.street || !home.city || !Object.values(STATES).includes(home.state) || !/^\d{5}$/.test(home.zip)) return { reason: "home" };
+  const middle = zipPoint(home.zip);
+  if (!middle) return { reason: "zip" };
+  const place = await placeFor(env, me, home.street + ", " + home.city + ", " + home.state + " " + home.zip, false);
+  if (place.reason && !["address", "geocoder"].includes(place.reason)) return place;
+  const at = place.reason ? middle : place;
+  return { home, lat: at.lat, lng: at.lng };
+}
+
+/**
  * The town and ZIP code of an address, such as Brooklyn, NY 11215, and
  * never any of its street. It is read from the address when that says so
  * plainly, and looked up when it does not. Empty when neither can tell.

@@ -228,7 +228,11 @@ Run `npm run live prune` after a push that fixes something, and
 * **Kids and schools.** First name, birth month and year, school and grade,
   saved once. The ones who usually need a sitter are counted by age in every
   search and request. Grades go up every summer, and a parent is asked to
-  check them. A school a kid leaves is kept under Other schools.
+  check them. A school a kid leaves is kept under Other schools. The list has
+  the schools within 20 miles of home. Any other on the site is found by name,
+  and one that is not there can be added.
+* **Home.** A whole address, in its parts, filled in from what is typed. Kids
+  and schools come after it.
 * **How you know them.** Sitters are listed closest first: families you know,
   families parents at your school know, the same grade, the same school. Each tile says which. A request
   tells the sitter's parent the same. Parents you know lists parents in your kids'

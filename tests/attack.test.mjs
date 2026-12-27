@@ -105,7 +105,7 @@ test("inviting a parent does not open the page she keeps for parents she knows",
   await tomas.api("invite", { email: "vic@example.com", name: "Vic" });
   const vic = w.browser();
   await vic.signIn("vic@example.com");
-  await vic.api("update_account", { name: "Vic Tim", address: "11215" });
+  await vic.api("update_account", { name: "Vic Tim" });
   const kid = (await vic.api("save_sitter", { first_name: "Kid", grade: 7, rate: 10, visible_to: "known" })).data.id;
   const sees = async () => (await tomas.api("sitter", { id: kid })).status;
   assert.equal(await sees(), 404);

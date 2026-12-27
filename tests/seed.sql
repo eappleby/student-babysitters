@@ -29,6 +29,7 @@ begin
   update accounts set address = '601 8th Ave, Brooklyn, NY 11215', zip = '11215', lat = 40.666, lng = -73.977 where id = hannah;
   update accounts set address = '140 Henry St, Brooklyn, NY 11201', zip = '11201', lat = 40.698, lng = -73.993 where id = tomas;
   update accounts set address = '300 Sterling Pl, Brooklyn, NY 11238', zip = '11238', lat = 40.676, lng = -73.967 where id = leah;
+  update accounts set home = jsonb_build_object('street', split_part(address, ',', 1), 'apt', '', 'city', 'Brooklyn', 'state', 'NY', 'zip', zip) where address <> '';
 
   insert into invitations (inviter_id, email, name, account_id, accepted_at, created_at) values
     (evan, 'dana@example.com', 'Dana Rivera', dana, now() - interval '80 days', now() - interval '81 days'),
