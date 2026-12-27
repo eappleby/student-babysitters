@@ -515,7 +515,41 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click("[data-view] >> text=Leo");
   await check("requests-filtered");
 
+  // A change to answer, seen by both parents, and taken back for the next size.
+  await as("priya@example.com");
+  await open("/bookings");
+  await page.click(".thread a:has(.mark.accepted) >> nth=0");
+  await page.click("#move");
+  await page.waitForSelector("dialog[open] [name=end]");
+  await page.selectOption("dialog[open] [name=end]", "17:00");
+  await check("change-dialog");
+  await page.click("dialog[open] button[type=submit]");
+  await page.waitForSelector("[data-change]");
+  await check("change-asked");
+  const changed = new URL(page.url()).pathname;
+  await as("dana@example.com");
+  await open(changed);
+  await page.waitForSelector("[data-change='1']");
+  await check("change-to-answer");
+  await as("priya@example.com");
+  await open(changed);
+  await page.click("[data-change]");
+  await page.waitForSelector("[data-change]", { state: "detached" });
+  await open("/notifications");
+  await check("notifications");
+  await page.click("[data-all]");
+  await page.waitForSelector("[data-all='1']");
+  await check("notifications-off");
+  await page.click("[data-all]");
+  await page.waitForSelector("[data-all='']");
+  await open("/unsubscribe/mail_0000000000000000");
+  await check("unsubscribe");
+
   await as("evan@example.com");
+  await open("/notifications");
+  await page.click("[data-mail=weekly]");
+  await page.waitForSelector("[data-mail=weekly]:not([disabled])");
+  await check("notifications-admin");
   await open("/admin");
   await check("admin");
   for (const k of ["schools", "people", "reports"]) {

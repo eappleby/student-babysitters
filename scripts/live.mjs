@@ -24,7 +24,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PROJECT = "student-babysitters";
 const CLOUDMAILIN = ["CLOUDMAILIN_USERNAME", "CLOUDMAILIN_API_KEY", "FROM_EMAIL"];
 const GMAIL = ["GMAIL_USER", "GMAIL_APP_PASSWORD"];
-const SITE_NEEDS = ["SUPERADMIN_EMAILS"];
+const SITE_NEEDS = ["SUPERADMIN_EMAILS", "MAIL_ADDRESS"];
 const BOTS = ["TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY"];
 const SITE_MAY = ["GEOAPIFY_KEY", "CANONICAL_URL"];
 
@@ -109,8 +109,9 @@ const steps = {
     need("SUPABASE_ACCESS_TOKEN", "SUPABASE_PROJECT_REF");
     run("supabase", ["db", "push", "--remote=" + ref]);
     // Supabase's scheduler calls the site through the morning. Each reminder goes once, so more calls only catch what one missed.
-    const daily = "create extension if not exists pg_cron; create extension if not exists pg_net; " +
-      "select cron.schedule('sbs-daily', '*/10 15-18 * * *', $job$select net.http_post(url := '" + site.replace(/[^\w:/.-]/g, "") + "/tasks/daily', body := '{}'::jsonb, timeout_milliseconds := 20000)$job$);";
+    // Every ten minutes, all day, it calls off bookings whose change nobody answered in time.
+    const every = (name, when, path) => "select cron.schedule('" + name + "', '" + when + "', $job$select net.http_post(url := '" + site.replace(/[^\w:/.-]/g, "") + path + "', body := '{}'::jsonb, timeout_milliseconds := 20000)$job$);";
+    const daily = "create extension if not exists pg_cron; create extension if not exists pg_net; " + every("sbs-daily", "*/10 15-18 * * *", "/tasks/daily") + every("sbs-lapse", "*/10 * * * *", "/tasks/lapse");
     const r = await query(daily);
     if (r && r.ok) console.log("\nReminders go out each morning from " + site + ".");
     else console.log("\nThe database is up to date, but the daily reminders were not set" + (r ? " (" + r.status + "). " + (await r.text()).slice(0, 300) : ".") + "\nIn Supabase, turn on pg_cron and pg_net under Database, Extensions, then run npm run live db again.");

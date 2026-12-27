@@ -80,7 +80,7 @@ export async function makeWorld({ origin = "http://localhost:8788", live = false
   const pictures = [];          // every hash Gravatar was asked for
   const signatures = new Map();
 
-  const env = { SUPABASE_URL: SUPABASE, SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY, SUPERADMIN_EMAILS: ADMIN_EMAIL,
+  const env = { SUPABASE_URL: SUPABASE, SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY, SUPERADMIN_EMAILS: ADMIN_EMAIL, MAIL_ADDRESS: "1 Main St, Brooklyn, NY 11215",
     CLOUDMAILIN_USERNAME: "test", CLOUDMAILIN_API_KEY: "test", FROM_EMAIL: "hello@example.com" };
 
   const reply = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -119,7 +119,7 @@ export async function makeWorld({ origin = "http://localhost:8788", live = false
     if (url.hostname === "api.cloudmailin.com") {
       const hash = (String(body.html).match(/token_hash=(\w+)/) || [])[1];
       const otp = hash && otps.get(body.to);
-      outbox.push({ to: body.to, subject: body.subject, html: body.html, plain: body.plain, ...(otp ? { code: otp.code, link: origin + "/login?token_hash=" + hash } : {}) });
+      outbox.push({ to: body.to, subject: body.subject, html: body.html, plain: body.plain, headers: body.headers, ...(otp ? { code: otp.code, link: origin + "/login?token_hash=" + hash } : {}) });
       return reply({ id: random(8) });
     }
     if (url.hostname === "challenges.cloudflare.com") {
@@ -194,6 +194,8 @@ export async function makeWorld({ origin = "http://localhost:8788", live = false
     auth: await import("../functions/auth/[[route]].js"),
     api: await import("../functions/api/[[route]].js"),
     tasks: await import("../functions/tasks/daily.js"),
+    lapse: await import("../functions/tasks/lapse.js"),
+    unsubscribe: await import("../functions/unsubscribe/[token].js"),
     middleware: await import("../functions/_middleware.js"),
     shared: await import("../functions/_auth.js"),
   };
@@ -214,9 +216,9 @@ export async function makeWorld({ origin = "http://localhost:8788", live = false
       const seg = url.pathname.split("/").filter(Boolean);
       const waiting = [];
       const next = async () => {
-        const mod = seg[0] === "auth" ? mods.auth : seg[0] === "api" ? mods.api : url.pathname === "/tasks/daily" ? mods.tasks : null;
+        const mod = seg[0] === "auth" ? mods.auth : seg[0] === "api" ? mods.api : url.pathname === "/tasks/daily" ? mods.tasks : url.pathname === "/tasks/lapse" ? mods.lapse : seg[0] === "unsubscribe" ? mods.unsubscribe : null;
         if (!mod || seg.length < 2) return fallback(request);
-        return mod.onRequest({ request, env, params: { route: seg.slice(1) }, waitUntil: (p) => waiting.push(p) });
+        return mod.onRequest({ request, env, params: { route: seg.slice(1), token: seg[1] }, next: () => fallback(request), waitUntil: (p) => waiting.push(p) });
       };
       const resp = await mods.middleware.onRequest({ request, env, next });
       await Promise.all(waiting);

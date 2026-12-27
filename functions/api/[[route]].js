@@ -64,6 +64,8 @@ const ACTIONS = new Map(Object.entries({
   know: "sbs_know",
   classmates: "sbs_classmates",
   may_know: "sbs_may_know",
+  mail: "sbs_mail",
+  save_mail: "sbs_save_mail",
   drop_referral: "sbs_drop_referral",
   add_partner: "sbs_add_partner",
   partner_agree: "sbs_partner_agree",
@@ -96,6 +98,7 @@ const SAY = {
   first_name: "Enter the sitter's first name.",
   grade: "Choose a grade from 6th to 12th.",
   down: "The site cannot reach its database right now. Try again in a minute.",
+  late: "The time to answer has passed, so the booking is canceled.",
   moved: "The date or time was changed while you had this open. Look again before you answer.",
   rate: "Enter an hourly rate from 0 to 200 dollars, in whole dollars.",
   rate_extra: "Enter what each additional kid adds, from 0 to 50 dollars, in whole dollars.",
@@ -199,6 +202,8 @@ export async function onRequest(context) {
     if (!at && action !== "schools") return json({ error: SAY.zip, reason: "zip" }, 400, who.setCookies);
     Object.assign(body, at || {});
   }
+  // An email that promotes the site needs a postal address at its foot.
+  if (!env.MAIL_ADDRESS && (action === "invite" || (action === "ask_referral" && !body.account_id))) return json({ error: "Invitations are not set up yet. Try again later." }, 503, who.setCookies);
   // Two parents may share an account, and some functions care which of them it is. Only this says so.
   for (const k of Object.keys(body)) if (k.startsWith("_")) delete body[k];
   body._by = who.email;

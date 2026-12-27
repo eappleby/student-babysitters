@@ -30,7 +30,7 @@ export function canonicalTarget(requestUrl, method, canonical) {
 export function retired(requestUrl) {
   const url = new URL(requestUrl);
   const host = url.hostname.toLowerCase();
-  return host.endsWith(".pages.dev") && host.split(".").length > 3 && /^\/(api|auth|tasks)\//.test(url.pathname);
+  return host.endsWith(".pages.dev") && host.split(".").length > 3 && /^\/(api|auth|tasks|unsubscribe)\//.test(url.pathname);
 }
 
 export const SECURITY_HEADERS = {
@@ -64,6 +64,6 @@ export async function onRequest({ request, env, next }) {
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) resp.headers.set(k, v);
   // Signed in pages hold other families' details. Nothing outside the static files is kept.
   const path = new URL(request.url).pathname;
-  if (path.startsWith("/api/") || path.startsWith("/auth/") || path.startsWith("/s/") || /^\/demo(\/|$)/.test(path)) resp.headers.set("X-Robots-Tag", "noindex");
+  if (path.startsWith("/api/") || path.startsWith("/auth/") || path.startsWith("/s/") || path.startsWith("/unsubscribe/") || /^\/demo(\/|$)/.test(path)) resp.headers.set("X-Robots-Tag", "noindex");
   return resp;
 }

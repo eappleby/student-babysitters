@@ -88,7 +88,8 @@ const schoolsOf = (a) => a.schools.filter((x) => openTo(a) || ME.schools.include
 const personOf = (a) => ({ id: a.id, name: nameOf(a), by_link: false });
 const byId = (key) => Object.values(people).find((a) => a.id === key);
 
-const me = { zip: "10000", new_year: false, role: "family", email: "alex@example.com", phone: ME.phone, start: null, notify: true, initial_only: false, address: HOME, home: { street: "24 Cedar Lane", apt: "", city: "Fairview", state: "NY", zip: "10000" }, by_link: false, located: true, welcomed: true, owner: true, agreed: true, partner: null, kids: [] };
+let stopped = false;
+const me = { zip: "10000", new_year: false, role: "family", email: "alex@example.com", phone: ME.phone, start: null, mail_off: [], digest: ["daily"], initial_only: false, address: HOME, home: { street: "24 Cedar Lane", apt: "", city: "Fairview", state: "NY", zip: "10000" }, by_link: false, located: true, welcomed: true, owner: true, agreed: true, partner: null, kids: [] };
 const blocked = new Set();
 // The house info Alex keeps, and what other families do.
 let house = { contact: "Ruth next door, 555 555 0150", wifi: "Cedar Guest", wifi_password: "pancakes", health: "Sam is allergic to peanuts. The epinephrine pen is on top of the fridge.", routine: "Pasta at 6. Teeth, two books, lights out at 8.", other: "" };
@@ -260,7 +261,7 @@ const HANDLE = {
     const who = parties(r);
     return { unread: unread(), request: { id: r.id, ...faceOf(r), ...who, day: r.day, start: r.start, end: r.end, who: r.who, kids: r.kids, pets: r.pets, rate: r.rate, status: r.status, phone: r.status === "accepted" ? byId(who.other.id).phone : null,
       note: t.messages.length && t.messages[0].by === t.from ? t.messages[0].body : "", ride: r.sitter && r.sitter.needs_ride && r.from === ME && r.address === HOME ? AWAY[r.sitter.first_name] ?? 1 : null, needs_ride: r.sitter ? r.sitter.needs_ride : null, level: r.sitter ? r.sitter.level : null,
-      blocked: blocked.has(who.other.id), writable: ["sent", "accepted"].includes(r.status) && !blocked.has(who.other.id), change: r.change ? { mine: r.change.by === ME, day: r.change.day, start: r.change.start, end: r.change.end } : null,
+      blocked: blocked.has(who.other.id), writable: ["sent", "accepted"].includes(r.status) && !blocked.has(who.other.id), change: r.change ? { mine: r.change.by === ME, day: r.change.day, start: r.change.start, end: r.change.end, until: r.change.until } : null,
       tie: { ...tieOf(other(r)), says: r.from !== ME && saying().includes(other(r)) }, area: "Fairview, NY", sit: r.day && (r.from === ME || r.status === "accepted") ? { address: r.address, note: r.note, house: copy(r.from === ME ? { ...house, kids: kidsSay(r) } : THEIRS) } : null, dates: r.series ? together(r).map((x) => ({ id: x.id, day: x.day, start: x.start, end: x.end, status: x.status })) : [], confirmed: false, parent_is: r.sitter && who.asked ? r.sitter.parent_is : null, hire_again: r.hire_again, parent_home: r.parent_home, feedback_note: r.feedback_note } };
   },
   send_request(p) {
@@ -334,12 +335,13 @@ const HANDLE = {
     if (p.day === r.day && p.start === r.start && p.end === r.end) throw new No("That is when it is now.");
     if (r.from === ME && !free(r.sitter, p.day, p.start, p.end, r)) throw new No("They are not free then. Their calendar shows when they are.");
     if (r.status === "sent") { Object.assign(r, { day: p.day, start: p.start, end: p.end }); return { asked: false }; }
-    r.change = { by: ME, day: p.day, start: p.start, end: p.end };
+    r.change = { by: ME, day: p.day, start: p.start, end: p.end, until: new Date(Date.now() + 864e5).toISOString() };
     return { asked: true };
   },
   answer_change(p) {
     const r = mineRequest(p.id);
     if (p.accept) Object.assign(r, { day: r.change.day, start: r.change.start, end: r.change.end });
+    else if (r.change.by !== ME) r.status = "canceled";
     r.change = null;
     return {};
   },
@@ -366,7 +368,7 @@ const HANDLE = {
     ME.name = p.name;
     ME.phone = p.phone;
     const h = p.home;
-    Object.assign(me, { phone: p.phone, notify: !!p.notify, initial_only: !!p.initial_only }, h ? { home: h, zip: h.zip, address: [h.street, h.apt, h.city].filter(Boolean).join(", ") + ", " + h.state + " " + h.zip } : {});
+    Object.assign(me, { phone: p.phone, initial_only: !!p.initial_only }, h ? { home: h, zip: h.zip, address: [h.street, h.apt, h.city].filter(Boolean).join(", ") + ", " + h.state + " " + h.zip } : {});
     return { me: whoAmI() };
   },
   save_school(p) { others[p.remove ? "delete" : "add"](p.id); kidSchools(); return { schools: mySchools() }; },
@@ -438,6 +440,13 @@ const HANDLE = {
     return { says: saying().map((a) => ({ ...row(a), ...whyOf(a) })), people: Object.values(people).filter((a) => a !== ME && !blocked.has(a.id) && !saying().includes(a) && tieOf(a).class.length).map(row) };
   },
   may_know: () => ({ more: false, people: Object.values(people).filter((a) => a !== ME && !KNOWN.has(a.id) && !blocked.has(a.id) && !saying().includes(a)).map((a) => ({ ...personOf(a), second: "", tie: tieOf(a), ...whyOf(a) })).sort((x, y) => "csn".indexOf(x.why[0]) - "csn".indexOf(y.why[0])) }),
+  mail: () => ({ stopped }),
+  save_mail(p) {
+    if (p.key === "all") { stopped = !p.on; return { mail_off: copy(me.mail_off), digest: copy(me.digest) }; }
+    const list = ["daily", "weekly", "monthly"].includes(p.key) ? "digest" : "mail_off";
+    me[list] = me[list].filter((k) => k !== p.key).concat(!!p.on === (list === "digest") ? p.key : []);
+    return { mail_off: copy(me.mail_off), digest: copy(me.digest) };
+  },
   know(p) { KNOWN[p.on ? "add" : "delete"](p.id); return {}; },
   drop_referral(p) { for (const s of sitters) if (s.parent === ME) s.recs = s.recs.filter((r) => r.id !== p.id); return {}; },
 };

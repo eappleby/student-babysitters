@@ -199,7 +199,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 44.
+See ADR 8 to ADR 47.
 
 ## Architecture
 
@@ -518,7 +518,15 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
 * **What moves a sit** calls `sbs_lock_sit()` before it reads the request,
   and is sent the date and time its page showed, so a parent never agrees
   to what they did not see. Sits are called off through `sbs_call_off()`,
-  which tells the other parents even when they turned emails off.
+  which tells the other parents even when they turned emails off. A change to
+  an accepted one is agreed to by `sbs_answer_by()` or `sbs_lapse()` cancels
+  it (ADR 45).
+* **An email that can be turned off** has a key in `sbs_save_mail()` and a
+  line in `MAILS` or `ADMIN_MAILS` in app.js (ADR 46). Every email gets its
+  foot in `letter()`. One that goes out to people who unsubscribed is in
+  `ALWAYS` in `_mail.js`, which is only for what changes a booking or an
+  account they have, and one that promotes the site to people with no account
+  is in `promotes()` (ADR 47).
 * **Whether a sit is over is `sbs_over()`**, by the clock where it is
   (`sbs_zone()`). Never compare `sbs_ends()` with a clock of your own.
 * A date is compared with `sbs_today()`, never `current_date`, which is

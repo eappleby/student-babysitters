@@ -76,12 +76,17 @@ test("a change to an accepted sit waits for the other parent", async () => {
   await no(marcus, "answer_change", { id, accept: true }, "not_found");
   await ok(dana, "answer_change", { id, accept: true });
   assert.deepEqual([(await seen(priya)).start, (await seen(priya)).change], ["13:30", null]);
-  // The sitter's parent asks for another, and is turned down.
+  // Taken back, the booking stays as it was.
+  await ok(priya, "change_request", { id, day, start: "14:00", end: "16:00" });
+  await ok(priya, "answer_change", { id, accept: false });
+  assert.deepEqual([(await seen(dana)).status, (await seen(dana)).start, (await seen(dana)).change], ["accepted", "13:30", null]);
+  // The sitter's parent asks for another, and it does not work, so there is no booking.
   await ok(dana, "change_request", { id, day, start: "08:00", end: "10:00" });
   await ok(priya, "answer_change", { id, accept: false });
-  assert.equal((await seen(dana)).start, "13:30");
+  assert.equal((await seen(dana)).status, "canceled");
+  assert.match(w.outbox.at(-1).plain, /Priya Shah cannot make the new date or time, so the booking is canceled/);
   const subjects = w.outbox.map((m) => m.to.split("@")[0] + ": " + m.subject);
-  for (const s of ["dana: Priya Shah would like to change Leo's sit", "priya: Leo's sit has a new date or time", "dana: Priya Shah cannot change Leo's sit"]) assert.ok(subjects.includes(s), s);
+  for (const s of ["dana: Priya Shah would like to change Leo's sit", "priya: Leo's sit has a new date or time", "dana: Leo's sit is canceled"]) assert.ok(subjects.includes(s), s);
 });
 
 test("sits that repeat are one request, one conversation and one answer", async () => {
@@ -159,7 +164,7 @@ test("both parents are reminded the day before, and the one who hired is asked a
   w.outbox.length = 0;
   const r = await w.browser().post("/tasks/daily");
   assert.deepEqual([r.status, r.data], [200, { ok: true }]);
-  assert.equal(w.outbox.length, new Date().getUTCHours() >= 15 ? 2 : 0);
+  assert.equal(w.outbox.filter((m) => !/summary/.test(m.subject)).length, new Date().getUTCHours() >= 15 ? 2 : 0);
   assert.equal((await w.browser().get("/tasks/daily")).status, 404);
 });
 
@@ -239,14 +244,14 @@ test("each email says when, and what is asked", async () => {
   const text = (m) => letter({ SUPERADMIN_EMAILS: "evan@example.com" }, "https://x.test", { to: "p+1@example.com", from: "Priya Shah", sitter: "Leo", id: "rqst_1", school: "Lincoln Middle School",
     day: "2027-01-09", start: "18:00", end: "21:30", ...m }).html;
   assert.match(text({ kind: "request", more: 1 }), /hire Leo to babysit on Saturday, January 9, 6 PM to 9:30 PM, and 1 more date\./);
-  assert.match(text({ kind: "change", change: { day: "2027-01-10", start: "17:00", end: "20:00" } }), /Now: Saturday, January 9, 6 PM to 9:30 PM<br>New: Sunday, January 10, 5 PM to 8 PM/);
+  assert.match(text({ kind: "change", change: { day: "2027-01-10", start: "17:00", end: "20:00", until: "2027-01-08 16:00" } }), /Old: Saturday, January 9, 6 PM to 9:30 PM<br>New: Sunday, January 10, 5 PM to 8 PM.*Accept by Friday, January 8, 4 PM, or the booking is canceled\./);
   assert.match(text({ kind: "changed", asked: true }), /changed their request/);
   for (const kind of ["invite", "partner"]) assert.match(text({ kind }), /\/login#email=p%2B1%40example\.com"/, kind + " fills in the address");
   assert.match(text({ kind: "referral", joins: true }), /refer#email=/);
   assert.doesNotMatch(text({ kind: "referral" }), /#email/);
-  assert.match(text({ kind: "waiting", admins: true }), /They say they are a parent at Lincoln Middle School\. Do you know them/);
-  assert.match(text({ kind: "waiting", school: null }), /Priya Shah would like/);
-});
+  const sum = text({ kind: "digest", period: "weekly", new: { waiting: 1, booked: 2, reports: 0 }, open: { waiting: 3 }, who: [{ name: "Nina <b>New", school: null }] });
+  for (const says of ["The past week", "1 parent joined the waitlist<br>2 bookings accepted<", "Nina bNew", "3 parents to approve", "Email settings"]) assert.ok(sum.includes(says), says);
+  });
 
 test("a request for several dates is answered though the first has passed or is taken", async () => {
   const { w, dana, priya, hannah, leo, ok, no } = await scene();
@@ -279,7 +284,7 @@ test("a request for several dates is answered though the first has passed or is 
 
 test("that a sit is off is told to a parent who turned emails off", async () => {
   const { w, dana, priya, leo, ok } = await scene();
-  await w.db.query("update accounts set notify = false where email = 'priya@example.com'");
+  await w.db.query("update accounts set mail_off = '{requests,messages,reminders,after,referrals,links}' where email = 'priya@example.com'");
   const book = async (day) => { const { id } = await ok(priya, "send_request", { sitter_id: leo, day, start: "12:00", end: "15:00", who: { school: 1 } }); await ok(dana, "decide_request", { id, accept: true }); return id; };
   const id = await book(saturday());
   await book(plus(saturday(), 7));
@@ -761,4 +766,115 @@ test("a parent who says they know you comes with where you may know them from", 
   assert.deepEqual(await why(), ["school", "Maple Street School", null]);
   await w.db.exec("update account_schools set class_years = array[sbs_school_year() + 9]");
   assert.deepEqual(await why(), ["class", "Maple Street School", 3]);
+});
+
+test("a change nobody answers in time calls the booking off, once, and both parents hear", async () => {
+  const { w, dana, priya, leo, ok, no } = await scene();
+  const day = saturday();
+  const { id } = await ok(priya, "send_request", { sitter_id: leo, day, start: "12:00", end: "15:00", who: { school: 1 } });
+  await ok(dana, "decide_request", { id, accept: true });
+  // The answer is due within a day, or before a sit that is sooner.
+  const by = async (d, t) => (await w.one("select extract(epoch from sbs_answer_by(r, $2, $3) - now())::float / 3600 h from requests r where id = $1", [id, d, t])).h;
+  const far = await by(plus(day, 14), "12:00");
+  assert.ok(far > 22.9 && far <= 24, "a day: " + far);
+  await ok(priya, "change_request", { id, day: plus(day, 7), start: "12:00", end: "15:00" });
+  assert.ok(Date.parse((await ok(dana, "request", { id })).request.change.until) > Date.now());
+  assert.match(w.outbox.at(-1).plain, /Accept by \w+day, \w+ \d+, \d/);
+  const lapse = async () => (await w.browser().post("/tasks/lapse")).status;
+  w.outbox.length = 0;
+  assert.equal(await lapse(), 200);
+  assert.deepEqual([w.outbox.length, (await ok(dana, "request", { id })).request.status], [0, "accepted"], "not before its time");
+  await w.db.query("update requests set change = change || jsonb_build_object('until', now() - interval '1 minute') where id = $1", [id]);
+  await no(dana, "answer_change", { id, accept: true }, "late");
+  await w.db.query("update accounts set mail_off = '{requests}'");
+  await lapse();
+  await lapse();
+  assert.equal((await ok(dana, "request", { id })).request.status, "canceled");
+  assert.deepEqual(w.outbox.map((m) => m.to).sort(), ["dana@example.com", "priya@example.com"], "once each, whatever they turned off");
+  assert.match(w.outbox.find((m) => m.to.startsWith("priya")).plain, /Dana Rivera did not answer about the new date or time by/);
+  assert.match(w.outbox.find((m) => m.to.startsWith("dana")).plain, /You did not answer Priya Shah/);
+  assert.equal((await w.browser().get("/tasks/lapse")).status, 404);
+});
+
+test("each member chooses their emails, and a summary goes out once, when there is something to say", async () => {
+  const { w, dana, priya, leo, ok, no } = await scene();
+  await no(dana, "save_mail", { key: "is_admin", on: true }, "not_found");
+  assert.deepEqual((await ok(dana, "save_mail", { key: "requests", on: false })).mail_off, ["requests"]);
+  assert.deepEqual((await ok(dana, "save_mail", { key: "requests", on: false })).mail_off, ["requests"], "listed once");
+  w.outbox.length = 0;
+  const ask = { sitter_id: leo, day: saturday(), start: "12:00", end: "15:00", who: { school: 1 } };
+  await ok(priya, "send_request", ask);
+  assert.deepEqual(w.outbox, []);
+  assert.deepEqual((await ok(dana, "save_mail", { key: "requests", on: true })).mail_off, []);
+  await ok(priya, "send_request", { ...ask, day: plus(saturday(), 7) });
+  assert.deepEqual(w.outbox.map((m) => m.to), ["dana@example.com"]);
+  // The summaries.
+  const due = async (when) => (await w.one("select sbs_digests($1, $2) d", [[ADMIN_EMAIL], when])).d.map((m) => m.period).sort();
+  await w.db.query("update accounts set digest = '{daily,weekly,monthly}' where email = $1", [ADMIN_EMAIL]);
+  assert.deepEqual(await due("2099-06-01T14:00:00Z"), [], "not before the morning");
+  assert.deepEqual(await due("2099-06-01T15:00:00Z"), ["monthly", "weekly"], "a Monday the first, with nothing new for a daily one");
+  assert.deepEqual(await due("2099-06-01T15:10:00Z"), [], "once");
+  await w.db.query("update accounts set welcomed_at = '2099-06-02T10:00:00Z', by_link = true, status = 'active' where email = 'tomas@example.com'");
+  assert.deepEqual(await due("2099-06-02T15:00:00Z"), ["daily"]);
+  await w.db.query("update accounts set digest = '{}' where email = $1", [ADMIN_EMAIL]);
+  assert.deepEqual(await due("2099-06-08T15:00:00Z"), []);
+  // An admin with no account hears of everything, and one with an account chooses.
+  await w.db.query("update accounts set mail_off = '{admin_report}' where email = $1", [ADMIN_EMAIL]);
+  assert.deepEqual((await w.one("select sbs_admins_wanting($1, 'admin_report') a", [[ADMIN_EMAIL, "other@example.com"]])).a, ["other@example.com"]);
+});
+
+test("every email says who sent it and how to stop, and stopping needs no account", async () => {
+  const { w, dana, priya, leo, ok } = await scene();
+  const { letter } = await import("../functions/_mail.js");
+  const kinds = [...(await import("node:fs")).readFileSync(new URL("../functions/_mail.js", import.meta.url), "utf8").matchAll(/case "(\w+)":/g)].map((m) => m[1]);
+  assert.ok(kinds.length > 18);
+  for (const kind of kinds) {
+    const l = letter({ MAIL_ADDRESS: "PO Box 1, Brooklyn, NY 11215" }, "https://x.test", { kind, to: "a@example.com", from: "Priya Shah", sitter: "Leo", id: "rqst_1", period: "daily", joins: true }, "mail_abc");
+    assert.ok(l.html.includes('href="https://x.test/unsubscribe/mail_abc"') && l.html.includes("On The Vine Media, LLC, PO Box 1, Brooklyn, NY 11215"), kind);
+  }
+  // Someone with no account is invited, and stops it from the email.
+  w.outbox.length = 0;
+  await ok(priya, "invite", { email: "stranger@example.com", name: "Sam" });
+  const [m] = w.outbox;
+  assert.match(m.plain, /Priya Shah asked us to send you this promotional email\./);
+  assert.deepEqual(m.headers["List-Unsubscribe-Post"], ["List-Unsubscribe=One-Click"]);
+  const at = new URL(m.headers["List-Unsubscribe"][0].slice(1, -1)).pathname;
+  assert.ok(m.plain.includes(at));
+  const anyone = w.browser();
+  await anyone.get(at);
+  const stopped = async (email) => (await w.one("select stopped_at is not null s from mail_addresses where email = $1", [email])).s;
+  assert.equal(await stopped("stranger@example.com"), false, "opening the link stops nothing");
+  assert.equal((await anyone.post("/unsubscribe/mail_0000000000000000")).status, 404);
+  assert.equal((await anyone.post(at)).status, 200);
+  assert.equal(await stopped("stranger@example.com"), true);
+  w.outbox.length = 0;
+  await ok(dana, "invite", { email: "Stranger@example.com", name: "Sam" });
+  assert.deepEqual(w.outbox, []);
+  await anyone.post(at, { on: true });
+  assert.equal(await stopped("stranger@example.com"), false);
+  // A member who stopped still hears that a booking is off, and nothing else.
+  await ok(dana, "save_mail", { key: "all", on: false });
+  assert.equal((await ok(dana, "mail")).stopped, true);
+  const { id } = await ok(priya, "send_request", { sitter_id: leo, day: saturday(), start: "12:00", end: "15:00", who: { school: 1 } });
+  assert.deepEqual(w.outbox, []);
+  await ok(dana, "decide_request", { id, accept: true });
+  w.outbox.length = 0;
+  await ok(priya, "cancel_request", { id });
+  assert.deepEqual(w.outbox.map((x) => x.to), ["dana@example.com"]);
+  assert.deepEqual(w.outbox[0].headers, {}, "and has no button that would not stop it");
+  await ok(dana, "save_mail", { key: "all", on: true });
+  assert.equal((await ok(dana, "mail")).stopped, false);
+  // An address nobody wrote to for a while is dropped, and one that stopped is kept.
+  await anyone.post(at);
+  await w.db.query("update mail_addresses set sent_at = now() - interval '61 days'");
+  await w.db.query("select sbs_daily()");
+  assert.deepEqual((await w.db.query("select email from mail_addresses")).rows, [{ email: "stranger@example.com" }]);
+});
+
+test("no invitation goes out without a postal address", async () => {
+  const { w, priya } = await scene();
+  w.env.MAIL_ADDRESS = "";
+  w.outbox.length = 0;
+  assert.equal((await priya.api("invite", { email: "x@example.com", name: "X" })).status, 503);
+  assert.deepEqual(w.outbox, []);
 });

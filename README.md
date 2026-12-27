@@ -142,6 +142,7 @@ shows what it is about to change and asks first.
 | `SUPABASE_ACCESS_TOKEN` | https://supabase.com/dashboard/account/tokens, in the account that owns the project. It wins over `supabase login`, so nothing needs to be logged out. |
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | https://dash.cloudflare.com/profile/api-tokens, a custom token with Account, Cloudflare Pages, Edit. The account id is on the Workers & Pages page. |
 | `SUPERADMIN_EMAILS` | Your email. Needs no invitation and opens Admin. |
+| `MAIL_ADDRESS` | The postal address at the foot of every email, which the CAN-SPAM Act asks for. Invitations do not go out without it. |
 | `GMAIL_USER`, `GMAIL_APP_PASSWORD` | A Gmail account to send from until CloudMailin is ready, and an app password from https://myaccount.google.com/apppasswords. The account needs 2-Step Verification on. Everyone sees that address. Gmail allows about 500 emails a day. |
 | `CLOUDMAILIN_USERNAME`, `CLOUDMAILIN_API_KEY`, `FROM_EMAIL` | CloudMailin, Outbound. `FROM_EMAIL` has to be on a domain verified there. Once all three are filled in they are used and Gmail is not. With neither, nobody can sign in from the page. |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | The bot check on Join and Log in. In Cloudflare, Turnstile, Add widget, Managed, with `student-babysitters.pages.dev` as the hostname, and studentbabysitters.com when it is connected. Free. Without both there is no check. |
@@ -261,6 +262,14 @@ Run `npm run live prune` after a push that fixes something, and
   the day before a sit, and the one who hired is asked how it went after.
   Each goes out once. In Supabase, Integrations, Cron shows whether it ran.
   Run `npm run live db` again after setting `CANONICAL_URL`.
+* **Changing a booking.** The other parent accepts the new date or time by
+  the time the email gives, or the booking is canceled. The scheduler calls
+  `/tasks/lapse` every 10 minutes, all day, for the ones nobody answered.
+* **Notifications.** Each member chooses their emails under Settings. The
+  admin also chooses daily, weekly and monthly summaries, and which single
+  emails to get. Summaries go out with the reminders.
+* **Unsubscribing.** Every email has a link that stops them, with no sign-in.
+  Sign-in codes, account approved, date changes and cancellations still go out.
 * **Two parents.** The second signs in with an email of their own to the same
   account. Only the first can delete it or change who the second is.
 * **Blocking.** Works both ways. Only the one who did it is told.

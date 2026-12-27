@@ -11,7 +11,7 @@ const wrap = (s) => s.replace(/.{76}/g, "$&\r\n");
 const ADDRESS = /^[^\s<>"@\\]+@[^\s<>"@\\]+$/;
 
 /** The message as Gmail takes it. Every part that varies is base64, so nothing in it can end the message or add a header. */
-export function mime({ from, to, subject, html, plain }) {
+export function mime({ from, to, subject, html, plain, headers = {} }) {
   const mark = "sbs" + crypto.randomUUID().replace(/-/g, "");
   const part = (type, body) => "--" + mark + "\r\nContent-Type: " + type + "; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" + wrap(b64(body)) + "\r\n";
   // A subject goes in short encoded words, split between characters.
@@ -21,11 +21,12 @@ export function mime({ from, to, subject, html, plain }) {
   words.push(word);
   return "From: Student Babysitters <" + from + ">\r\nTo: <" + to + ">\r\nSubject: " + words.map((w) => "=?UTF-8?B?" + b64(w) + "?=").join("\r\n ") +
     "\r\nDate: " + new Date().toUTCString().replace("GMT", "+0000") + "\r\nMessage-ID: <" + crypto.randomUUID() + "@" + from.split("@")[1] + ">" +
+    Object.entries(headers).map(([k, v]) => "\r\n" + k + ": " + String(v).replace(/[\r\n]/g, "")).join("") +
     "\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=\"" + mark + "\"\r\n\r\n" + part("text/plain", plain) + part("text/html", html) + "--" + mark + "--\r\n";
 }
 
 /** Sends one message. Throws with Gmail's own words when it is refused. env.CONNECT stands in for the network in tests. */
-export async function sendGmail(env, { to, subject, html, plain }) {
+export async function sendGmail(env, { to, subject, html, plain, headers }) {
   const from = String(env.GMAIL_USER).trim();
   // Google shows the password in four groups with spaces between them.
   const pass = String(env.GMAIL_APP_PASSWORD).replace(/\s+/g, "");
@@ -61,7 +62,7 @@ export async function sendGmail(env, { to, subject, html, plain }) {
         await say("MAIL FROM:<" + from + ">", "250");
         await say("RCPT TO:<" + to + ">", "25");
         await say("DATA", "354");
-        await say(mime({ from, to, subject, html, plain }) + ".", "250");
+        await say(mime({ from, to, subject, html, plain, headers }) + ".", "250");
         await writer.write(enc.encode("QUIT\r\n")).catch(() => {});
       })(),
       new Promise((_, no) => { timer = setTimeout(() => no(new Error("Gmail did not answer in time.")), 15000); }),

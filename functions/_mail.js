@@ -10,6 +10,7 @@
 //   FROM_EMAIL   the sending address
 //   GMAIL_USER, GMAIL_APP_PASSWORD   a Gmail account to send from until those
 //                three are set. See _gmail.js.
+//   MAIL_ADDRESS   the postal address at the foot of every email, which the law asks for
 // With neither set nothing is sent, and nobody can ask for a sign-in email. `npm run live link` makes a sign-in link without one.
 
 import { rpc, superadmins } from "./_auth.js";
@@ -44,16 +45,39 @@ function whenOf(m) {
   return DAYS[new Date(Date.UTC(y, mo - 1, d)).getUTCDay()] + ", " + MONTHS[mo - 1] + " " + d + (m.start && m.end ? ", " + clock(m.start) + " to " + clock(m.end) : "");
 }
 
+/** When a change has to be answered by, such as Friday, January 8, 4 PM. */
+function untilOf(m) {
+  const [day, at] = String((m.change || {}).until || "").split(" ");
+  return whenOf({ day }) + (at ? ", " + clock(at) : "");
+}
+
 /** The first date of a sit, and how many more there are when it repeats. */
 const datesOf = (m) => whenOf(m) + (m.more > 0 ? ", and " + m.more + " more " + (m.more === 1 ? "date" : "dates") : "");
 // The address is put in the form for whoever opens this. After a # it is never sent to a server or kept in a log.
 const fill = (m) => "#email=" + encodeURIComponent(String(m.to || ""));
 
-/** The subject, body and recipients for what a database function asked to have sent. */
-export function letter(env, site, m) {
+// Sent whatever someone stopped: what they asked for, and what changes a booking or an account they have.
+const ALWAYS = ["signin", "approved", "change", "change_no", "lapsed", "canceled", "left"];
+// To someone with no account, on another parent's word, about the site itself.
+const promotes = (m) => m.kind === "invite" || (m.kind === "referral" && !!m.joins);
+
+/** The subject, body and recipients for what a database function asked to have sent. token is the reader's, for the link that stops emails. */
+export function letter(env, site, m, token) {
+  const l = write(env, site, m);
+  if (!l) return null;
+  const link = (path, label) => '<a href="' + esc(site + path) + '" style="color:#55636f">' + label + "</a>";
+  const member = !promotes(m) && !["partner", "signin"].includes(m.kind);
+  const foot = [promotes(m) && (esc(oneLine(m.from, 80)) || "A parent") + " asked us to send you this promotional email.",
+    (member || !token) && link("/notifications", "Email settings"), token && link("/unsubscribe/" + encodeURIComponent(token), "Unsubscribe"),
+    ["On The Vine Media, LLC", esc(oneLine(env.MAIL_ADDRESS, 200))].filter(Boolean).join(", ")].filter(Boolean);
+  l.html = l.html.replace(/<\/div>$/, '<p style="margin:32px 0 0;padding-top:16px;border-top:1px solid #d9dee2;font-size:14px;color:#55636f">' + foot.join("<br>") + "</p></div>");
+  return l;
+}
+
+function write(env, site, m) {
   const from = esc(oneLine(m.from, 80)) || "A parent";
   const sitter = esc(oneLine(m.sitter, 40));
-  const to = m.admins ? superadmins(env) : [String(m.to || "")].filter(Boolean);
+  const to = m.admins ? m.only || superadmins(env) : [String(m.to || "")].filter(Boolean);
   const subjectFrom = oneLine(m.from, 80) || "A parent";
   const about = oneLine(m.sitter, 40);
   const school = oneLine(m.school, 120);
@@ -72,13 +96,9 @@ export function letter(env, site, m) {
     case "joined":
       return { to, subject: "Do you know " + subjectFrom + "?",
         html: page(site, [from + " signed up from the link you shared for " + sitter + ". Do you know them?", "If you do, confirm them so they can hire " + sitter + ". If not, decline."], "Confirm or decline", "/bookings") };
-    case "waiting":
-      return { to, subject: "Do you know " + subjectFrom + "?",
-        html: page(site, [from + " would like to join Student Babysitters." + (school ? " They say they are a parent at " + esc(school) + "." : "") + " Do you know them?",
-          "If you do, approve them. If not, leave them waiting."], "See who is waiting", "/admin/waitlist") };
     case "approved":
       return { to, subject: "Your account is approved",
-        html: page(site, [from + " approved your account. " + (m.role === "sitter" ? "Other families can now find the students you list." : "You can now find a babysitter.")],
+        html: page(site, ["Your account has been approved! " + (m.role === "sitter" ? "Your student babysitters can now be hired by other families." : "You can now find babysitters with Student Babysitters.")],
         m.role === "sitter" ? "Open your page" : "Find a babysitter", m.role === "sitter" ? "/family" : "/sitters") };
     case "referral":
       return { to, subject: subjectFrom + " would like a referral for " + about,
@@ -86,7 +106,7 @@ export function letter(env, site, m) {
         "/sitters/" + encodeURIComponent(String(m.id || "")) + "/refer" + (m.joins ? fill(m) : "")) };
     case "request":
       return { to, subject: subjectFrom + " would like to hire " + about,
-        html: page(site, [from + " would like to hire " + sitter + " to babysit on " + datesOf(m) + "."], "Accept or decline", thread) };
+        html: page(site, [from + " would like to hire " + sitter + " to babysit on " + datesOf(m) + "."], "View the request", thread) };
     case "accepted":
       return { to, subject: about + " can babysit for you",
         html: page(site, [from + " accepted your request. " + sitter + " will babysit on " + datesOf(m) + "."], "See the details", thread) };
@@ -105,13 +125,16 @@ export function letter(env, site, m) {
         html: page(site, ["Would you hire " + sitter + " again? A yes counts on " + sitter + "'s page."], "Answer", thread) };
     case "change":
       return { to, subject: subjectFrom + " would like to change " + about + "'s sit",
-        html: page(site, [from + " would like to change when " + sitter + " babysits.", "Now: " + whenOf(m) + "<br>New: " + whenOf(m.change || {}), "Nothing changes unless you agree."], "Agree or keep it", thread) };
+        html: page(site, [from + " would like to change when " + sitter + " babysits.", "Old: " + whenOf(m) + "<br>New: " + whenOf(m.change || {}), "Accept by " + untilOf(m) + ", or the booking is canceled."], "View the change", thread) };
     case "changed":
       return { to, subject: about + "'s sit has a new date or time",
-        html: page(site, [m.asked ? from + " changed their request for " + sitter + ". It is now for " + whenOf(m) + "." : from + " agreed. " + sitter + " will now babysit on " + whenOf(m) + "."], m.asked ? "Accept or decline" : "See the details", thread) };
-    case "kept":
-      return { to, subject: subjectFrom + " cannot change " + about + "'s sit",
-        html: page(site, [from + " cannot make the change. " + sitter + " will still babysit on " + whenOf(m) + "."], "See the details", thread) };
+        html: page(site, [m.asked ? from + " changed their request for " + sitter + ". It is now for " + whenOf(m) + "." : from + " agreed. " + sitter + " will now babysit on " + whenOf(m) + "."], m.asked ? "View the request" : "See the details", thread) };
+    case "change_no":
+      return { to, subject: about + "'s sit is canceled",
+        html: page(site, [from + " cannot make the new date or time, so the booking is canceled.", "Old: " + whenOf(m) + "<br>New: " + whenOf(m.change || {})], "See the details", thread) };
+    case "lapsed":
+      return { to, subject: about + "'s sit is canceled",
+        html: page(site, [(m.mine ? from + " did not answer" : "You did not answer " + from) + " about the new date or time by " + untilOf(m) + ", so the booking is canceled.", "Old: " + whenOf(m) + "<br>New: " + whenOf(m.change || {})], "See the details", thread) };
     case "left":
       return { to, subject: about + "'s sit is canceled",
         html: page(site, [from + " deleted their account. " + sitter + " will not babysit on " + whenOf(m) + (m.repeats ? ", or on any later date you had planned" : "") + "."], "Open Bookings", "/bookings") };
@@ -127,16 +150,29 @@ export function letter(env, site, m) {
     case "school":
       return { to, subject: subjectFrom + " would like to add " + school,
         html: page(site, [from + " would like to add " + esc(school) + "."], "Approve or decline", "/admin/schools") };
+    case "digest": {
+      const n = m.new || {};
+      const open = m.open || {};
+      const list = (rows) => rows.filter(([k]) => k > 0).map(([k, one, many]) => k + " " + (Number(k) === 1 ? one : many)).join("<br>");
+      const news = list([[n.waiting, "parent joined the waitlist", "parents joined the waitlist"], [n.members, "new member", "new members"], [n.sitters, "student listed", "students listed"], [n.schools, "school added", "schools added"],
+        [n.requests, "booking request", "booking requests"], [n.booked, "booking accepted", "bookings accepted"], [n.reports, "concern reported", "concerns reported"]]);
+      const waits = list([[open.waiting, "parent to approve", "parents to approve"], [open.schools, "school to approve", "schools to approve"], [open.reports, "report to read", "reports to read"]]);
+      const who = (m.who || []).map((w) => esc(oneLine(w.name, 80)) + (w.school ? ", " + esc(oneLine(w.school, 120)) : "")).join("<br>");
+      return { to, subject: { daily: "Daily", weekly: "Weekly", monthly: "Monthly" }[m.period] + " summary",
+        html: page(site, ["<strong>" + { daily: "New since the last summary", weekly: "The past week", monthly: "The past month" }[m.period] + "</strong><br>" + (news || "Nothing new"),
+          who && "<strong>On the waitlist</strong><br>" + who, waits && "<strong>Waiting for you</strong><br>" + waits].filter(Boolean), "Open Admin", "/admin") };
+    }
     default:
       return null;
   }
 }
 
-async function sendCloudmailin(env, { to, subject, html, plain }) {
+async function sendCloudmailin(env, { to, subject, html, plain, headers }) {
   const resp = await fetch("https://api.cloudmailin.com/api/v0.1/" + encodeURIComponent(env.CLOUDMAILIN_USERNAME) + "/messages", {
     method: "POST",
     headers: { Authorization: "Bearer " + env.CLOUDMAILIN_API_KEY, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: "Student Babysitters <" + env.FROM_EMAIL + ">", to, subject, html, plain }),
+    body: JSON.stringify({ from: "Student Babysitters <" + env.FROM_EMAIL + ">", to, subject, html, plain,
+      headers: Object.fromEntries(Object.entries(headers).map(([k, v]) => [k, [v]])) }),
   });
   if (!resp.ok) throw new Error("CloudMailin answered " + resp.status);
 }
@@ -144,14 +180,25 @@ async function sendCloudmailin(env, { to, subject, html, plain }) {
 /** Sends what a database function asked for. Never throws. */
 export async function deliver(env, request, m) {
   if (!m || !mailOn(env)) return;
-  const l = letter(env, new URL(request.url).origin, m);
-  if (!l) return;
+  const site = new URL(request.url).origin;
+  const draft = letter(env, site, m);
+  if (!draft || !draft.to.length) return;
   const send = cloudmailinOn(env) ? sendCloudmailin : sendGmail;
-  const plain = l.html.replace(/<a href="([^"]+)"[^>]*>([^<]*)<\/a>/g, "$2: $1").replace(/<\/p>/g, "\n\n").replace(/<br>/g, "\n").replace(/<[^>]+>/g, "")
-    .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
-  for (const to of l.to.slice(0, 10)) {
+  const readers = draft.to.slice(0, 10);
+  const keys = (await rpc(env, "sbs_mail_keys", { p_emails: readers })).data;
+  const always = ALWAYS.includes(m.kind);
+  // Nobody is written to while it is not known whether they stopped, unless it goes to everyone.
+  if (!keys && !always) return console.error("An email did not leave (" + m.kind + "): the database could not say who stopped them");
+  for (const to of readers) {
+    const { token, stopped } = (keys || {})[to.toLowerCase()] || {};
+    if (stopped && !always) continue;
+    const { subject, html } = letter(env, site, m, token);
+    const plain = html.replace(/<a href="([^"]+)"[^>]*>([^<]*)<\/a>/g, "$2: $1").replace(/<\/p>/g, "\n\n").replace(/<br>/g, "\n").replace(/<[^>]+>/g, "")
+      .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
+    // What a mail app's own Unsubscribe button uses.
+    const headers = token && !always ? { "List-Unsubscribe": "<" + site + "/unsubscribe/" + token + ">", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } : {};
     try {
-      await send(env, { to, subject: l.subject.slice(0, 200), html: l.html, plain });
+      await send(env, { to, subject: subject.slice(0, 200), html, plain, headers });
     } catch (e) {
       // An email that does not leave changes nothing else. The reason goes to the Pages log, without the address.
       console.error("An email did not leave (" + m.kind + "): " + String((e && e.message) || e).replace(/[^\s<]+@[^\s>]+/g, "an address"));
@@ -161,8 +208,13 @@ export async function deliver(env, request, m) {
 
 /** Sends several, each to the second parent on the account too when there is one. */
 export async function deliverAll(env, request, mail) {
-  const own = (m) => m.to && !["invite", "partner", "signin"].includes(m.kind);
+  const own = (m) => m.to && !["invite", "partner", "signin", "digest"].includes(m.kind);
   const emails = [...new Set(mail.filter(own).map((m) => m.to))];
   const also = emails.length && mailOn(env) ? (await rpc(env, "sbs_also", { p_emails: emails })).data || {} : {};
+  // An admin may have turned off this kind.
+  for (const m of mail.filter((x) => x.admins)) {
+    const r = await rpc(env, "sbs_admins_wanting", { p_emails: superadmins(env), p_key: "admin_" + m.kind });
+    if (Array.isArray(r.data)) m.only = r.data;
+  }
   await Promise.all(mail.flatMap((m) => [m].concat(own(m) && also[m.to] ? [{ ...m, to: also[m.to] }] : [])).map((m) => deliver(env, request, m)));
 }

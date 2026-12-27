@@ -528,9 +528,9 @@ test("anyone may join, and sees no students until someone approves them", async 
   const me = (await b.get("/auth/me")).data.me;
   assert.deepEqual([me.by_link, me.role, me.address, me.schools.map((s) => s.name)], [true, "family", "11215", ["Maple Street School"]]);
   await b.api("update_account", { name: "Nina New", home: { street: "1 Elm St", apt: "", city: "Brooklyn", state: "NY", zip: "11215" } });
-  assert.equal(w.outbox.at(-1).to, ADMIN_EMAIL);
-  assert.equal(w.outbox.at(-1).subject, "Do you know Nina New?");
-  assert.match(w.outbox.at(-1).plain, /a parent at Maple Street School/);
+  assert.deepEqual(w.outbox.filter((m) => m.to === ADMIN_EMAIL && /Nina/.test(m.html)), [], "the admin is not written to about each one");
+  const [daily] = (await w.one("select sbs_digests($1, date_trunc('day', now()) + interval '16 hours') d", [[ADMIN_EMAIL]])).d;
+  assert.deepEqual([daily.kind, daily.period, daily.who.slice(0, 1)], ["digest", "daily", [{ name: "Nina New", school: "Maple Street School" }]]);
   assert.equal((await b.api("sitters")).data.sitters.length, 0);
   assert.equal((await b.api("sitter", { id: await sitterId(w, "Leo") })).status, 404);
 
@@ -583,7 +583,7 @@ test("a new school is added with its first parent, and approving it approves nob
   const rae = await join(w, "rae@example.com", { role: "sitter", school: "Oak Lane School", city: "Queens", state: "ny", school_zip: "11427" });
   assert.deepEqual((await rae.get("/auth/me")).data.me.schools.map((s) => [s.name, s.pending]), [["Oak Lane School", true]]);
   await rae.api("update_account", { name: "Rae Brooks" });
-  assert.equal(w.outbox.at(-1).to, ADMIN_EMAIL, "the admin hears of it");
+  assert.ok((await w.one("select sbs_digest(now() - interval '1 hour') d")).d.open.schools >= 1, "the summary counts it");
   const admin = await signedIn(w, ADMIN_EMAIL);
   const seen = (await admin.api("admin_overview")).data;
   const mine = seen.school_requests.find((q) => q.school === "Oak Lane School");
@@ -1295,7 +1295,11 @@ test("opening a link does not hand a member's name over, and tells the parent of
 
 test("a refused profile leaves a new member new, so whoever approves them still hears", async () => {
   const w = await makeWorld();
-  const b = await join(w, "new@example.com");
+  const leah = await signedIn(w, "leah@example.com");
+  const { token } = (await leah.api("sitter_link", { id: await sitterId(w, "Nora") })).data;
+  const b = w.browser();
+  await b.post("/auth/start", { email: "new@example.com", link: token });
+  await b.post("/auth/verify", { email: "new@example.com", code: w.otps.get("new@example.com").code });
   assert.equal((await b.api("update_account", { name: "" })).data.reason, "name");
   await b.api("update_account", { name: "Nina New" });
   assert.equal(w.outbox.at(-1).subject, "Do you know Nina New?");

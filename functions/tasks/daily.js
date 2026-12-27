@@ -8,7 +8,7 @@
 // key, because calling it does no harm: sbs_daily() hands out each email
 // once, when it is due, and the answer says nothing.
 
-import { configured, dropLogins, json, rpc } from "../_auth.js";
+import { configured, dropLogins, json, rpc, superadmins } from "../_auth.js";
 import { deliverAll, mailOn } from "../_mail.js";
 
 export async function onRequest(context) {
@@ -20,6 +20,9 @@ export async function onRequest(context) {
   // The scheduler hangs up after a few seconds, and an email may take longer. So it is answered first.
   context.waitUntil((async () => {
     await deliverAll(env, request, r.data.mail);
+    // The admin's summaries, each when it is due.
+    const sums = await rpc(env, "sbs_digests", { p_emails: superadmins(env), p_now: new Date().toISOString() });
+    if (sums.data && sums.data.length) await deliverAll(env, request, sums.data);
     // Those who gave an address and never came back, as the privacy policy says.
     await dropLogins(env, r.data.gone);
   })().catch((e) => console.error(String((e && e.message) || e))));

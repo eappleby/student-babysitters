@@ -566,7 +566,7 @@ function stepper(box, items, counts, { max = 9, onChange = () => {} } = {}) {
 /** The pages behind the member's menu, by section. Each section's pages are tabs of links. */
 const SECTIONS = {
   "Parents you know": [["/parents", "You know"], ["/parents/know-you", "Know you"], ["/parents/may-know", "You may know"], ["/parents/invitations", "Invitations"]],
-  Settings: [["/account", "Profile"], ["/kids", "Kids and schools"], ["/house", "House info"]],
+  Settings: [["/account", "Profile"], ["/kids", "Kids and schools"], ["/house", "House info"], ["/notifications", "Notifications"]],
 };
 const section = (name, on, more = "") => '<div class="head"><h1>' + name + "</h1>" + more + '</div><nav class="tabs" aria-label="' + name + '">' +
   SECTIONS[name].map(([href, label]) => '<a href="' + href + '"' + (href === on ? ' aria-current="page"' : "") + ">" + label + "</a>").join("") + "</nav>";
@@ -1754,13 +1754,74 @@ async function housePage() {
   };
 }
 
+// The emails a member may turn off, and the admin's own.
+const MAILS = [["requests", "Booking requests", "New requests, and answers to yours."], ["messages", "Messages", ""], ["reminders", "Reminders", "The day before a booking."],
+  ["after", "How it went", "After a sitter babysits for you."], ["referrals", "Referral requests", ""], ["links", "New parents from your student's link", ""]];
+const ADMIN_MAILS = [["admin_school", "Schools to approve", ""], ["admin_report", "Reported concerns", ""], ["admin_looks", "Unusual activity", "A parent opens 200 pages in a day."]];
+const DIGESTS = [["daily", "Daily", "Only when there is something new."], ["weekly", "Weekly", "Mondays."], ["monthly", "Monthly", "The first of the month."]];
+
+// What goes to everyone, whatever they stopped.
+const ALWAYS_SENT = "sign-in codes, date changes to answer, cancellations, and word that your account is approved";
+
+/** Where the link at the foot of an email leads. It works signed in or out, and opening it changes nothing. */
+function unsubscribePage(token, done) {
+  return {
+    title: "Unsubscribe",
+    html: '<section class="narrow"><h1>' + (done ? "You are unsubscribed" : "Unsubscribe from all emails?") + '</h1><p class="block-s">' + (done ? "You will still get " : "Except ") + ALWAYS_SENT + '.</p><p class="error" role="alert" tabindex="-1" hidden></p>' +
+      '<div class="actions block-s"><button type="button" class="btn' + (done ? "" : " primary") + '" id="stop-mail">' + (done ? "Turn emails back on" : "Unsubscribe") + '</button><a class="btn" href="/notifications">Email settings</a></div></section>',
+    bind() {
+      $("#stop-mail").addEventListener("click", async (e) => {
+        e.target.disabled = true;
+        try {
+          const { resp, data } = await send("/unsubscribe/" + token, { on: !!done });
+          if (!resp.ok) throw new Error((data && data.error) || "That did not go through. Try again in a minute.");
+          S.unsubscribed = done ? "" : token;
+          if (done) toast("Emails are on");
+          render();
+        } catch (x) { e.target.disabled = false; const p = $(".error"); p.textContent = x.message; p.hidden = false; p.focus(); }
+      });
+    },
+  };
+}
+
+/** Which emails to get. Each is saved as it is ticked. */
+async function mailPage() {
+  const { stopped } = await api("mail");
+  const list = (legend, rows, on) => '<fieldset class="checks block"><legend><h2>' + legend + "</h2></legend>" + rows.map(([k, label, says]) =>
+    '<label class="check"><input type="checkbox" data-mail="' + k + '"' + (on(k) ? " checked" : "") + "><span>" + label + (says ? "<small>" + says + "</small>" : "") + "</span></label>").join("") + "</fieldset>";
+  const wants = (k) => !S.me.mail_off.includes(k);
+  return {
+    title: "Notifications",
+    html: section("Settings", "/notifications") + '<div class="narrow">' + (stopped ? '<section><h2>You are unsubscribed from all emails</h2><div class="actions block-s"><button type="button" class="btn primary" data-all="1">Turn emails back on</button></div></section>' : list("Emails you get", MAILS, wants)) +
+      '<section class="block"><h2>Always sent</h2><p class="sub">' + capital(ALWAYS_SENT) + ".</p></section>" +
+      (S.admin && !stopped ? list("Admin summaries", DIGESTS, (k) => S.me.digest.includes(k)) + list("Admin emails", ADMIN_MAILS, wants) : "") +
+      (stopped ? "" : '<div class="actions block"><button type="button" class="btn" data-all="">Unsubscribe from all</button></div>') + "</div>",
+    bind() {
+      $("[data-all]").addEventListener("click", async (e) => {
+        e.target.disabled = true;
+        try { await api("save_mail", { key: "all", on: stopped }); toast(stopped ? "Emails are on" : "Unsubscribed"); render(); } catch (y) { e.target.disabled = false; if (!(y instanceof Halt)) toast(y.message); }
+      });
+      for (const x of $$("[data-mail]")) x.addEventListener("change", async () => {
+        x.disabled = true;
+        try {
+          const { mail_off, digest } = await api("save_mail", { key: x.dataset.mail, on: x.checked });
+          Object.assign(S.me, { mail_off, digest });
+          toast("Saved");
+        } catch (e) { x.checked = !x.checked; if (!(e instanceof Halt)) toast(e.message); }
+        x.disabled = false;
+      });
+    },
+  };
+}
+
 /** Another date or time for a sit. Once it is accepted the other parent has to agree. */
 function moveDialog(r, who) {
   dialog({
     title: "Change date or time",
     body: field("Date", '<input type="date" name="day" min="' + today() + '" max="' + addDays(today(), 365) + '" required value="' + esc(r.day) + '">') +
       '<div class="row">' + field("Start", '<select name="start">' + startOptions(r.start) + "</select>") +
-      field("End", '<select name="end">' + endOptions(r.end, r.start) + "</select>") + "</div>",
+      field("End", '<select name="end">' + endOptions(r.end, r.start) + "</select>") + "</div>" +
+      (r.status === "accepted" ? '<p class="sub small block-s">' + esc(who) + " has up to a day to accept. If they do not, the booking is canceled.</p>" : ""),
     submit: r.status === "accepted" ? "Ask " + who : "Save",
     work: async (v) => {
       if (!v.day) throw new Error("Choose a date.");
@@ -1809,8 +1870,11 @@ async function bookingPage(asked) {
   const says = booked ? r.sitter + (over ? " babysat for " : " babysits for ") + (r.asked ? "you" : who) : r.asked ? "You asked for " + r.sitter : who + (answer ? " would like " + r.sitter + " to babysit" : " asked for " + r.sitter);
   const unknown = r.other.by_link && !r.asked && !r.confirmed;
   const write = r.writable ? '<a class="btn" href="/messages/' + esc(r.other.id) + '">Message ' + esc(who) + "</a>" : "";
-  const move = r.change ? '<div class="status sent"><h2>' + (r.change.mine ? "You asked " + esc(who) + " to move this to " : esc(who) + " asked to move this to ") + esc(fmtSpan(r.change)) + '</h2><div class="actions">' +
-    (r.change.mine ? '<button type="button" class="btn" data-change="">Take it back</button>' : '<button type="button" class="btn primary" data-change="1">Agree</button><button type="button" class="btn" data-change="">Keep it as it is</button>') + "</div></div>" : "";
+  // A change not agreed to in time calls the booking off, since the time it had no longer works for one of them.
+  const until = r.change && r.change.until ? fmtStamp(r.change.until, true) : "";
+  const move = r.change ? '<div class="status sent"><h2>' + (r.change.mine ? "You asked " + esc(who) + " to move this to " : esc(who) + " asked to move this to ") + esc(fmtSpan(r.change)) + "</h2>" +
+    (until ? "<p>" + (r.change.mine ? esc(who) + " has until " + esc(until) + " to accept, or the booking is canceled." : "Accept by " + esc(until) + ", or the booking is canceled.") + "</p>" : "") + '<div class="actions">' +
+    (r.change.mine ? '<button type="button" class="btn" data-change="">Take it back</button>' : '<button type="button" class="btn primary" data-change="1">Accept</button><button type="button" class="btn danger" data-change="">Cancel booking</button>') + "</div></div>" : "";
   const ahead = r.dates.filter((x) => x.status === r.status && !isOver(x));
   const act = over || unknown ? "" : move ? move : answer
     ? '<div class="status sent"><h2>Can ' + esc(r.sitter) + " babysit?</h2>" + '<div class="tie-row">' + tieList(r.tie, who) + (r.tie.known ? "" : knowButton(r.other, r.tie)) + "</div>" + '<div class="actions"><button type="button" class="btn primary" data-do="accept">Yes, ' + esc(r.sitter) + ' can babysit</button><button type="button" class="btn" data-do="decline">No, decline</button>' + "</div></div>"
@@ -1834,7 +1898,7 @@ async function bookingPage(asked) {
     (r.dates.length > 1 ? '<h3 class="block">All the dates</h3><ul class="people">' + r.dates.map((x) => "<li>" + (x.id === r.id ? "<strong>" + esc(fmtSpan(x)) + "</strong>" : '<a href="/bookings/' + esc(x.id) + '">' + esc(fmtSpan(x)) + "</a>") + markOf({ ...x, asked: r.asked }) + "</li>").join("") + "</ul>" : "") +
     '<div class="actions block">' + write + (!over && (booked || (r.status === "sent" && r.asked)) ? (booked ? '<button type="button" class="btn" id="ics">Add to calendar</button>' : "") +
       (r.sitter_id && (booked || r.dates.length < 2) ? '<button type="button" class="btn" id="move">Change date or time</button>' : "") +
-      '<button type="button" class="btn danger" data-do="cancel">Cancel</button>' +
+      (r.change && !r.change.mine ? "" : '<button type="button" class="btn danger" data-do="cancel">Cancel</button>') +
       (ahead.length > 1 && booked ? '<button type="button" class="btn danger" data-do="cancel_all">Cancel all ' + ahead.length + "</button>" : "") : "") + "</div>";
   // What the sitter needs to know: the hiring parent's house info, and a note for this sit alone.
   const editing = r.sit && r.asked && !over && (r.status === "sent" || booked);
@@ -1881,8 +1945,9 @@ async function bookingPage(asked) {
       bindConfirm([r.other]);
       bindBlock(main);
       for (const b of $$("[data-change]")) b.addEventListener("click", async () => {
+        if (!b.dataset.change && !r.change.mine && !(await confirmFirst("Cancel this booking?", "", "Cancel booking", "Keep it"))) return;
         b.disabled = true;
-        try { await api("answer_change", { id, accept: !!b.dataset.change, day: r.change.day, start: r.change.start, end: r.change.end }); toast(b.dataset.change ? "Moved" : r.change.mine ? "Taken back" : "Kept as it was"); } catch (x) { if (!(x instanceof Halt)) toast(x.message); }
+        try { await api("answer_change", { id, accept: !!b.dataset.change, day: r.change.day, start: r.change.start, end: r.change.end }); toast(b.dataset.change ? "Moved" : r.change.mine ? "Taken back" : "Canceled"); } catch (x) { if (!(x instanceof Halt)) toast(x.message); }
         render();
       });
       if ($("#move")) $("#move").addEventListener("click", () => moveDialog(r, who));
@@ -1989,7 +2054,6 @@ function accountForm(welcome) {
       field(me.owner ? "Your name" : "Name on the account", '<input type="text" name="name" maxlength="80" autocomplete="name" required value="' + esc(me.name) + '">') +
       field("Phone", '<input type="tel" name="phone" maxlength="30" autocomplete="tel" value="' + esc(me.phone) + '">') +
       '<div class="field"><span>Email</span><p>' + esc(me.login) + "</p></div>" +
-      '<label class="check"><input type="checkbox" name="notify"' + (me.notify ? " checked" : "") + "><span>Email me about requests and messages</span></label>" +
       '<label class="check"><input type="checkbox" name="initial_only"' + (me.initial_only ? " checked" : "") + "><span>Show other parents only my last initial<small>Until you know each other or book a sit.</small></span></label></div>" +
       '<div><div id="home">' + field("Home address", '<input type="text" name="street" maxlength="100" autocomplete="address-line1" value="' + esc(home.street) + '">', free ? "Optional" : "") +
       '<div class="row">' + field("Apt or suite", '<input type="text" name="apt" maxlength="20" autocomplete="address-line2" value="' + esc(home.apt) + '">') +
@@ -2028,7 +2092,7 @@ function accountForm(welcome) {
         const none = free && !h.street && !h.city;
         if (!none && !whole(h)) throw new Error("Enter your street address, city, state and ZIP code.");
         const start = S.me.start;
-        const d = await api("update_account", { name: v.name, phone: v.phone, notify: v.notify, initial_only: v.initial_only, ...(role ? { role } : {}), ...(none ? {} : { home: h }) });
+        const d = await api("update_account", { name: v.name, phone: v.phone, initial_only: v.initial_only, ...(role ? { role } : {}), ...(none ? {} : { home: h }) });
         S.me = { ...S.me, ...d.me };
         // The next search and request start from the address just saved.
         S.q.where = "";
@@ -2924,7 +2988,7 @@ const ROUTES = [
   [/^\/requests$/, () => go("/bookings", true)], [new RegExp("^/requests/" + ID + "$"), (id) => go("/bookings/" + id, true)],
   [/^\/family$/, familyPage], [/^\/family\/new$/, () => sitterFormPage()], [new RegExp("^/family/" + ID + "$"), availabilityPage],
   [new RegExp("^/family/" + ID + "/edit/([a-z]+)$"), sitterFormPage], [/^\/hired$/, () => { S.box.tab = "calendar"; return go("/bookings", true); }], [new RegExp("^/hired/" + ID + "$"), hiredPage], [/^\/welcome$/, welcomePage],
-  [/^\/saved$/, savedPage], [/^\/house$/, housePage], [/^\/kids$/, kidsPage], [/^\/account$/, accountPage], [/^\/parents$/, parentsPage], [/^\/parents\/know-you$/, knowYouPage], [/^\/parents\/may-know$/, mayKnowPage], [/^\/parents\/grades$/, () => go("/parents/may-know", true)], [/^\/parents\/invitations$/, invitationsPage],
+  [/^\/saved$/, savedPage], [/^\/house$/, housePage], [/^\/notifications$/, mailPage], [/^\/kids$/, kidsPage], [/^\/account$/, accountPage], [/^\/parents$/, parentsPage], [/^\/parents\/know-you$/, knowYouPage], [/^\/parents\/may-know$/, mayKnowPage], [/^\/parents\/grades$/, () => go("/parents/may-know", true)], [/^\/parents\/invitations$/, invitationsPage],
   [/^\/classmates$/, () => go("/parents/may-know", true)], [/^\/(?:invites|people)$/, () => go("/parents/invitations", true)],
   [new RegExp("^/members/" + ID + "$"), memberPage], [/^\/admin(?:\/([a-z]+))?$/, adminPage],
 ];
@@ -2939,6 +3003,7 @@ async function render(firstLoad) {
   let view;
   try {
     if (S.down) view = { title: "", html: '<p class="panel">' + esc(S.down) + "</p>" };
+    else if (/^\/unsubscribe\/\w+$/.test(path)) view = unsubscribePage(path.slice(13), S.unsubscribed === path.slice(13));
     else if (!S.me) {
       if (path === "/login") view = loginPage();
       else if (path === "/") view = homePage();
