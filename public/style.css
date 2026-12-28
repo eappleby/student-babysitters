@@ -351,7 +351,8 @@ form .actions { margin-top: 20px; }
 .chip .count { background: var(--ink); min-width: 22px; height: 22px; }
 #rows { margin-top: 20px; }
 .people li:has(.kid-does) { flex-wrap: nowrap; }
-.kid-does { display: flex; gap: 16px; }
+.kid-does { display: flex; gap: 16px; white-space: nowrap; }
+@media (max-width: 599px) { .people li:has(.kid-does a) { flex-wrap: wrap; } }
 
 /* A sitter as a tile: the avatar, with everything else lined up beside it. */
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 20px; }

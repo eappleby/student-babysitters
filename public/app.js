@@ -1711,8 +1711,7 @@ function kidsBox(box, zip, first, changed = () => {}) {
   const draw = () => {
     const kids = S.me.kids;
     box.innerHTML = (kids.length ? '<ul class="people">' + kids.map((k) => "<li><span><strong>" + esc(k.name) + "</strong>, " + esc(ageOf(k)) + (says(k) ? '<span class="sub block-line">' + esc(says(k)) + "</span>" : "") +
-      (page(k) ? '<span class="block-line">' + page(k) + "</span>" : "") +
-      '</span><span class="kid-does"><button type="button" class="linkish" data-kid="' + esc(k.id) + '">Edit<span class="sr"> ' + esc(k.name) + '</span></button><button type="button" class="linkish" data-drop-kid="' + esc(k.id) + '">Remove<span class="sr"> ' + esc(k.name) + "</span></button></span></li>").join("") + "</ul>" : "") +
+      '</span><span class="kid-does">' + page(k) + '<button type="button" class="linkish" data-kid="' + esc(k.id) + '">Edit<span class="sr"> ' + esc(k.name) + '</span></button><button type="button" class="linkish" data-drop-kid="' + esc(k.id) + '">Remove<span class="sr"> ' + esc(k.name) + "</span></button></span></li>").join("") + "</ul>" : "") +
       (!zip() ? '<p class="note">' + first + "</p>" : kids.length < 8 ? '<div class="actions block-s"><button type="button" class="btn" id="add-kid">Add a kid</button></div>' : "");
     const done = () => { draw(); changed(); };
     if ($("#add-kid", box)) $("#add-kid", box).addEventListener("click", () => kidDialog(null, zip(), done));
@@ -2491,7 +2490,7 @@ async function accountPage() {
   // Both parents, the primary one first, whose name other families see.
   const parent = (name, email, mark) => "<li><span>" + esc(name) + (email ? '<span class="sub">, ' + esc(email) + "</span>" : "") + "</span>" + mark + "</li>";
   const primary = '<span class="mark accepted">Primary</span>';
-  const second = me.by_link ? "" : "<section><h2>Parents</h2>" + (!me.owner ? '<ul class="people block-s">' + parent(me.with, "", primary) + parent(me.name, me.login, "") + '</ul><p class="sub small block-s">' + esc(first(me.with)) + ' can make you the primary parent.</p><div class="actions block-s"><button type="button" class="btn" data-drop-partner>Leave this account</button></div>'
+  const second = me.by_link ? "" : "<section><h2>Parents</h2>" + (!me.owner ? '<ul class="people block-s">' + parent(me.with, "", primary) + parent(me.name, me.login, "") + '</ul><div class="actions block-s"><button type="button" class="btn" data-drop-partner>Leave this account</button></div>'
     : p ? '<ul class="people block-s">' + parent(me.name, me.login, primary) + parent(p.name, p.email, p.joined ? "" : '<span class="mark wait">Not yet</span>') + '</ul><div class="actions block-s">' + (p.joined ? '<button type="button" class="btn" id="make-primary">Make ' + esc(first(p.name)) + " the primary parent</button>" : "") + '<button type="button" class="btn" data-drop-partner>Remove ' + esc(first(p.name)) + "</button></div>"
       : '<p class="block-s">Another parent can sign in with their own email to find sitters and answer messages with you.</p><div class="actions block-s"><button type="button" class="btn" id="add-partner">Add a parent</button></div>') + "</section>";
   const blocked = me.blocked.length ? '<section class="block"><h2>Blocked</h2>' + me.blocked.map((x) => blockButton(x, true)).join("") + "</section>" : "";
