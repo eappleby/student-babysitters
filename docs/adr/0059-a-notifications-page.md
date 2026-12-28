@@ -2,7 +2,7 @@
 
 Date: 2026-12-28
 
-Status: accepted by Evan. Changes where ADR 58 shows who knows a member.
+Status: accepted by Evan. How it is laid out, and what a line opens, are changed by ADR 60. Changes where ADR 58 shows who knows a member.
 
 ## Context
 

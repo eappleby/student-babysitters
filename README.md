@@ -77,12 +77,13 @@ sends. Nothing else needs to be installed. The data resets when it stops.
   whether an adult will be home, and any animals. The sitter's parent
   accepts or declines. The two parents message each other, and see each
   other's phone number once accepted. A sit that is over stays on record.
-* **Bookings** are every sit asked for, in tabs: waiting, upcoming and
-  past, with a filter for a member who hires or has several sitters. Each
+* **Bookings**, Messages and Notifications are a list with the open one beside it,
+  or on a page of its own on a phone. Bookings are every sit asked for: waiting,
+  upcoming and past, with a filter for a member who hires or has several sitters. Each
   has a page with the date, time, price, kids, address, how the sitter gets
   home, and a question to answer: can Maya babysit?
-* **Messages** are one conversation with each family, with links to the
-  bookings between them. A parent can write without asking for a date.
+* **Messages** are one conversation with each family, with each booking
+  asked for as a small box among them. A parent can write without asking for a date.
 * **A link to share.** Each sitter has one. Someone new makes an account
   and lands on that sitter's page. The student's parent is asked
   whether they know each one. Pausing the sitter's page stops the link.
@@ -328,8 +329,8 @@ Built to WCAG 2.1 AA, and checked on every page by `npm run a11y`:
 
 ## Phones
 
-* The top holds three things on a phone: Bookings, Messages and the member's picture,
-  which opens the menu. The search bar is one line until tapped.
+* The top holds four things on a phone: Bookings, Messages, Notifications and the member's
+  picture, which opens the menu. The search bar is one line until tapped.
 * Fields ask for the right keyboard and offer autofill: email, phone,
   one time code, name.
 * Fields are 16px so iOS does not zoom in on focus.

@@ -188,18 +188,16 @@ Later that day:
 * Say you know a parent, never that you pick one.
 * Email only for what a parent has to act on or asked for. Saying one knows a
   parent, or saying so back, shows on the site alone (ADR 58).
-* Bookings, Messages and Notifications are the same rows, `.thread`: a picture,
-  what it is, and the date at the right. The whole row is the link, with no
-  buttons in it. One not read yet has a teal line at its left, a
-  tint close to white and dark text, and no New mark. A booking to answer is an
-  outlined alert over the messages with an Answer button, never a fill. Every
-  booking to come with a family is over their messages, dates asked for together
-  as one, those to answer first, three at most and a link to the rest.
-* Messages have a line with the date before each day's first, and the time
-  outside the bubble at its outer side. About Leo is over one that begins to be
-  about another student. A family is one conversation, whichever student it is
-  about. The
-  number on a tab of Bookings is that tab's part of the number at the top.
+* Bookings, Messages and Notifications are `panes()` (ADR 60), as on Airbnb: a
+  list at the left, `paneRow()`, and what the open line is about at the right,
+  each with its own address. On a phone they are two pages. With none open a wide
+  screen opens the first. A line is one link with no buttons in it, gray when
+  open, with a teal dot when not read. No tinted lines.
+* A booking in a conversation is a small box among the messages when it was asked
+  for and when it was answered: a word, the student and the date. The one to
+  answer is last, with an Answer button. Boxes are white with a line around them,
+  never filled. The name, in bold, and the time are over each message.
+* A family is one conversation, whichever student it is about.
 * What is new and is not a booking or a message goes on Notifications (ADR 59),
   as a kind in `sbs_notices()` and in `noticesPage()`. No bars about news on Find
   a sitter or My students.
@@ -235,7 +233,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 59.
+See ADR 8 to ADR 60.
 
 ## Architecture
 

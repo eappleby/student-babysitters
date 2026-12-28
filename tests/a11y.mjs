@@ -416,9 +416,11 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.keyboard.press("Escape");
   // Leah asked Priya for a referral for Nora.
   await open("/notifications");
-  if (size === "phone" || (await page.$(".thread a[href$='/refer']"))) {
+  if (size === "phone" || (await page.$(".thread a >> text=asked you for a referral"))) {
+    await page.click(".thread a >> text=asked you for a referral");
+    await page.waitForSelector("#not-now");
     await check("notifications");
-    await page.click(".thread a[href$='/refer']");
+    await page.click(".pane-main a[href$='/refer']");
     await page.waitForSelector("dialog[open] textarea");
     await check("refer");
     await page.keyboard.press("Escape");
@@ -437,18 +439,14 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await check("messages");
   await open("/bookings");
   await check("bookings");
-  await page.click("#tab-upcoming");
-  await check("bookings-upcoming");
-  await page.click("#pane-upcoming .thread a >> nth=0");
+  await page.click(".thread a:has(.mark.accepted) >> nth=0");
   await page.waitForSelector(".facts");
   await check("booking-accepted");
   await page.click(".btn >> text=Message");
   await page.waitForSelector("#talk .msg");
   await check("talk");
   await open("/bookings");
-  await page.click("#tab-past");
-  await check("bookings-past");
-  await page.click("#pane-past .thread a:has(.mark.done) >> nth=0");
+  await page.click(".thread a:has(.mark.done) >> nth=0");
   await page.waitForSelector("#feedback");
   await open(new URL(page.url()).pathname + "?again=yes");
   await page.waitForSelector("#feedback [value=true]:checked");
@@ -577,7 +575,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.waitForSelector(".mark.wait");
   await check("family-draft");
   await open("/hired");
-  await page.waitForSelector("#pane-calendar .day.busy");
+  await page.waitForSelector("#cal .day.busy");
   await check("bookings-calendar");
   await page.click("#month a >> nth=0");
   await page.click("dl a[href*='/sitters/']");
@@ -650,7 +648,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await open("/parents/invitations");
   await check("invites-came");
   await open("/notifications");
-  await page.waitForSelector(".thread.unread");
+  await page.waitForSelector(".thread");
   await check("notifications-new");
   await page.click(".thread a >> text=link");
   await page.waitForSelector("[data-confirm]");
@@ -672,7 +670,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
 
   await as("marcus@example.com");
   await open("/bookings");
-  await page.click("#pane-waiting .thread a >> nth=0");
+  await page.click(".thread a:has(.mark.sent) >> nth=0");
   await page.waitForSelector(".status");
   await check("request-to-answer");
 

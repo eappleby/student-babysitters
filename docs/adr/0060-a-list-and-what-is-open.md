@@ -1,0 +1,32 @@
+# 60. A list and what is open beside it
+
+Date: 2026-12-28
+
+Status: accepted by Evan. Changes the layout in ADR 59.
+
+## Context
+
+Evan wants Bookings, Messages and Notifications closer to Airbnb: a list at the
+left and a large pane at the right for the line that is open.
+
+## Decision
+
+* From 900px wide the page is two panes that scroll on their own (`panes()`).
+  Under that the list is one page and what it opens is another.
+* `/bookings`, `/messages` and `/notifications` open the first line on a wide
+  screen, which reads it. `/notifications/KIND-ID` is one notification, and one
+  that has been answered leads back to the list.
+* Bookings is one list under Waiting, Upcoming and Past, with no tabs. The number
+  beside a heading is its part of the number at the top. The calendar is
+  `/bookings/calendar`.
+* A notification shows the parent's own page, or the referral, or the parents who
+  joined, with its buttons.
+* A conversation has every booking asked for in it (`sbs_talk()` gives `at`,
+  `state_at` and `over`) as small boxes among the messages. Dates asked for
+  together are one box.
+
+## Consequences
+
+* Opening a line asks for the list again, so its marks are right.
+* A notification keeps its dot until it is opened or the site is loaded again,
+  while the number at the top ends when the page is opened.
