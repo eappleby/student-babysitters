@@ -162,8 +162,10 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await page.selectOption(".kid-form [name=year]", String(year));
     await page.selectOption(".kid-form [name=grade]", grade);
   };
+  await kid("Kit", 2013, "5");
+  if (!(await page.isDisabled('.kid-form [value="babysits"]')) || !(await page.isVisible("#too-young"))) problems.push(size + ": a 5th grader may babysit");
   await kid("Kit", 2013, "8");
-  if (await page.isChecked(".kid-form [name=usual]")) problems.push(size + ": an 8th grader is said to need a sitter");
+  await page.check('.kid-form [value="babysits"]');
   await check("welcome-add-school");
   await page.click(".kid-form button[type=submit]");
   await page.waitForSelector("[data-kid]");
@@ -171,6 +173,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click("#add-kid");
   await page.waitForSelector("#kid-school [data-unlisted]:not([hidden])");
   await kid("Bea", 2020, "1");
+  await page.check('.kid-form [value="neither"]');
   await check("welcome-second-kid");
   await page.click("#next");
   await page.waitForURL("**/welcome/groups");
@@ -193,9 +196,39 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.waitForSelector("[data-drop-school]");
   await check("welcome-group-added");
   await page.click("#next");
-  // Then their student's own steps, with the one old enough already chosen.
-  await page.waitForSelector("#who-sits input:checked");
+  // Then their student's own steps, in the same list, with a way back at every one.
+  await page.waitForURL("**/welcome/student");
+  await page.waitForSelector("#step .kid-card >> text=Kit");
   await check("sitter-first");
+  if (await page.$(".back")) problems.push(size + ": a link leads out of signing up");
+  await page.click("#step .wizard-foot [data-to]");
+  await page.waitForURL("**/welcome/groups");
+  await page.waitForSelector("#add-school [data-unlisted]:not([hidden])");
+  await page.click("#next");
+  await page.waitForSelector("#step .kid-card");
+  await page.check('#step input[name=parent_is][value="mom"]');
+  await page.click("#step button[type=submit]");
+  await page.waitForURL("**/welcome/student/*/kind");
+  await page.waitForSelector("#step input[name=level]");
+  await check("sitter-first-kind");
+  // Back to the kids, to have the other one babysit in Kit's place, and a page only begun goes.
+  await page.click('.steps [data-to="1"]');
+  await page.waitForSelector("[data-kid] >> nth=1");
+  await page.click("[data-kid] >> nth=0");
+  await page.waitForSelector(".kid-form");
+  await page.check('.kid-form [value="neither"]');
+  await page.click(".kid-form button[type=submit]");
+  await page.waitForSelector(".kid-form", { state: "detached" });
+  await page.waitForSelector('.steps [data-to="3"]', { state: "detached" });
+  await page.click("[data-kid] >> nth=1");
+  await page.waitForSelector(".kid-form");
+  await page.selectOption(".kid-form [name=grade]", "6");
+  await page.check('.kid-form [value="babysits"]');
+  await page.click("#next");
+  await page.waitForURL("**/welcome/groups");
+  await page.waitForSelector("#add-school [data-unlisted]:not([hidden])");
+  await page.click("#next");
+  await page.waitForSelector("#step .kid-card >> text=Bea");
   await open("/sitters");
   await page.waitForSelector("main h1 >> text=You are on the waitlist");
   await check("waitlist");
@@ -364,6 +397,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.selectOption(".kid-form [name=year]", "2020");
   await school("#kid-school");
   await page.selectOption(".kid-form [name=grade]", "3");
+  await page.check('.kid-form [value="needs"]');
   await check("kid");
   await page.click(".kid-form button[type=submit]");
   await page.waitForSelector("[data-kid]");

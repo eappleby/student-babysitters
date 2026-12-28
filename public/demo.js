@@ -353,13 +353,16 @@ const HANDLE = {
   house: () => ({ house: copy(house) }),
   save_kids(p) {
     const at = me.kids.findIndex((k) => k.id === p.id);
-    if (p.remove && sitters.some((s) => s.kid_id === p.id)) throw new No("They have a babysitter page. Remove it first, under My students.");
+    const page = sitters.findIndex((s) => s.kid_id === p.id);
+    const stops = p.remove || p.babysits === false;
+    if (stops && page >= 0 && !sitters[page].draft) throw new No("They have a babysitter page. Remove it first, under My students.");
+    if (stops && page >= 0) sitters.splice(page, 1);
     if (p.remove) me.kids.splice(at, 1);
     else if (!p.checked) {
       const was = at < 0 ? null : me.kids[at].school;
       const to = [ELEMENTARY, MIDDLE, HIGH].find((s) => s.id === p.school_id);
       if (was && to && was.id !== to.id) others.add(was.id);
-      const kid = { id: p.id || id("kidd"), name: p.name, born: p.born, usual: !!p.usual, school: to ? goes(to) : null, grade: p.grade === "" || p.grade === undefined ? null : Number(p.grade) };
+      const kid = { id: p.id || id("kidd"), name: p.name, born: p.born, usual: !!p.usual, babysits: !!p.babysits, school: to ? goes(to) : null, grade: p.grade === "" || p.grade === undefined ? null : Number(p.grade) };
       if (at < 0) me.kids.push(kid); else me.kids[at] = kid;
     }
     kidSchools();
@@ -455,7 +458,7 @@ const HANDLE = {
   drop_referral(p) { for (const s of sitters) if (s.parent === ME) s.recs = s.recs.filter((r) => r.id !== p.id); return {}; },
 };
 
-const kidsOut = () => copy(me.kids.map((k) => ({ ...k, sitter: (sitters.find((s) => s.kid_id === k.id) || { id: null }).id })));
+const kidsOut = () => copy(me.kids.map((k) => { const s = sitters.find((x) => x.kid_id === k.id); return { ...k, babysits: !!(k.babysits || s), draft: !!(s && s.draft), sitter: s ? s.id : null }; }));
 const whoAmI = () => copy({ ...me, kids: kidsOut(), id: ME.id, name: ME.name, login: me.email, called: ME.name, blocked: [...blocked].map((k) => ({ id: k, name: nameOf(byId(k)) })), unread: unread(),
   schools: mySchools(), sitters: sitters.filter((s) => s.parent === ME).length });
 

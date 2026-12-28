@@ -34,8 +34,8 @@ sends. Nothing else needs to be installed. The data resets when it stops.
 ## What it does
 
 * **Joining** is open to any parent: what brings them and an email. Then a
-  page each for their name and home, their kids, and the schools and groups
-  families know them from. They wait, seeing no students, until a member who
+  page each for their name and home, their kids, the schools and groups
+  families know them from, and the page of a kid who babysits, in one list. They wait, seeing no students, until a member who
   knows them invites them, a student's parent confirms them, or the admin
   approves them. That person's name goes on their page.
 * **Names.** Members see each other as Marcus C., with only the schools
@@ -224,7 +224,8 @@ Run `npm run live prune` after a push that fixes something, and
 * **Changes.** Free until a request is accepted. After that the other parent
   has to agree.
 * **Kids and schools.** First name, birth month and year, school and grade,
-  saved once. The ones who usually need a sitter are counted by age in every
+  saved once, with whether they need a babysitter, babysit, or neither. The
+  ones who need a sitter are counted by age in every
   search and request. Grades go up every summer, and a parent is asked to
   check them. A school a kid leaves is kept under Other schools and groups, where a
   place of worship, a sports league or another group goes too. Other parents see a

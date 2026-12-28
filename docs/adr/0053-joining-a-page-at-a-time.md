@@ -14,11 +14,15 @@ whether either was about the babysitter.
 ## Decision
 
 * Join asks what brings someone and their email, nothing else.
-* Three steps follow, in the frame a student's page has: About you, Kids, and
-  Schools and groups. Then a student's parent makes the babysitter's page, and
-  anyone else sees the parents they may know.
-* Kids is for all of the family's kids, whether or not they babysit. The
-  babysitter is then chosen from among them.
+* The steps that follow are one list: About you, Kids, and Schools and groups,
+  then those of the page of a kid who babysits. Each has a Back button, and
+  nothing in them leads out of signing up. With no kid who babysits, the list
+  ends at three, and a new member sees the parents they may know.
+* Kids is for all of the family's kids. Each one needs a babysitter, babysits,
+  or neither. Babysits is offered from 6th to 12th grade, and says so.
+* Two who babysit are set up one after the other.
+* Saying that a kid does not babysit after all, or removing them, takes away a
+  page that was never published. A published one is removed under My students.
 * A kid is added in a form on the page, never a pop-up, and one at a time.
   Continue keeps the one still open.
 * Someone who came by a student's link, or to write a referral, has only About

@@ -183,8 +183,9 @@ Later that day:
 
 * Turnstile on Join and Log in, the two forms that send an email or write
   a row before anyone signs in.
-* After joining: About you, Kids (all of them, babysitting or not), then
-  Schools and groups, such as a church or a soccer league. One form style
+* After joining, one list of steps with Back on each: About you, Kids (each
+  needs a babysitter, babysits, or neither), Schools and groups, such as a
+  church or a soccer league, then the babysitter's own page. One form style
   throughout, and no pop-ups to add a kid (ADR 53). A school or group that is
   not listed can be added, and is theirs at once, marked pending.
 
@@ -315,7 +316,9 @@ has a case for each rule. Add a case with any new rule.
   either kind. See ADR 17. `schools.kind` tells a school from a group, and
   `sbs_family_schools(p_me, id)` gives a group only to someone in it.
   `WELCOME` in `app.js` is the steps after joining, and `S.joining` is on
-  while they last. See ADR 53.
+  at any address under `/welcome`. `signUpList()` is the whole list, with
+  `/welcome/student` for the babysitter's part, which `sitterFormPage()` draws
+  as it does under `/family`. `babysits` in `accounts.kids` is who babysits. See ADR 53.
 * An approved member may send 100 invitations a day. Only the admin sees who
   waits.
 * Whether a name is whole is `sbs_full_name()`: to an approved member, unless

@@ -177,7 +177,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 40px; backgr
 .error { background: var(--bad-wash); color: var(--bad); border-left: 4px solid var(--bad); padding: 12px 14px; border-radius: 8px; font-weight: 600; margin-top: 16px; }
 .note { background: var(--wash); padding: 12px 14px; border-radius: 12px; margin-top: 12px; }
 .field + .sub, .row + .sub { margin-top: 8px; }
-.sub + .checks, .note + .checks, .suggest ~ .checks .picks + .field { margin-top: 16px; }
+.sub + .checks, .note + .checks, .suggest ~ .checks .picks + .field, .kid-form .field + .picks { margin-top: 16px; }
 #account .check + #home { margin-top: 24px; }
 .kid-form { max-width: 560px; }
 .people > li.kid-on { display: block; padding: 16px 0; }
@@ -343,6 +343,9 @@ form .actions { margin-top: 20px; }
 .picks input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .picks span { display: flex; align-items: center; justify-content: center; min-width: 56px; min-height: 48px; padding: 0 18px; border: 1px solid var(--edge); border-radius: 12px; background: #fff; font-weight: 600; }
 .picks label:hover span { border-color: var(--ink); }
+.picks input:disabled { cursor: default; }
+.picks input:disabled + span { border-color: var(--line); background: none; color: var(--ink-2); font-weight: 400; }
+#too-young { margin-top: 8px; }
 .picks input:checked + span { border-color: var(--teal); box-shadow: inset 0 0 0 2px var(--teal); background: var(--teal-wash); }
 
 /* The filters over the results */

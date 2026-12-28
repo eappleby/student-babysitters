@@ -960,6 +960,7 @@ test("a student who babysits is one of the kids, whose name and grade are kept o
   assert.deepEqual((await seen()).slice(0, 2), ["Ravindra", 8]);
   await no(priya, "save_kids", { ...kid, id, grade: 5 }, "kid_grade");
   await no(priya, "save_kids", { ...kid, id, name: "Ravi Shah" }, "last_name");
+  await w.db.query("update sitters set draft = false where id = $1", [sitter]);
   await no(priya, "save_kids", { id, remove: true }, "kid_page");
   await ok(priya, "remove_sitter", { id: sitter });
   await ok(priya, "save_kids", { id, remove: true });

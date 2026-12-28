@@ -559,6 +559,32 @@ test("an invitation lets in someone who was waiting, and tells them", async () =
   assert.equal(w.outbox.length, n, "once");
 });
 
+test("a parent says who babysits, and changing their mind takes away only a page never published", async () => {
+  const w = await makeWorld();
+  const priya = await signedIn(w, "priya@example.com");
+  const kid = { name: "Lucy", born: "2014-03", usual: false };
+  assert.equal((await priya.api("save_kids", { ...kid, grade: 5, babysits: true })).data.reason, "kid_young");
+  const save = async (more) => { const r = await priya.api("save_kids", { ...kid, ...more }); return r.status === 200 ? r.data.kids.find((k) => k.name === "Lucy") : r.data.reason; };
+  const lucy = await save({ grade: 7, babysits: true });
+  assert.deepEqual([lucy.babysits, lucy.sitter, lucy.draft], [true, null, false]);
+  assert.equal((await save({ id: lucy.id, grade: 7 })).babysits, true, "kept when nothing is said of it");
+  const begin = async () => (await priya.api("save_sitter", { kid_id: lucy.id, parent_is: "mom", draft: true, step: "name" })).data.id;
+  const first = await begin();
+  assert.equal((await save({ id: lucy.id, grade: 7, babysits: true })).draft, true);
+  assert.equal(await save({ id: lucy.id, grade: 5, babysits: true }), "kid_grade");
+  const stopped = await save({ id: lucy.id, grade: 5, babysits: false });
+  assert.deepEqual([stopped.babysits, stopped.sitter, stopped.grade], [false, null, 5]);
+  assert.equal(Number((await w.one("select count(*) n from sitters where id = $1", [first])).n), 0);
+  await save({ id: lucy.id, grade: 7, babysits: true });
+  const again = await begin();
+  await w.db.query("update sitters set draft = false, rate = 10 where id = $1", [again]);
+  assert.equal(await save({ id: lucy.id, grade: 7, babysits: false }), "kid_page");
+  assert.equal((await priya.api("save_kids", { id: lucy.id, remove: true })).data.reason, "kid_page");
+  await w.db.query("update sitters set draft = true where id = $1", [again]);
+  assert.equal((await priya.api("save_kids", { id: lucy.id, remove: true })).status, 200);
+  assert.equal(Number((await w.one("select count(*) n from sitters where id = $1", [again])).n), 0);
+});
+
 test("a group is shown only to the families in it, and is never a kid's school", async () => {
   const w = await makeWorld();
   const dana = await signedIn(w, "dana@example.com");

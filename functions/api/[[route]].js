@@ -98,6 +98,7 @@ const SAY = {
   busy: "Too many requests today. Try again tomorrow.",
   first_name: "Enter the sitter's first name.",
   kid_taken: "They already have a babysitter page.",
+  kid_young: "Babysitters are in 6th to 12th grade.",
   kid_page: "They have a babysitter page. Remove it first, under My students.",
   kid_grade: "They have a babysitter page, which is for 6th to 12th grade. Remove it first, under My students.",
   grade: "Choose a grade from 6th to 12th.",
