@@ -28,7 +28,7 @@ confirm whoever joins from a link.
   The table is still `recommendations`. The sitter's parent asks people
   they know here, parents who hired, or anyone by email, who is then
   invited too. The one asked sees it over their messages and may say no.
-* **A range of dates** is a first and last date, the days of the week, and
+* **A range of dates** (picked on the calendar since 2026-12-28, not in a dialog) is a first and last date, the days of the week, and
   free, not free or usual. It is kept as single dates in `sitter_days`,
   and the page puts them back together to show them.
 * **Training** is a babysitting course, CPR, first aid or epinephrine, each

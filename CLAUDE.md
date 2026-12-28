@@ -212,8 +212,10 @@ Later that day:
   time, price, kids, location, getting home, parent at home, animals. The price
   is the total alone, and kids are a count with ages: 1 (5-7 years old).
 * Beside the list of bookings is their calendar. A booking takes its place, with
-  an arrow in its bar (`paneBack()`) that leads back. On a phone the list comes
+  an arrow in its bar that leads back. On a phone the list comes
   first, and the calendar opens from an icon beside the search.
+* The way back is an arrow before the title on every page (`backTo()`), never the
+  name of the page it leads to. A screen reader hears where it goes.
 * A booking has no form for its address, which is given with the request (ADR 62).
 * A booking in a conversation is a small box among the messages when it was asked
   for and when it was answered: a word, the student and the date. The one to
@@ -527,6 +529,9 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
 * `calendar()` in `app.js` is the one month grid, used by the search, the
   sitter's page, its date dialog and the availability page. A day that is
   not free is struck through and, for other parents, cannot be picked.
+* A student's availability page is for certain dates. One date, or a first and a
+  last, is picked on the calendar and set right under it, with no dialog. The
+  usual week and the longest booking are set in one place, the Hours step.
 * On a phone the search bar is one line until tapped, tiles turn
   sideways, the account button is the picture alone, and the price and
   Request sit right under the sitter's name.

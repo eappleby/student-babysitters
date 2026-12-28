@@ -20,7 +20,7 @@ const S = { me: null, admin: false, turnstile: null, down: "", signin: null,
   // Whose bookings are listed, how far each list is scrolled, and the notifications not opened yet.
   who: "", scrolled: {}, fresh: new Set(),
   // The search open over a list, as { name, text }, and what closes it.
-  find: null, unfind: null,
+  find: null, unfind: null, free: null,
   f: noFilters() };
 let turn = 0;
 
@@ -364,9 +364,6 @@ const options = (pairs, chosen) => pairs.map(([v, l]) => '<option value="' + esc
 const checks = (legend, name, labels, chosen, cls = "") => '<fieldset class="checks ' + cls + '"><legend>' + esc(legend) + "</legend>" +
   Object.entries(labels).map(([v, l]) => '<label class="check"><input type="checkbox" data-many name="' + name + '" value="' + v + '"' +
     ((chosen || []).includes(v) ? " checked" : "") + "><span>" + esc(l) + "</span></label>").join("") + "</fieldset>";
-const radios = (legend, name, labels, chosen) => '<fieldset class="checks"><legend>' + esc(legend) + "</legend>" +
-  Object.entries(labels).map(([v, l]) => '<label class="check"><input type="radio" name="' + name + '" value="' + v + '"' +
-    (v === chosen ? " checked" : "") + "><span>" + esc(l) + "</span></label>").join("") + "</fieldset>";
 
 // ---- pieces shared by several pages ----
 
@@ -749,9 +746,12 @@ const LONG_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Frid
  * the sitter is not free, or dotted because its hours differ from the usual
  * week, with the words a screen reader gets. Days gone by cannot be picked,
  * unless from names an earlier date to begin at, for looking back. shows is
- * the date to open on, and faces puts sitters' avatars under a day.
+ * the date to open on, and faces puts sitters' avatars under a day. With range
+ * a second date after the first picks every day between them, and onPick hears
+ * both.
  */
-function calendar(box, { picked = "", months = 12, state, onPick, from = "", shows = "", onMonth }) {
+function calendar(box, { picked = "", months = 12, state, onPick, from = "", shows = "", onMonth, range }) {
+  let end = picked;
   const now = today();
   const first = dateOf(now);
   const open = from && from < now ? dateOf(from) : first;
@@ -768,8 +768,8 @@ function calendar(box, { picked = "", months = 12, state, onPick, from = "", sho
       const day = y + "-" + pad(m + 1) + "-" + pad(d);
       const st = day < now && !from ? { open: false, struck: false, says: "" } : state(day);
       const says = LONG_DAYS[new Date(y, m, d).getDay()] + ", " + title.split(" ")[0] + " " + d + (st.says ? ", " + st.says : "");
-      cells.push('<button type="button" class="day' + (st.struck ? " struck" : "") + (st.dot ? " dot" : "") + (st.faces ? " busy" : day < now ? " gone" : "") + '" data-day="' + day + '" aria-label="' + esc(says) + '"' +
-        (day === picked ? ' aria-pressed="true"' : "") + (st.open ? "" : " disabled") + ">" + d + (st.faces ? '<span class="day-faces">' + st.faces.slice(0, 3).join("") + "</span>" : "") + "</button>");
+      cells.push('<button type="button" class="day' + (st.struck ? " struck" : "") + (st.dot ? " dot" : "") + (st.faces ? " busy" : day < now ? " gone" : "") + (day > picked && day < end ? " between" : "") + '" data-day="' + day + '" aria-label="' + esc(says) + '"' +
+        (day === picked || (range && picked && day > picked && day <= end) ? ' aria-pressed="true"' : "") + (st.open ? "" : " disabled") + ">" + d + (st.faces ? '<span class="day-faces">' + st.faces.slice(0, 3).join("") + "</span>" : "") + "</button>");
     }
     box.innerHTML = '<div class="cal"><div class="cal-head"><button type="button" class="round" data-move="-1" aria-label="Earlier month"' +
       (shown <= new Date(open.getFullYear(), open.getMonth(), 1) ? " disabled" : "") + ">" + icon("left") + "</button>" +
@@ -785,15 +785,17 @@ function calendar(box, { picked = "", months = 12, state, onPick, from = "", sho
       (again.disabled ? $("[data-move]:not([disabled])", box) : again).focus();
     });
     for (const b of $$("[data-day]", box)) b.addEventListener("click", () => {
-      picked = b.dataset.day;
-      draw(picked);
-      onPick(picked);
+      const day = b.dataset.day;
+      if (range && picked && picked === end && day > picked) end = day;
+      else picked = end = day;
+      draw(day);
+      onPick(picked, end);
     });
     if (onMonth && !focusDay) onMonth(y + "-" + pad(m + 1), title);
     if (focusDay) { const b = $('[data-day="' + focusDay + '"]', box); if (b) b.focus(); }
   }
   draw();
-  return { set(day) { picked = day; draw(); } };
+  return { set(day) { picked = end = day; draw(); } };
 }
 
 // What a sit may start and end at, as sbs_span_ok() has it.
@@ -1464,7 +1466,7 @@ function limitedPage(s) {
     ["Comes along", s.strangers === "with_adult" && s.level !== "with_adult" ? "Their parent, at least the first time" : ""]].filter(([, v]) => v);
   return {
     title: calledAs(s),
-    html: '<a class="back" href="/sitters' + queryString(S.q) + '">Find a sitter</a><div class="narrow"><div class="who">' + avatar(s, "small") + "<div><h1>" + esc(calledAs(s)) + "</h1></div></div>" +
+    html: '<div class="narrow"><div class="who">' + backTo("/sitters" + queryString(S.q), "Find a sitter") + avatar(s, "small") + "<div><h1>" + esc(calledAs(s)) + "</h1></div></div>" +
       '<dl class="facts block">' + facts.concat(s.hired_at ? [["Connection", hiredSay(s)]] : []).map(([k, v]) => "<dt>" + k + "</dt><dd>" + esc(v) + "</dd>").join("") + "</dl>" +
       '<div class="actions block">' + (s.my_request ? '<a class="btn primary" href="/bookings/' + esc(s.my_request) + '">Open your request</a>' : s.strangers === "none" ? "" : '<button type="button" class="btn primary" id="ask">Request</button>') + '<button type="button" class="btn" id="msg">Message their parent</button></div>' +
       '<p class="sub block">Families you know show you the whole page. <a href="/parents/may-know">Add parents you know</a></p>' + reportButton({ sitter_id: s.id }) + "</div>",
@@ -1523,8 +1525,8 @@ async function sitterPage(id, then) {
   const num = (n, label) => "<div><dt>" + label + "</dt><dd>" + esc(n) + "</dd></div>";
   return {
     title: s.first_name,
-    html: '<a class="back" href="/sitters' + queryString(q) + '">Find a sitter</a><div class="profile"><div class="profile-head">' +
-      '<div class="head"><div class="who">' + avatar(s, "small") + "<div><h1>" + esc(s.first_name) + '</h1><p class="lead">' + gradeLine(s) + "</p></div></div>" + '<div class="head-side">' + (s.sits ? "" : '<span class="mark known">New</span>') + heart(s, true) + "</div></div>" +
+    html: '<div class="profile"><div class="profile-head">' +
+      '<div class="head"><div class="who">' + backTo("/sitters" + queryString(q), "Find a sitter") + avatar(s, "small") + "<div><h1>" + esc(s.first_name) + '</h1><p class="lead">' + gradeLine(s) + "</p></div></div>" + '<div class="head-side">' + (s.sits ? "" : '<span class="mark known">New</span>') + heart(s, true) + "</div></div>" +
       marks(s) + "</div>" +
       '<div class="profile-side"><div class="sticky"><div class="book">' + book + "</div></div></div>" +
       '<div class="profile-body">' + (s.sits ? '<dl class="record">' + num(s.sits, s.sits === 1 ? "sit here" : "sits here") + num(s.families, s.families === 1 ? "family" : "families") +
@@ -1662,8 +1664,8 @@ const isWide = () => WIDE.matches;
 WIDE.addEventListener("change", () => { if ($(".panes")) render(); });
 /** A line of the list. The whole of it is a link. */
 const paneRow = ({ href, on, unread, face, text, at }) => '<li class="thread' + (unread ? " unread" : "") + '"><a href="' + esc(href) + '"' + (on ? ' aria-current="page"' : "") + ">" + face + '<span class="thread-text">' + (at ? '<span class="small thread-at">' + esc(fmtSent(at)) + "</span>" : "") + text + unreadSay(unread) + "</span></a></li>";
-/** The arrow in the bar over what is open. On a wide screen only a booking has one, back to the calendar. */
-const paneBack = (href, says, wide) => '<a class="pane-back' + (wide ? "" : " phone-only") + '" href="' + href + '" aria-label="' + says + '">' + icon("back") + "</a>";
+/** The arrow before a title, to the page this one came from. In the panes, what a wide screen shows beside its list has it on a phone alone. */
+const backTo = (href, says, on = "") => '<a class="back ' + on + '" href="' + href + '" aria-label="Back to ' + says + '">' + icon("back") + "</a>";
 /** find is { says, run }: what the search box says, and what gives the list, as HTML, for what was typed. */
 function panes(name, { view, list, more = "", find, empty, bind }) {
   const h = view ? "h2" : "h1";
@@ -1773,7 +1775,7 @@ async function bookingsPage(id) {
   const list = () => (views.length > 2 ? '<div class="chips">' + views.map(([k, label, pic]) => '<button type="button" class="chip" data-view="' + esc(k) + '" aria-pressed="' + (k === S.who) + '">' + pic + esc(label) + "</button>").join("") + "</div>" : "") + listOf(requests.filter(seen));
   // A search goes through all of them, by the names, the date in words and how it stands.
   const words = (r) => [r.sitter, r.other.name, dateOf(r.day).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" }), stateOf(r)[1]].join(" ");
-  const cal = view || !requests.length || !(id || isWide()) ? null : { title: "Bookings", html: '<div class="pane-top">' + paneBack("/bookings", "Back to bookings") + '<h1>Calendar</h1></div><div id="booked"></div>', bind: () => drawCal() };
+  const cal = view || !requests.length || !(id || isWide()) ? null : { title: "Bookings", html: '<div class="pane-top">' + backTo("/bookings", "bookings", "phone-only") + '<h1>Calendar</h1></div><div id="booked"></div>', bind: () => drawCal() };
   const drawCal = () => {
     const dated = sits.filter(seen);
     $("#booked").innerHTML = dated.length ? '<div id="cal" class="cal-wide"></div><ul class="people block" id="month"></ul>' : '<p class="empty">Nothing booked yet.</p>';
@@ -2026,7 +2028,7 @@ async function noticesPage(open) {
 
 /** What one notification is about, and what can be done about it. */
 async function noticeView(n, says) {
-  const back = paneBack("/notifications", "Back to notifications");
+  const back = backTo("/notifications", "notifications", "phone-only");
   const lead = '<p class="sub">' + (n.person ? esc(n.person.name) + " " : "") + esc(says) + (/\?$/.test(says) ? "" : ". " + esc(fmtSent(n.at))) + "</p>";
   const page = (title, body, bind) => ({ title, html: '<div class="pane-top">' + back + "<h1>" + esc(title) + "</h1></div>" + body, bind });
   if (n.kind === "ask") return page("Referral for " + n.sitter.name, lead + '<div class="actions block-s"><a class="btn primary" href="/sitters/' + esc(n.sitter.id) + '/refer">Write it</a><button type="button" class="btn" id="not-now">No thanks</button></div>', () => {
@@ -2206,7 +2208,7 @@ async function bookingPage(asked) {
   return {
     id: r.id, dates: r.dates.map((x) => x.id),
     title: says,
-    html: '<div class="pane-top">' + paneBack("/bookings", isWide() ? "Back to the calendar" : "Back to bookings", true) + bookingFace(r) + '<div><h1 class="names">' + (r.asked ? (r.sitter_id ? '<a href="/sitters/' + esc(r.sitter_id) + '">' + esc(capital(r.sitter)) + "</a>" : esc(capital(r.sitter))) : (r.other.id ? person(r.other) : esc(capital(r.other.name))) + ' <span class="for">for ' + esc(r.sitter) + "</span>") + '</h1><p class="sub">' + whenOf(r) + wordOf(r) + "</p></div></div>" +
+    html: '<div class="pane-top">' + backTo("/bookings", isWide() ? "the calendar" : "bookings") + bookingFace(r) + '<div><h1 class="names">' + (r.asked ? (r.sitter_id ? '<a href="/sitters/' + esc(r.sitter_id) + '">' + esc(capital(r.sitter)) + "</a>" : esc(capital(r.sitter))) : (r.other.id ? person(r.other) : esc(capital(r.other.name))) + ' <span class="for">for ' + esc(r.sitter) + "</span>") + '</h1><p class="sub">' + whenOf(r) + wordOf(r) + "</p></div></div>" +
       act + (beside ? '<div class="split block"><section>' + details + "</section><div>" + beside + "</div></div>" : '<section class="block">' + details + "</section>") + reportButton({ request_id: r.id, account_id: r.other.id }) + (r.other.id ? blockButton(r.other, r.blocked) : ""),
     bind() {
       for (const b of $$("[data-do]")) {
@@ -2322,7 +2324,7 @@ async function talkPage(id) {
   return {
     id: t.other.id || t.other.key,
     title: "Messages with " + t.other.name,
-    html: '<div class="chat"><div class="pane-top">' + paneBack("/messages", "Back to messages") + initialOf(t.other.id ? t.other.name : "?") + '<div><h1 class="names">' + (t.other.id ? person(t.other) : esc(capital(t.other.name))) + "</h1>" + (t.other.id ? "" : '<p class="sub small">You see their name once they reply.</p>') + "</div></div>" +
+    html: '<div class="chat"><div class="pane-top">' + backTo("/messages", "messages", "phone-only") + initialOf(t.other.id ? t.other.name : "?") + '<div><h1 class="names">' + (t.other.id ? person(t.other) : esc(capital(t.other.name))) + "</h1>" + (t.other.id ? "" : '<p class="sub small">You see their name once they reply.</p>') + "</div></div>" +
       '<div class="talk" id="talk" tabindex="0" role="region" aria-label="Messages">' + (lines.length ? lines.map(line).join("") : '<p class="sub">No messages yet.</p>') +
       (t.unconfirmed ? '<div class="note guest"><p>' + esc(who) + " is new here. Do you know them?</p>" + confirmButtons(t.other) + "</div>" : "") + "</div>" +
       '<div class="chat-foot">' + (t.blocked ? '<p class="note">You blocked ' + esc(who) + ".</p>" : t.open ? '<form id="say" class="say" novalidate><textarea name="body" maxlength="2000" required aria-label="Message" placeholder="Write a message"></textarea><button class="btn primary" type="submit">Send</button>' +
@@ -2611,7 +2613,7 @@ async function dropSitter(s) {
 function newStudentPage() {
   return {
     title: "Add a student",
-    html: '<a class="back" href="/family">My students</a><div class="wizard">' + stepList(STEPS.map((x, i) => ({ label: x.label, on: i === 0, off: i > 0 }))) + '<div class="wizard-body"><p class="sub">Step 1 of ' + STEPS.length + "</p><h1>Who is babysitting?</h1>" +
+    html: backTo("/family", "My students", "alone") + '<div class="wizard">' + stepList(STEPS.map((x, i) => ({ label: x.label, on: i === 0, off: i > 0 }))) + '<div class="wizard-body"><p class="sub">Step 1 of ' + STEPS.length + "</p><h1>Who is babysitting?</h1>" +
       (S.me.home ? '<div class="block-s" id="new-student"></div>' : '<p class="note block-s"><a href="/account">Add your home address</a> first, to see the schools near you.</p>') + "</div></div>",
     bind() {
       if ($("#new-student")) kidForm($("#new-student"), null, myZip(), { babysits: true, done: (k) => go("/family/new?kid=" + k.id, true) });
@@ -2675,7 +2677,7 @@ async function sitterFormPage(id, key) {
   const count = joining ? v.first_name + ", step " : "Step ";
   return {
     title: v.draft ? "Add a student" : "Edit " + v.first_name,
-    html: (joining ? "" : '<a class="back" href="/family">My students</a>') + '<div class="wizard">' + stepList(list) + (v.draft ? "" : '<div class="wizard-drop"><button type="button" class="btn danger" id="drop">Remove ' + esc(v.first_name) + "'s page</button></div>") +
+    html: (joining ? "" : backTo("/family", "My students", "alone")) + '<div class="wizard">' + stepList(list) + (v.draft ? "" : '<div class="wizard-drop"><button type="button" class="btn danger" id="drop">Remove ' + esc(v.first_name) + "'s page</button></div>") +
       '<form id="step" novalidate>' + (v.draft ? '<p class="sub">' + esc(count + (at + 1) + " of " + STEPS.length + (next ? ". " + next.kid.name + " is next." : "")) + "</p>" : "") + "<h1>" + esc(step.title(v.first_name)) + '</h1><div class="block-s">' + step.html(v) + "</div>" +
       (last && v.draft && todo.length ? '<div class="note block"><strong>Not filled in yet</strong><div class="actions">' + todo.map((x) => '<button type="button" class="btn" data-to="' + link(STEPS.indexOf(x)) + '">' + x.label + "</button>").join("") + "</div></div>" : "") +
       '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions wizard-foot">' +
@@ -2793,7 +2795,7 @@ async function hiredPage(id) {
   const one = sits[0];
   return {
     title: "When you hired " + one.sitter,
-    html: '<a class="back" href="/sitters/' + esc(id) + '">' + esc(one.sitter) + '</a><div class="head"><h1>When you hired ' + esc(one.sitter) + "</h1>" + (one.open ? '<a class="btn" href="/sitters/' + esc(id) + '">Hire ' + esc(one.sitter) + " again</a>" : "") + "</div>" +
+    html: '<div class="head"><div class="who">' + backTo("/sitters/" + esc(id), esc(one.sitter)) + "<h1>When you hired " + esc(one.sitter) + "</h1></div>" + (one.open ? '<a class="btn" href="/sitters/' + esc(id) + '">Hire ' + esc(one.sitter) + " again</a>" : "") + "</div>" +
       '<div class="split"><div id="cal" class="cal-wide"></div><ul class="people" id="month"></ul></div>',
     bind() { sitsCalendar($("#cal"), $("#month"), sits, true); },
   };
@@ -2928,70 +2930,54 @@ async function availabilityPage(id) {
   const windowOf = (day) => { const x = days.get(day); return x ? (x.off ? null : [x.start, x.end]) : usual(day); };
   const changed = inRanges([...days.values()]);
   const when = (x) => (x.from === x.to ? fmtDay(x.from) : fmtDay(x.from) + " to " + fmtDay(x.to) + (!x.some ? "" : ", " + ({ 12345: "weekdays", "06": "weekends" }[x.days.join("")] || x.days.map((d) => DAYS[d]).join(", "))));
+  // The month last worked in is kept while the page is drawn again after a save.
+  const shows = S.free && S.free.id === id ? S.free.day : "";
+  const blank = '<p class="sub">Select a date, or a first and a last date.</p>';
   return {
     title: s.first_name + "'s availability",
-    html: '<a class="back" href="/family">My students</a><div class="head"><h1>When ' + esc(s.first_name) + " is free</h1></div>" +
-      '<div class="split"><form id="week" novalidate><h2>A usual week</h2>' + weekFields(s) +
-      '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Save</button></div></form>' +
-      '<section><div class="head"><h2>Certain dates</h2><button type="button" class="btn" id="range">Set a range of dates</button></div><div id="cal"></div>' +
-      (changed.length ? '<h3 class="block">Dates you changed</h3><ul class="people">' + changed.map((x, i) => "<li><span>" + esc(when(x)) + '<span class="sub block-line">' + (x.off ? "Not free" : esc(span([x.start, x.end]))) + "</span></span>" +
-        '<button type="button" class="btn" data-usual="' + i + '">Back to usual<span class="sr">, ' + esc(when(x)) + "</span></button></li>").join("") + "</ul>" : "") +
-      "</section></div>",
+    html: '<div class="head"><div class="who">' + backTo("/family", "My students") + "<h1>When " + esc(s.first_name) + ' is free</h1></div><a class="btn" href="/family/' + esc(id) + '/edit/hours">Usual hours</a></div>' +
+      '<div class="split"><section><div id="cal" class="cal-wide cal-low"></div><div id="dates" class="block-s">' + blank + "</div></section>" +
+      (changed.length ? '<section><h2>Dates you changed</h2><ul class="people block-s">' + changed.map((x, i) => "<li><span>" + esc(when(x)) + '<span class="sub block-line">' + (x.off ? "Not free" : esc(span([x.start, x.end]))) + "</span></span>" +
+        '<button type="button" class="btn" data-usual="' + i + '">Back to usual<span class="sr">, ' + esc(when(x)) + "</span></button></li>").join("") + "</ul></section>" : "") +
+      "</div>",
     bind() {
-      onSubmit($("#week"), async (v) => {
-        await api("set_hours", { id, ...readWeek(v) });
-        toast("Saved");
-        render();
-      });
-      watch($("#week"));
-      // Changing a date draws the page again, which would lose the week.
-      const weekFirst = () => { if (unsaved()) toast("Save the usual week first"); return !!unsaved(); };
-      calendar($("#cal"), {
+      let begun = "";
+      let kept = null;
+      const save = async (body, day) => { await api("set_days", { id, ...body }); S.free = { id, day }; toast("Saved"); render(); };
+      const cal = calendar($("#cal"), {
+        range: true, shows,
         state: (day) => { const w = windowOf(day); return { open: true, struck: !w, dot: days.has(day),
           says: (w ? span(w) : "not free") + (days.has(day) ? ", changed for this date" : "") + (booked.has(day) ? ", booked" : "") }; },
-        onPick: (day) => {
-          if (weekFirst()) return;
-          const x = days.get(day);
-          const u = usual(day);
-          const w = windowOf(day) || ["16:00", "20:00"];
-          dialog({
-            title: fmtDay(day),
-            body: radios("Hours", "mode", { week: "The usual, " + (u ? span(u) : "not free"), off: "Not free", hours: "Other hours" }, x ? (x.off ? "off" : "hours") : "week") +
-              '<div class="row">' + field("Start", '<select name="start">' + startOptions(w[0]) + "</select>") +
-              field("End", '<select name="end">' + endOptions(w[1], w[0]) + "</select>") + "</div>",
-            submit: "Save",
-            work: async (v) => { await api("set_days", { id, from: day, to: day, mode: v.mode, start: v.start, end: v.end }); render(); },
+        onPick: (from, to) => {
+          // What was chosen for the first date stays when a last one is added.
+          if (from !== begun) kept = null;
+          begun = from;
+          const one = from === to;
+          const x = days.get(from);
+          const u = usual(from);
+          const w = kept || { mode: x ? (x.off ? "off" : "hours") : "week", start: (windowOf(from) || ["16:00"])[0], end: (windowOf(from) || ["", "20:00"])[1] };
+          const on = [1, 2, 3, 4, 5, 6, 0].filter((n) => { for (let d = from, k = 0; d <= to && k < 7; d = addDays(d, 1), k++) if (dateOf(d).getDay() === n) return true; return false; });
+          $("#dates").innerHTML = '<form id="set" novalidate><h2>' + esc(fmtDate(from)) + (one ? "" : " to " + esc(fmtDate(to))) + "</h2>" +
+            picks("Hours", "mode", [["week", one ? "Usual, " + (u ? span(u) : "not free") : "Usual"], ["off", "Not free"], ["hours", "Other hours"]], w.mode) +
+            '<div class="row block-s" id="set-hours"' + (w.mode === "hours" ? "" : " hidden") + ">" + field("Start", '<select name="start">' + startOptions(w.start) + "</select>") + field("End", '<select name="end">' + endOptions(w.end, w.start) + "</select>") + "</div>" +
+            (on.length > 2 ? checks("Days", "days", Object.fromEntries(on.map((n) => ["d" + n, DAYS[n]])), on.map((n) => "d" + n), "inline") : "") +
+            '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Save</button><button type="button" class="btn" id="unset">Cancel</button></div></form>';
+          const form = $("#set");
+          form.addEventListener("change", () => {
+            const v = values(form);
+            kept = { mode: v.mode, start: v.start, end: v.end };
+            $("#set-hours").hidden = v.mode !== "hours";
+          });
+          $("#unset").addEventListener("click", () => { begun = ""; kept = null; cal.set(""); $("#dates").innerHTML = blank; });
+          onSubmit(form, async (v) => {
+            if (on.length > 2 && !v.days.length) throw new Error("Choose at least one day of the week.");
+            await save({ from, to, mode: v.mode, start: v.start, end: v.end, ...(on.length > 2 ? { days: v.days.map((d) => d.slice(1)) } : {}) }, from);
           });
         },
       });
-      for (const b of $$("[data-usual]")) b.addEventListener("click", async () => {
-        if (weekFirst()) return;
+      for (const b of $$("[data-usual]")) b.addEventListener("click", () => {
         const { from, to, days: on } = changed[b.dataset.usual];
-        await orToast(api("set_days", { id, from, to, days: on, mode: "week" }));
-        render();
-      });
-      $("#range").addEventListener("click", () => {
-        if (weekFirst()) return;
-        const last = addDays(today(), 365);
-        const day = (name) => '<input type="date" name="' + name + '" min="' + today() + '" max="' + last + '" required>';
-        const d = dialog({
-          title: "Set a range of dates",
-          body: '<div class="row">' + field("First date", day("from")) + field("Last date", day("to")) + "</div>" +
-            checks("Days", "days", Object.fromEntries([1, 2, 3, 4, 5, 6, 0].map((n) => ["d" + n, DAYS[n]])), ["d0", "d1", "d2", "d3", "d4", "d5", "d6"], "inline") +
-            radios("On those days", "mode", { hours: "Free", off: "Not free", week: "Back to usual hours" }, "hours") +
-            '<div class="row" id="range-hours">' + field("Start", '<select name="start">' + startOptions("09:00") + "</select>") +
-            field("End", '<select name="end">' + endOptions("17:00", "09:00") + "</select>") + "</div>",
-          submit: "Save",
-          work: async (v) => {
-            if (!v.from || !v.to) throw new Error("Choose a first and a last date.");
-            if (v.to < v.from) throw new Error("The last date comes before the first.");
-            if (!v.days.length) throw new Error("Choose at least one day of the week.");
-            await api("set_days", { id, ...v, days: v.days.map((x) => x.slice(1)) });
-            toast("Saved");
-            render();
-          },
-        });
-        for (const x of $$('input[name="mode"]', d)) x.addEventListener("change", () => { $("#range-hours", d).hidden = x.value !== "hours"; });
+        orToast(save({ from, to, days: on, mode: "week" }, from));
       });
     },
   };
