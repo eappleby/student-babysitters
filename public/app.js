@@ -2128,6 +2128,13 @@ function askerSays(r) {
     (r.stranger ? "<p>" + (r.with_adult ? "You come along. " : "") + "Message or meet " + esc(who) + " first.</p>" : "");
 }
 
+const AGED = { infant: "under 1", toddler: "1-2", preschool: "3-4", school: "5-7", older: "8 and up" };
+/** How many kids and how old: 1 (5-7 years old), or 3 (1 aged 3-4, 2 aged 5-7). */
+function kidsSay(r) {
+  const some = Object.keys(AGED).filter((k) => r.who && r.who[k]);
+  const ages = some.length === 1 ? AGED[some[0]] + (some[0] === "infant" ? " year old" : " years old") : some.map((k) => r.who[k] + " " + (k === "infant" ? "" : "aged ") + AGED[k]).join(", ");
+  return esc(r.kids) + (ages ? ' <span class="sub">(' + ages + ")</span>" : "");
+}
 async function bookingPage(asked) {
   const d = await api("request", { id: asked });
   const r = d.request;
@@ -2160,16 +2167,15 @@ async function bookingPage(asked) {
   const map = r.sit && r.sit.address ? '<a href="https://www.google.com/maps/search/?api=1&amp;query=' + encodeURIComponent(r.sit.address) + '" target="_blank" rel="noopener">' + esc(r.sit.address) + '<span class="sr">, opens a map in a new tab</span></a>' : "";
   const phones = phonesOf(r);
   const details = '<h2>Details</h2><dl class="facts block-s">' + fact("Sitter", r.sitter_id ? '<a href="/sitters/' + esc(r.sitter_id) + '">' + esc(capital(r.sitter)) + "</a>" : esc(capital(r.sitter))) +
-    fact("Date", esc(fmtDate(r.day))) + fact("Time", r.start && r.end ? esc(fmtHoursOf(r.start, r.end)) : "") +
-    fact("Price", total ? total + ' <span class="sub">$' + esc(r.rate) + "/hr, " + esc(fmtHours(hours)) + "</span>" : r.rate == null ? "" : "$" + esc(r.rate) + "/hr") +
-    fact("Kids", esc(inWords(r.who, WHO_ONE) || plural(r.kids, "kid", "kids"))) +
-    fact(map ? "Address" : "Town", map || (r.area ? esc(r.area) + (answer ? ' <span class="sub">The street once you accept</span>' : "") : answer ? "You see it once you accept" : "")) +
-    fact("Comes along", r.with_adult ? (r.asked ? (role ? "Their " + esc(role.slice(r.sitter.length + 3)) : "Their parent") : "You") : "") +
-    fact("Getting home", r.level ? getsHome(r) : "") +
-    fact("Parent at home", r.parent_home ? "Yes" : "No") + fact("Animals", r.pets ? esc(inWords(r.pets, PETS)) || "None" : "") +
-    fact(role ? esc(capital(role.slice(r.sitter.length + 3))) : "Parent", r.other.id ? '<span class="names">' + person(r.other) + "</span>" : "You see their name once they reply or accept") +
+    fact("Parent", r.other.id ? '<span class="names">' + person(r.other) + "</span>" : "You see their name once they reply or accept") +
+    fact("Phone", phones.length ? phones.map((p) => (phones.length > 1 ? esc(first(p.name)) + ": " : "") + '<a href="tel:' + esc(p.phone.replace(/[^0-9+]/g, "")) + '">' + esc(p.phone) + "</a>").join("<br>") : booked && !over ? "None on file" : "") +
     (r.asked || answer ? "" : fact("Connection", tieLines(r.tie, who).map(esc).join("<br>"))) +
-    fact("Phone", phones.length ? phones.map((p) => (phones.length > 1 ? esc(first(p.name)) + ": " : "") + '<a href="tel:' + esc(p.phone.replace(/[^0-9+]/g, "")) + '">' + esc(p.phone) + "</a>").join("<br>") : booked && !over ? "None on file" : "") + "</dl>" +
+    fact("Date", esc(fmtDate(r.day))) + fact("Time", r.start && r.end ? esc(fmtHoursOf(r.start, r.end)) : "") +
+    fact("Price", total || (r.rate == null ? "" : "$" + esc(r.rate) + "/hr")) + fact("Kids", kidsSay(r)) +
+    fact("Location", map || (r.area ? esc(r.area) + (answer ? ' <span class="sub">(exact location hidden until you\'ve accepted)</span>' : "") : answer ? "Hidden until you've accepted" : "")) +
+    fact("Getting home", r.level ? getsHome(r) : "") +
+    fact("Comes along", r.with_adult ? (r.asked ? (role ? "Their " + esc(role.slice(r.sitter.length + 3)) : "Their parent") : "You") : "") +
+    fact("Parent at home", r.parent_home ? "Yes" : "No") + fact("Animals", r.pets ? esc(inWords(r.pets, PETS)) || "None" : "") + "</dl>" +
     (r.dates.length > 1 ? '<h3 class="block">All the dates</h3><ul class="people">' + r.dates.map((x) => "<li>" + (x.id === r.id ? "<strong>" + esc(fmtSpan(x)) + "</strong>" : '<a href="/bookings/' + esc(x.id) + '">' + esc(fmtSpan(x)) + "</a>") + "<span>" + wordOf({ ...x, asked: r.asked }).replace(DOT, "") + "</span></li>").join("") + "</ul>" : "") +
     '<div class="actions block">' + write + (!over && (booked || (r.status === "sent" && r.asked)) ? (booked ? '<button type="button" class="btn" id="ics">Add to calendar</button>' : "") +
       (r.sitter_id && (booked || r.dates.length < 2) ? '<button type="button" class="btn" id="move">Change date or time</button>' : "") +

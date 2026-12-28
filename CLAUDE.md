@@ -207,6 +207,9 @@ Later that day:
   and the list follows what is typed (`bindFind()`). The x or Escape closes it.
 * What is open has the same bar on top everywhere, `.pane-top`: a picture, a name
   and a line under it. No sentence as a title.
+* The details of a booking go in the order Evan set: sitter, parent, phone, date,
+  time, price, kids, location, getting home, parent at home, animals. The price
+  is the total alone, and kids are a count with ages: 1 (5-7 years old).
 * What a pane has beside its list, like the calendar, is a quiet link at the foot
   of the left pane, never a button among the ones over the list.
 * A booking in a conversation is a small box among the messages when it was asked
