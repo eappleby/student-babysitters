@@ -2231,7 +2231,7 @@ const NEW_SITTER = { first_name: "", parent_is: "", pronouns: "", avatar: "bear"
 const STEPS = [
   { key: "name", label: "Student", title: (n) => (n ? "About " + n : "Who is babysitting?"),
     // One of the family's kids, whose name, grade and school are kept with the others.
-    html: (v) => (v.kid_id ? '<div class="kid-card"><p><strong>' + esc(v.first_name) + '</strong><span class="sub block-line">' + esc(schoolLine({ grade: v.grade > 12 ? null : v.grade, school: v.school ? { name: v.school } : null })) + '</span></p><a href="' + (S.joining ? '/welcome/kids">Change' : '/kids">Change in Kids and schools') + '</a></div>' : '<div id="who-sits" class="field"></div>') +
+    html: (v) => (v.kid_id && S.joining ? "" : v.kid_id ? '<div class="kid-card"><p><strong>' + esc(v.first_name) + '</strong><span class="sub block-line">' + esc(schoolLine({ grade: v.grade > 12 ? null : v.grade, school: v.school ? { name: v.school } : null })) + '</span></p><a href="/kids">Edit in Kids and schools</a></div>' : '<div id="who-sits" class="field"></div>') +
       picks("You are their", "parent_is", Object.entries(PARENT_IS).map(([k, l]) => [k, capital(l)]), v.parent_is) +
       picks("Pronouns", "pronouns", [["", "Not shown"]].concat(Object.entries(PRONOUNS)), v.pronouns),
     bind: () => {
@@ -2363,7 +2363,7 @@ async function dropSitter(s) {
 function newStudentPage() {
   return {
     title: "Add a student",
-    html: '<a class="back" href="/family">My students</a><div class="wizard">' + stepList(STEPS.map((x, i) => ({ label: x.label, off: i > 0 })), 0) + '<div class="wizard-body"><p class="sub">Step 1 of ' + STEPS.length + "</p><h1>Who is babysitting?</h1>" +
+    html: '<a class="back" href="/family">My students</a><div class="wizard">' + stepList(STEPS.map((x, i) => ({ label: x.label, on: i === 0, off: i > 0 }))) + '<div class="wizard-body"><p class="sub">Step 1 of ' + STEPS.length + "</p><h1>Who is babysitting?</h1>" +
       (S.me.home ? '<div class="block-s" id="new-student"></div>' : '<p class="note block-s"><a href="/account">Add your home address</a> first, to see the schools near you.</p>') + "</div></div>",
     bind() {
       if ($("#new-student")) kidForm($("#new-student"), null, myZip(), { babysits: true, done: (k) => go("/family/new?kid=" + k.id, true) });
@@ -2372,11 +2372,14 @@ function newStudentPage() {
 }
 
 /**
- * The numbered steps beside a form. Each of list is { label, done, off },
- * and its button has its place in data-to.
+ * The numbered steps beside a form. Each of list is { label, to, done, on, off },
+ * with to the address in data-to. One that is under the step before it has no number.
  */
-const stepList = (list, on) => '<nav class="wizard-steps" aria-label="Steps"><ol class="steps">' + list.map((x, i) => '<li><button type="button" data-to="' + i + '"' + (i === on ? ' aria-current="step"' : "") + (x.off ? " disabled" : "") + ">" +
-  '<span class="step-dot' + (x.done ? " done" : "") + '">' + (x.done ? icon("check") : i + 1) + "</span><span>" + x.label + (x.done && x.says ? '<span class="sr">, done</span>' : "") + "</span></button></li>").join("") + "</ol></nav>";
+const stepList = (list) => {
+  let n = 0;
+  return '<nav class="wizard-steps" aria-label="Steps"><ol class="steps">' + list.map((x) => { if (!x.under) n++; return "<li" + (x.under ? ' class="under"' : "") + '><button type="button" data-to="' + esc(x.to || "") + '"' + (x.on ? ' aria-current="step"' : "") + (x.off ? " disabled" : "") + ">" +
+    '<span class="step-dot' + (x.done ? " done" : "") + '">' + (x.done ? icon("check") : x.under ? "" : n) + "</span><span>" + esc(x.label) + (x.done && x.says ? '<span class="sr">, done</span>' : "") + "</span></button></li>"; }).join("") + "</ol></nav>";
+};
 
 /** On a phone the steps are in a row wider than the screen. */
 function showStep() {
@@ -2385,21 +2388,25 @@ function showStep() {
 }
 
 async function sitterFormPage(id, key) {
-  let v = NEW_SITTER;
+  const joining = S.joining;
+  const mine = S.me.sitters || S.me.kids.some((k) => k.sitter) ? (await api("family")).sitters : [];
+  // What the parent is to one student they most likely are to the next.
+  let v = { ...NEW_SITTER, parent_is: (mine.find((s) => s.parent_is) || NEW_SITTER).parent_is };
   if (id) {
-    v = (await api("family")).sitters.find((x) => x.id === id);
+    v = mine.find((x) => x.id === id);
     if (!v) return notFound();
   }
-  // While someone joins, the steps go on from their own, for each kid who babysits.
-  const joining = S.joining;
-  const before = joining ? WELCOME.length : 0;
+  // While someone joins, every kid who babysits has their steps in the one list.
+  const all = joining ? babysitters(mine) : [];
   if (joining && id && !v.draft) return go("/family/" + id + "/edit/" + (key || STEPS[0].key), true);
   if (joining && !id) {
-    const kid = nextToList();
-    if (!kid) return go("/welcome/kids", true);
-    if (kid.sitter) return go("/welcome/student/" + kid.sitter + "/" + nextStep(await draftOf(kid)), true);
-    v = { ...NEW_SITTER, kid_id: kid.id, first_name: kid.name, grade: kid.grade, school: kid.school ? kid.school.name : "" };
+    if (!all.length) return go("/welcome/kids", true);
+    const asked = new URLSearchParams(location.search).get("kid");
+    const one = all.find((s) => s.kid.id === asked);
+    if (!one || one.v) return go(signUpPath(one || all.find((s) => !ready(s.v)) || all[0]), true);
+    v = { ...v, kid_id: one.kid.id, first_name: one.kid.name, grade: one.kid.grade };
   }
+  const here = all.findIndex((s) => s.kid.id === v.kid_id);
   // A student who is not one of the family's kids yet is added first, in a form of their own.
   if (!id && !joining && (new URLSearchParams(location.search).get("kid") === "new" || !S.me.kids.some((k) => mayBabysit(k) && !k.sitter))) return newStudentPage();
   // A draft's kind is not known until it is chosen.
@@ -2407,22 +2414,26 @@ async function sitterFormPage(id, key) {
   const at = Math.max(0, STEPS.findIndex((x) => x.key === key));
   const step = STEPS[at];
   const last = at === STEPS.length - 1;
-  // Counted from the first step in the list, which may be one of joining's.
-  const link = (i) => (joining ? signUpPath(i, id ? v : null) : "/family/" + id + "/edit/" + STEPS[i].key);
-  if (id && at > reach(v)) return go(link(before + reach(v)), true);
+  const link = (i, of = id) => (joining ? "/welcome/student/" + of + "/" : "/family/" + of + "/edit/") + STEPS[i].key;
+  if (id && at > reach(v)) return go(link(reach(v)), true);
   const todo = STEPS.filter((x) => x !== step && !v.steps.includes(x.key));
   const saved = (x) => v.steps.includes(x.key);
-  const list = joining ? signUpList(before + at, id ? v : null) : STEPS.map((x, i) => ({ label: x.label, done: saved(x), says: v.draft, off: i > (id ? reach(v) : 0) }));
-  const steps = stepList(list, before + at);
+  const list = joining ? signUpList(all, WELCOME.length, here, at) : STEPS.map((x, i) => ({ label: x.label, to: id ? link(i) : "", done: saved(x), says: v.draft, on: i === at, off: i > (id ? reach(v) : 0) }));
+  // Before the first step comes the end of the student before, or the parent's own last step.
+  const before = at ? link(at - 1) : !joining ? "" : here > 0 ? signUpPath(all[here - 1], true) : WELCOME[WELCOME.length - 1][0];
+  // The ones still to set up, this one aside. Nothing is published until there are none.
+  const rest = all.filter((s, i) => i !== here && !ready(s.v));
+  const next = rest.find((s) => all.indexOf(s) > here) || rest[0];
+  const count = joining ? v.first_name + ", step " : "Step ";
   return {
     title: v.draft ? "Add a student" : "Edit " + v.first_name,
-    html: (joining ? "" : '<a class="back" href="/family">My students</a>') + '<div class="wizard">' + steps + (v.draft ? "" : '<div class="wizard-drop"><button type="button" class="btn danger" id="drop">Remove ' + esc(v.first_name) + "'s page</button></div>") +
-      '<form id="step" novalidate>' + (v.draft ? '<p class="sub">Step ' + (before + at + 1) + " of " + list.length + "</p>" : "") + "<h1>" + esc(step.title(v.first_name)) + '</h1><div class="block-s">' + step.html(v) + "</div>" +
-      (last && v.draft && todo.length ? '<div class="note block"><strong>Not filled in yet</strong><div class="actions">' + todo.map((x) => '<button type="button" class="btn" data-to="' + (before + STEPS.indexOf(x)) + '">' + x.label + "</button>").join("") + "</div></div>" : "") +
+    html: (joining ? "" : '<a class="back" href="/family">My students</a>') + '<div class="wizard">' + stepList(list) + (v.draft ? "" : '<div class="wizard-drop"><button type="button" class="btn danger" id="drop">Remove ' + esc(v.first_name) + "'s page</button></div>") +
+      '<form id="step" novalidate>' + (v.draft ? '<p class="sub">' + esc(count + (at + 1) + " of " + STEPS.length + (next ? ". " + next.kid.name + " is next." : "")) + "</p>" : "") + "<h1>" + esc(step.title(v.first_name)) + '</h1><div class="block-s">' + step.html(v) + "</div>" +
+      (last && v.draft && todo.length ? '<div class="note block"><strong>Not filled in yet</strong><div class="actions">' + todo.map((x) => '<button type="button" class="btn" data-to="' + link(STEPS.indexOf(x)) + '">' + x.label + "</button>").join("") + "</div></div>" : "") +
       '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions wizard-foot">' +
-      (v.draft && before + at ? '<button type="button" class="btn" data-to="' + (before + at - 1) + '">Back</button>' : "") +
+      (v.draft && before ? '<button type="button" class="btn" data-to="' + before + '">Back</button>' : "") +
       (v.draft && id ? (last ? '<a class="btn" href="/family">Finish later</a>' : NEEDED.includes(step.key) ? "" : '<button type="button" class="linkish" id="skip">Skip for now</button>') : "") +
-      '<button type="submit" class="btn primary">' + (!v.draft ? "Save" : last ? "Publish" : "Continue") + "</button></div></form></div>",
+      '<button type="submit" class="btn primary">' + (!v.draft ? "Save" : !last ? "Continue" : next ? "Continue to " + esc(next.kid.name) : all.length > 1 ? "Publish " + (all.length === 2 ? "both" : "all " + all.length) + " pages" : "Publish") + "</button></div></form></div>",
     bind() {
       const form = $("#step");
       let touched = false;
@@ -2433,12 +2444,18 @@ async function sitterFormPage(id, key) {
         return (await api("save_sitter", { ...f, ...more, step: step.key, ...(id ? { id } : { draft: true, ...(v.kid_id ? { kid_id: v.kid_id } : {}) }) })).id;
       };
       onSubmit(form, async () => {
-        const saved = await save(last && v.draft ? { draft: false } : {});
+        const saved = await save(last && v.draft && !next ? { draft: false } : {});
+        // The others were left as drafts, to go back to until now.
+        if (last && !next) for (const s of all) if (s.kid.id !== v.kid_id) await api("save_sitter", { id: s.v.id, draft: false });
         touched = false;
         await loadMe();
         if (!v.draft) { toast("Saved"); return render(); }
-        if (last) { toast(S.me.by_link ? v.first_name + "'s page is ready to share" : v.first_name + "'s page is up"); return go(!joining ? "/sitters/" + saved : nextToList() ? "/welcome/student" : takeAfter() || "/sitters/" + saved); }
-        return go(joining ? signUpPath(before + at + 1, { id: saved }) : "/family/" + saved + "/edit/" + STEPS[at + 1].key, !id);
+        if (last && next) return go(signUpPath(next));
+        if (last) {
+          toast(all.length > 1 ? "The pages are " + (S.me.by_link ? "ready to share" : "up") : v.first_name + "'s page is " + (S.me.by_link ? "ready to share" : "up"));
+          return go((joining && takeAfter()) || (all.length > 1 ? "/family" : "/sitters/" + saved));
+        }
+        return go(link(at + 1, saved), !id);
       });
       // Going to another step keeps what was changed on this one.
       for (const b of $$("[data-to]")) b.addEventListener("click", async () => {
@@ -2446,14 +2463,14 @@ async function sitterFormPage(id, key) {
           // Going back from a page not begun yet does not have to be filled in.
           if (touched) await (id ? save() : save().then(loadMe, () => {}));
           form.clean();
-          go(link(Number(b.dataset.to)));
+          go(b.dataset.to);
         } catch (x) {
           if (x instanceof Halt) return;
           showError($(".error", form), x);
         }
       });
       const skip = $("#skip");
-      if (skip) skip.addEventListener("click", async () => { if (await mayLeave()) go(link(before + at + 1)); });
+      if (skip) skip.addEventListener("click", async () => { if (await mayLeave()) go(link(at + 1)); });
       showStep();
 
       if (step.bind) step.bind(form);
@@ -2731,40 +2748,45 @@ async function availabilityPage(id) {
 // A new member's own steps. Everything after them starts from what is said here.
 const WELCOME = [["/welcome", "About you"], ["/welcome/kids", "Kids"], ["/welcome/groups", "Schools and groups"]];
 
-// The kid whose page as a babysitter is still to be made or finished, and that page if it was begun.
-const nextToList = () => S.me.kids.find((k) => k.babysits && mayBabysit(k) && (!k.sitter || k.draft));
-const draftOf = async (kid) => (kid && kid.sitter ? (await api("family")).sitters.find((s) => s.id === kid.sitter) || null : null);
+// The kids who babysit and have no page others see yet, each with the page if it was begun.
+const toSetUp = () => S.me.kids.filter((k) => k.babysits && mayBabysit(k) && (!k.sitter || k.draft));
+const babysitters = (mine) => toSetUp().map((kid) => ({ kid, v: mine.find((s) => s.id === kid.sitter) || null }));
+const begun = async () => babysitters(toSetUp().some((k) => k.sitter) ? (await api("family")).sitters : []);
+/** Whether a page has all it needs to be published. */
+const ready = (v) => !!v && NEEDED.every((k) => v.steps.includes(k));
 
-/** Where a step of signing up is. v is the page of the student being set up, or null before there is one. */
-const signUpPath = (i, v) => (i < WELCOME.length ? WELCOME[i][0] : "/welcome/student" + (v ? "/" + v.id + "/" + STEPS[i - WELCOME.length].key : ""));
+/** Where a student is set up: at the first step left to do, or once it can be published at its start, or its end. */
+const signUpPath = ({ kid, v }, end = false) => "/welcome/student" + (v ? "/" + v.id + "/" + (!ready(v) ? nextStep(v) : STEPS[end ? STEPS.length - 1 : 0].key) : "?kid=" + kid.id);
 
-/** Every step of signing up in one list: the parent's own, then those of a student who babysits. */
-function signUpList(at, v) {
-  const kid = v || nextToList();
-  const student = kid || (S.me.role === "sitter" && !S.me.kids.length);
-  return WELCOME.map(([, label], i) => ({ label, done: i < at || !!v, says: true, off: i > 0 && !S.me.welcomed }))
-    .concat(student ? STEPS.map((x, i) => ({ label: x.label, done: !!v && v.steps.includes(x.key), says: true, off: v ? i > reach(v) : !kid || i > 0 })) : []);
+/** Every step of signing up in one list: the parent's own, then each student, with the steps of the one being set up under them. */
+function signUpList(all, at, here = -1, step = 0) {
+  const list = WELCOME.map(([to, label], i) => ({ label, to, says: true, done: i < at, on: i === at, off: i > 0 && !S.me.welcomed }));
+  all.forEach((s, i) => {
+    list.push({ label: s.kid.name, to: signUpPath(s), says: true, done: ready(s.v), off: !S.me.welcomed });
+    if (i === here) STEPS.forEach((x, n) => { const done = !!s.v && s.v.steps.includes(x.key); list.push({ under: true, label: n ? x.label : "About " + s.kid.name, to: s.v ? "/welcome/student/" + s.v.id + "/" + x.key : "", says: true, done, on: n === step, off: n > (s.v ? reach(s.v) : 0) }); });
+  });
+  if (!all.length && S.me.role === "sitter" && !S.me.kids.length) list.push({ label: "Your babysitter", off: true });
+  return list;
 }
 
 /** One of the parent's own steps, in the frame a student's steps have. */
 async function welcomeStep(at, body) {
-  let v = await draftOf(nextToList());
-  const steps = () => stepList(signUpList(at, v), at);
-  const says = () => "Step " + (at + 1) + " of " + signUpList(at, v).length;
-  return { title: WELCOME[at][1], html: '<div class="wizard">' + steps() + body.html + "</div>", bind() {
+  let list = signUpList(await begun(), at);
+  const says = () => "Step " + (at + 1) + " of " + list.length;
+  return { title: WELCOME[at][1], html: '<div class="wizard">' + stepList(list) + body.html + "</div>", bind() {
     $("#step-of").textContent = says();
     // Saying who babysits changes the steps to come.
     body.bind(async () => {
-      v = await draftOf(nextToList());
+      list = signUpList(await begun(), at);
       if (!$("#step-of")) return;
-      $(".wizard-steps").outerHTML = steps();
+      $(".wizard-steps").outerHTML = stepList(list);
       $("#step-of").textContent = says();
       showStep();
     });
     showStep();
     $(".wizard").addEventListener("click", async (e) => {
       const b = e.target.closest("[data-to]");
-      if (b && await mayLeave()) go(signUpPath(Number(b.dataset.to), v));
+      if (b && await mayLeave()) go(b.dataset.to);
     });
   } };
 }
@@ -2779,7 +2801,7 @@ function welcomePage() {
 /** The step after About you: a heading, what it is for, a box, and Continue, which first keeps what is still in a form. */
 const afterAbout = (at, title, says, inner, bind, next) => welcomeStep(at, {
   html: '<div class="wizard-body"><p class="sub" id="step-of"></p><h1>' + title + '</h1><p class="block-s">' + says + "</p>" + inner +
-    '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions wizard-foot"><button type="button" class="btn" data-to="' + (at - 1) + '">Back</button><button type="button" class="btn primary" id="next">Continue</button></div></div>',
+    '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions wizard-foot"><button type="button" class="btn" data-to="' + WELCOME[at - 1][0] + '">Back</button><button type="button" class="btn primary" id="next">Continue</button></div></div>',
   bind(changed) {
     const keep = bind(changed);
     $("#next").addEventListener("click", async () => { if (await keep()) next(); });
@@ -2799,7 +2821,7 @@ function welcomeGroupsPage() {
   return afterAbout(2, "Where else do families know you?", "This also helps you find families you may know. " + GROUPS_SAY, '<div id="groups" class="block-s"></div>',
     () => { const add = groupsBox($("#groups")); return async () => { try { await add(); return true; } catch (x) { if (!(x instanceof Halt)) showError($(".wizard-body > .error"), x); return false; } }; },
     () => {
-      if (nextToList()) return go("/welcome/student");
+      if (toSetUp().length) return go("/welcome/student");
       const to = takeAfter();
       if (to) return go(to, true);
       if (S.me.by_link) return go("/sitters", true);

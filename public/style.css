@@ -301,6 +301,9 @@ form .actions { margin-top: 20px; }
 .steps button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 0 12px; border: 0; border-radius: 12px; background: none; color: var(--ink); text-align: left; cursor: pointer; }
 .steps button:hover:not([disabled]), .steps [aria-current] { background: var(--wash); }
 .steps [aria-current] { font-weight: 700; }
+.steps .under button { padding-left: 26px; }
+.steps .under .step-dot { width: 20px; height: 20px; }
+.steps .under .icon { width: 12px; height: 12px; }
 .steps button[disabled] { color: var(--ink-2); cursor: default; }
 .step-dot { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 28px; height: 28px; border: 1px solid var(--edge); border-radius: 50%; font-size: 0.875rem; font-weight: 700; background: #fff; }
 .step-dot.done { background: var(--teal); border-color: var(--teal); color: #fff; }
@@ -609,6 +612,7 @@ td .btn { padding: 0 14px; }
   .steps { display: flex; gap: 4px; overflow-x: auto; padding: 4px; scrollbar-width: none; }
   .steps li { flex: none; margin: 0; }
   .steps button { width: auto; white-space: nowrap; }
+  .steps .under button { padding-left: 12px; }
 }
 @media (max-width: 759px) {
   .thread a { grid-template-columns: 56px minmax(0, 1fr); align-items: start; }

@@ -20,7 +20,10 @@ whether either was about the babysitter.
   ends at three, and a new member sees the parents they may know.
 * Kids is for all of the family's kids. Each one needs a babysitter, babysits,
   or neither. Babysits is offered from 6th to 12th grade, and says so.
-* Two who babysit are set up one after the other.
+* Each kid who babysits is a step by name, with their page's steps under it, so
+  a second one is seen coming. Their pages stay drafts, open to change, until
+  the last is done, and one button publishes them all.
+* What a parent is to one student is filled in for the next.
 * Saying that a kid does not babysit after all, or removing them, takes away a
   page that was never published. A published one is removed under My students.
 * A kid is added in a form on the page, never a pop-up, and one at a time.
