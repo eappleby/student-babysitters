@@ -2082,7 +2082,7 @@ async function bookingPage(asked) {
     (r.change.mine ? '<button type="button" class="btn" data-change="">Take it back</button>' : '<button type="button" class="btn primary" data-change="1">Accept</button><button type="button" class="btn danger" data-change="">Cancel booking</button>') + "</div></div>" : "";
   const ahead = r.dates.filter((x) => x.status === r.status && !isOver(x));
   const act = over ? "" : move ? move : answer
-    ? '<div class="status sent"><h2>Can ' + esc(r.sitter) + " babysit?</h2>" + '<div class="tie-row">' + tieList(r.tie, who) + (r.tie.known ? "" : knowButton(r.other, r.tie)) + "</div>" + askerSays(r) + '<div class="actions"><button type="button" class="btn primary" data-do="accept">Yes, ' + esc(r.sitter) + ' can babysit</button><button type="button" class="btn" data-do="decline">No, decline</button>' + "</div></div>"
+    ? '<div class="status sent"><h2>Can ' + esc(r.sitter) + " babysit?</h2>" + '<div class="tie-row">' + tieList(r.tie, who) + (r.tie.known ? "" : knowButton(r.other, r.tie)) + "</div>" + (r.note ? '<p class="rec-note">' + esc(r.note) + "</p>" : "") + askerSays(r) + '<div class="actions"><button type="button" class="btn primary" data-do="accept">Yes, ' + esc(r.sitter) + ' can babysit</button><button type="button" class="btn" data-do="decline">No, decline</button>' + "</div></div>"
     : r.status === "sent" ? '<div class="status sent"><h2>Waiting for ' + esc(role || who) + " to answer</h2></div>" : "";
   const hours = hoursBetween(r.start, r.end);
   const total = r.rate == null || !hours ? "" : "$" + Math.round(r.rate * hours);
@@ -2105,13 +2105,12 @@ async function bookingPage(asked) {
       (r.sitter_id && (booked || r.dates.length < 2) ? '<button type="button" class="btn" id="move">Change date or time</button>' : "") +
       (r.change && !r.change.mine ? "" : '<button type="button" class="btn danger" data-do="cancel">Cancel</button>') +
       (ahead.length > 1 && booked ? '<button type="button" class="btn danger" data-do="cancel_all">Cancel all ' + ahead.length + "</button>" : "") : "") + "</div>";
-  // What the sitter needs to know: the hiring parent's house info, and a note for this sit alone.
+  // What the sitter needs to know is the hiring parent's house info. Anything for one date goes in a message.
   const editing = r.sit && r.asked && !over && (r.status === "sent" || booked);
-  const knows = !r.sit ? "" : Object.entries(SIT_INFO).map(([k, [label]]) => fact(label, r.sit.house[k] ? '<span class="prose">' + esc(r.sit.house[k]) + "</span>" : "")).join("") + (editing ? "" : fact("For this booking", r.sit.note ? '<span class="prose">' + esc(r.sit.note) + "</span>" : ""));
+  const knows = !r.sit ? "" : Object.entries(SIT_INFO).map(([k, [label]]) => fact(label, r.sit.house[k] ? '<span class="prose">' + esc(r.sit.house[k]) + "</span>" : "")).join("");
   const sit = !r.sit || (r.asked && !editing) ? "" : (knows ? "<h2>What " + esc(r.sitter) + ' needs to know</h2><dl class="facts block-s">' + knows + "</dl>" : over ? "" : "<h2>What " + esc(r.sitter) + ' needs to know</h2><p class="sub block-s">' + (r.asked ? "Emergency contacts, wifi and bedtime." : esc(who) + " has not added anything yet.") + "</p>") +
-    (editing ? '<div class="actions block-s"><a class="btn" href="/house">' + (knows ? "Change" : "Add") + ' house info</a></div><h3 class="block">For this booking</h3><form id="sit" class="block-s" novalidate>' +
-      field("Address", '<input type="text" name="address" maxlength="200" autocomplete="street-address" value="' + esc(r.sit.address) + '">') +
-      field("Note", '<textarea name="note" maxlength="2000">' + esc(r.sit.note) + "</textarea>") +
+    (editing ? '<div class="actions block-s"><a class="btn" href="/house">' + (knows ? "Change" : "Add") + ' house info</a></div><form id="sit" class="block" novalidate>' +
+      field("Address for this booking", '<input type="text" name="address" maxlength="200" autocomplete="street-address" value="' + esc(r.sit.address) + '">') +
       '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Save</button></div></form><p class="sub small block-s">' + esc(capital(who)) + " sees all of this from when they accept until the day after the booking.</p>"
       : knows && booked ? '<div class="actions block-s"><button type="button" class="btn" id="share-sit">Share with ' + esc(r.sitter) + "</button></div>" : "");
   const rates = booked && r.asked && (over || !r.day || r.day <= today());
@@ -2122,11 +2121,10 @@ async function bookingPage(asked) {
       '<fieldset class="picks"><legend class="sr">Would you hire ' + esc(r.sitter) + " again?</legend>" +
       '<label><input type="radio" name="hire_again" value="true"' + (hire === true ? " checked" : "") + "><span>Yes</span></label>" +
       '<label><input type="radio" name="hire_again" value="false"' + (hire === false ? " checked" : "") + "><span>No</span></label></fieldset>" +
-      field("Note to " + (role || who), '<textarea name="note" maxlength="500">' + esc(r.feedback_note) + "</textarea>", "Only " + who + " sees your answer and this note. A yes adds to " + r.sitter + "'s count of families who would hire again.") +
+      '<p class="sub small">Only ' + esc(who) + " sees your answer. A yes adds to " + esc(r.sitter) + "'s count of families who would hire again.</p>" +
       '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Save</button></div></form>'
-    : !r.asked && r.hire_again !== null ? "<h2>" + esc(who) + (r.hire_again ? " would hire " : " would not hire ") + esc(r.sitter) + " again</h2>" + (r.feedback_note ? '<p class="prose block-s">' + esc(r.feedback_note) + "</p>" : "") : "";
-  const note = r.note ? "<h2>" + (r.asked ? "Your message" : "Message from " + esc(who)) + '</h2><p class="prose block-s">' + esc(r.note) + "</p>" : "";
-  const beside = [went, note, sit].filter(Boolean).map((x, i) => "<section" + (i ? ' class="block"' : "") + ">" + x + "</section>").join("");
+    : !r.asked && r.hire_again !== null ? "<h2>" + esc(who) + (r.hire_again ? " would hire " : " would not hire ") + esc(r.sitter) + " again</h2>" : "";
+  const beside = [went, sit].filter(Boolean).map((x, i) => "<section" + (i ? ' class="block"' : "") + ">" + x + "</section>").join("");
   return {
     id: r.id, dates: r.dates.map((x) => x.id),
     title: says,
@@ -2164,7 +2162,7 @@ async function bookingPage(asked) {
       if ($("#sit")) watch($("#sit"));
       // The student is the one who needs it, and has no account.
       if ($("#share-sit")) $("#share-sit").addEventListener("click", async () => {
-        const text = [fmtSpan(r), r.sit.address, phoneLine(r, who)].concat(Object.entries(SIT_INFO).filter(([k]) => r.sit.house[k]).map(([k, [label]]) => label + ": " + r.sit.house[k]), r.sit.note || []).filter(Boolean).join("\n");
+        const text = [fmtSpan(r), r.sit.address, phoneLine(r, who)].concat(Object.entries(SIT_INFO).filter(([k]) => r.sit.house[k]).map(([k, [label]]) => label + ": " + r.sit.house[k])).filter(Boolean).join("\n");
         try {
           if (navigator.share) await navigator.share({ title: says, text });
           else { await navigator.clipboard.writeText(text); toast("Copied"); }
@@ -2173,11 +2171,11 @@ async function bookingPage(asked) {
       const fb = $("#feedback");
       if (again !== undefined) {
         history.replaceState(null, "", location.pathname);
-        if (fb) setTimeout(() => { fb.previousElementSibling.scrollIntoView({ block: "start" }); $("[name=note]", fb).focus({ preventScroll: true }); });
+        if (fb) setTimeout(() => { fb.previousElementSibling.scrollIntoView({ block: "start" }); $("[type=submit]", fb).focus({ preventScroll: true }); });
       }
       if (fb) onSubmit(fb, async (v) => {
         if (!v.hire_again) throw new Error("Choose yes or no.");
-        await api("feedback", { id, hire_again: v.hire_again === "true", note: v.note });
+        await api("feedback", { id, hire_again: v.hire_again === "true" });
         toast("Saved");
         // Whoever would hire them again is asked for the words other parents read.
         if (v.hire_again === "true" && r.may_review) recommendDialog({ id: r.sitter_id, first_name: r.sitter }, null);

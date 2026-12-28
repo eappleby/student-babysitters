@@ -268,9 +268,9 @@ Run `npm run live prune` after a push that fixes something, and
 * **House info.** Emergency contacts, wifi, allergies, bedtime
   and anything else, written once and shown with every booking. The
   sitter's parent can share it with the student.
-* **For the sit.** The address and a note. The sitter's parent sees the town
-  and ZIP code before answering, and the rest from accepting until the day
-  after.
+* **For the sit.** The address. The sitter's parent sees the town and ZIP code
+  before answering, and the rest from accepting until the day after. Anything
+  else for one date goes in a message.
 * **Reminders.** `npm run live db` has Supabase's scheduler call
   `/tasks/daily` every 10 minutes from 15:00 to 18:59 UTC. Both parents hear
   the day before a sit, and the one who hired is asked how it went after

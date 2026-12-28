@@ -2,7 +2,7 @@
 
 Date: 2026-12-26
 
-Status: accepted by Evan's request
+Status: accepted by Evan's request. A booking has no note since ADR 61.
 
 ## Decision
 

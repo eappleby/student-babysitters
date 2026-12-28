@@ -123,7 +123,7 @@ test("where a sit is and what the sitter needs to know are shown once it is acce
   const { w, dana, priya, marcus, leo, ok, no } = await scene();
   const day = saturday();
   const { id } = await ok(priya, "send_request", { sitter_id: leo, day, start: "12:00", end: "15:00", who: { school: 1 }, address: "288 12th St" });
-  await ok(priya, "set_sit", { id, address: "288 12th St, bell 2", note: "Home by 3" });
+  await ok(priya, "set_sit", { id, address: "288 12th St, bell 2" });
   const house = { contact: "Ana 555 0101\nGrandma 555 0102", wifi: "Guest", wifi_password: "pan cakes", health: "Peanuts", routine: "", other: "" };
   await ok(priya, "save_house", house);
   assert.deepEqual((await ok(priya, "house")).house, house);
@@ -133,7 +133,7 @@ test("where a sit is and what the sitter needs to know are shown once it is acce
   await no(dana, "set_sit", { id, address: "x" }, "not_found");
   await no(marcus, "request", { id }, "not_found");
   await ok(dana, "decide_request", { id, accept: true });
-  assert.deepEqual(await sit(dana), { address: "288 12th St, bell 2", note: "Home by 3", house: { ...house, kids: "" } });
+  assert.deepEqual(await sit(dana), { address: "288 12th St, bell 2", house: { ...house, kids: "" } });
   // A change is on every booking at once, and nothing of it is kept with one.
   await ok(priya, "save_house", { ...house, wifi_password: "waffles" });
   assert.equal((await sit(dana)).house.wifi_password, "waffles");
@@ -374,13 +374,13 @@ test("a sitter's page removed or an account suspended calls off what is ahead an
   assert.equal((await ok(priya, "request", { id: next })).request.status, "canceled");
 });
 
-test("a note is for its own date, and two parents changing house info keep both changes", async () => {
+test("an address is for its own date, and two parents changing house info keep both changes", async () => {
   const { dana, priya, leo, ok } = await scene();
   const { id } = await ok(priya, "send_request", { sitter_id: leo, day: saturday(), start: "12:00", end: "15:00", who: { school: 1 }, repeat: "2" });
   const second = (await ok(priya, "request", { id })).request.dates[1].id;
-  await ok(priya, "set_sit", { id: second, address: "2 Elm St", note: "Leave by 2" });
-  await ok(priya, "set_sit", { id, address: "1 Elm St", note: "Key is next door" });
-  assert.equal((await ok(priya, "request", { id: second })).request.sit.note, "Leave by 2");
+  await ok(priya, "set_sit", { id: second, address: "2 Elm St" });
+  await ok(priya, "set_sit", { id, address: "1 Elm St" });
+  assert.equal((await ok(priya, "request", { id: second })).request.sit.address, "2 Elm St");
   await ok(dana, "save_house", { health: "Peanuts" });
   await ok(dana, "save_house", { wifi: "Guest" });
   const { house } = await ok(dana, "house");
@@ -505,7 +505,7 @@ test("the sitter's parent sees the town before answering, and nothing of the str
   const answers = JSON.stringify([await dana.api("request", { id: one }), await dana.api("requests"), await dana.api("talks"), w.outbox]);
   assert.doesNotMatch(answers, /288|12th|Apt 2/);
   await no(marcus, "request", { id: one }, "not_found");
-  await ok(priya, "set_sit", { id: one, address: "300 Sterling Pl, Queens, NY 11238", note: "" });
+  await ok(priya, "set_sit", { id: one, address: "300 Sterling Pl, Queens, NY 11238" });
   assert.equal(await shown(one), "Queens, NY 11238");
   await ok(dana, "block", { id: (await priya.get("/auth/me")).data.me.id, on: true });
   assert.equal((await ok(dana, "request", { id: one })).request.area, "");
@@ -529,7 +529,7 @@ test("kids are saved once, counted by age on the day, and named only once a sit 
   const seen = async (b) => (await ok(b, "request", { id })).request;
   assert.deepEqual([(await seen(dana)).who, (await seen(dana)).kids], [{ school: 1 }, 1]);
   assert.doesNotMatch(JSON.stringify([await dana.api("request", { id }), await dana.api("talks"), w.outbox]), /Sam/, "no name before it is accepted, nor in an email");
-  await ok(priya, "set_sit", { id, address: "288 12th St", note: "Home by 3" });
+  await ok(priya, "set_sit", { id, address: "288 12th St" });
   await ok(dana, "decide_request", { id, accept: true });
   assert.equal((await seen(dana)).sit.house.kids, "Sam, 5", "the one of the age asked for, and how old");
   assert.doesNotMatch(JSON.stringify(await seen(dana)), new RegExp("Nico|" + sam.born + "|" + sam.id));
@@ -679,7 +679,7 @@ test("a family that hires sees about how far the ride home is, and nobody else d
   const { id: here } = await ok(priya, "send_request", { ...ask, address: home });
   assert.equal((await ok(priya, "request", { id: here })).request.ride, 2);
   assert.equal((await ok(dana, "request", { id: here })).request.ride, null);
-  await ok(priya, "set_sit", { id: here, address: "1 Elm St", note: "" });
+  await ok(priya, "set_sit", { id: here, address: "1 Elm St" });
   assert.equal((await ok(priya, "request", { id: here })).request.ride, null, "a sit somewhere else is not measured");
 });
 

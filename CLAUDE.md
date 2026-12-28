@@ -233,7 +233,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 60.
+See ADR 8 to ADR 61.
 
 ## Architecture
 
@@ -530,11 +530,14 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
 * An account may have two parents. `p_me` is the account. Which parent it is
   arrives in `p ->> '_by'`, which only the API sets. Ask `sbs_owner()`
   before anything that could take the account away.
-* `requests.address`, a booking's note in `requests.info` and house info in
+* `requests.address` and house info in
   `accounts.sit_info` are where a child is, their name and what they are
   allergic to. They go to the sitter's parent from accepting until the day
   after, never in an email. House info is read live, never copied to a
   booking. See ADR 24.
+* What parents write to each other is a message. Never add a note field to a
+  booking or to the answer after it. What came with a request is also shown on
+  the booking while it waits for an answer. See ADR 61.
 * **Kids** are in `accounts.kids`: name, birth month, school, the
   year their class finishes, the school year they were last checked, and
   whether they usually need a sitter. A student who babysits is one of them,

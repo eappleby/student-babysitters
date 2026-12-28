@@ -100,10 +100,10 @@ begin
     (nora, hannah, 'hired', 'Nora handled our baby''s bottle and nap without a single text to me.', now() - interval '8 days');
 
   insert into requests (sitter_id, sitter_name, from_id, to_id, day, start_time, end_time, kids, who, parent_home, status,
-      rate, created_at, decided_at, last_at, state_by, from_read_at, to_read_at, hire_again, feedback_note, feedback_at)
+      rate, created_at, decided_at, last_at, state_by, from_read_at, to_read_at, hire_again, feedback_at)
     values (leo, 'Leo', priya, dana, current_date - 26, '18:00', '21:30', 2, '{"preschool": 1, "school": 1}', false, 'accepted', 21,
       now() - interval '30 days', now() - interval '29 days', now() - interval '29 days', dana, now() - interval '28 days', now() - interval '29 days',
-      true, 'Leo was great. Thank you for the ride home.', now() - interval '25 days') returning id into r1;
+      true, now() - interval '25 days') returning id into r1;
   insert into messages (request_id, author_id, body, created_at) values
     (r1, priya, 'Hi Dana, we have a school event on the 28th. Could Leo watch the kids from 6?', now() - interval '30 days'),
     (r1, dana, 'He would love to. I will drop him off and pick him up.', now() - interval '29 days');

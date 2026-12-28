@@ -361,7 +361,7 @@ test("a request is between two parents and nobody else", async () => {
   assert.equal((await hannah.api("feedback", { id, hire_again: true })).status, 404, "not before the day");
   await w.db.query("update requests set day = sbs_today() where id = $1", [id]);
   assert.equal((await dana.api("feedback", { id, hire_again: true })).status, 404, "only the parent who hired");
-  assert.equal((await hannah.api("feedback", { id, hire_again: true, note: "Thanks" })).status, 200);
+  assert.equal((await hannah.api("feedback", { id, hire_again: true })).status, 200);
   assert.equal((await hannah.api("sitter", { id: leo })).data.sitter.repeat, 2);
 
   await w.db.query("update requests set day = current_date + 7 where id = $1", [id]);
