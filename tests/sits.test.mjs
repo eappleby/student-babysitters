@@ -187,7 +187,7 @@ test("blocking works both ways, cancels what is ahead, and can be taken back", a
   assert.deepEqual(r.me.blocked, [{ id: p, name: "Priya Shah" }]);
   assert.ok(w.outbox.length && w.outbox.every((m) => m.to === "priya@example.com" && /canceled/.test(m.subject)), "Priya hears only that it is off");
   assert.equal((await ok(priya, "request", { id })).request.status, "canceled");
-  assert.ok(!(await ok(priya, "sitters")).sitters.some((s) => s.parent.id === d));
+  assert.ok(!(await ok(priya, "sitters")).sitters.some((s) => s.id === leo || (s.parent && s.parent.id === d)));
   await no(priya, "sitter", { id: leo }, "not_found");
   await no(priya, "member", { id: d }, "not_found");
   await no(priya, "message_parent", { account_id: d, body: "Why?" }, "blocked");
@@ -687,20 +687,24 @@ test("every tile can say about how far away the sitter is, and a new page is see
   assert.equal((await ok(dana, "family")).sitters.find((s) => s.id === id).visible_to, "everyone");
 });
 
-test("a member is asked which parents at their schools and near them they know, by whole name unless one holds theirs back", async () => {
+test("a member is asked which parents at their schools or known to parents they know they know, by whole name unless one holds theirs back", async () => {
   const { w, dana, hannah, marcus, ok } = await scene();
   await w.db.exec("update accounts set initial_only = false");
   const id = async (n) => (await w.one("select id from accounts where email = $1", [n + "@example.com"])).id;
-  // Someone a few doors away with no school, and someone in Buffalo.
+  // Someone a few doors away with no school, and one Priya knows who has none either.
   await w.db.exec("insert into accounts (email, name, welcomed_at, lat, lng) select 'near@example.com', 'Nell Nearby', now(), lat, lng from accounts where email = 'hannah@example.com'");
   await w.db.exec("insert into accounts (email, name, welcomed_at, lat, lng) values ('far@example.com', 'Farah Away', now(), 42.88, -78.87)");
+  const both = (a, b) => w.db.query("insert into connections (account_id, other_id) values ($1, $2), ($2, $1) on conflict do nothing", [a, b]);
+  await both(await id("hannah"), await id("priya"));
+  await both(await id("priya"), await id("far"));
   const list = async (b = hannah, body = {}) => (await ok(b, "may_know", body)).people;
   const first = await list();
   const names = first.map((p) => p.name);
-  assert.ok(names.includes("Nell Nearby") && !names.includes("Farah Away"), names.join());
-  assert.deepEqual(first.find((p) => p.name === "Nell Nearby").why, "near");
+  assert.ok(names.includes("Farah Away") && !names.includes("Nell Nearby"), names.join());
+  const farah = first.find((p) => p.name === "Farah Away");
+  assert.deepEqual([farah.why, farah.common], ["", 1], "one parent in common, and not who");
   assert.ok(first.some((p) => p.why === "school" && p.at) && first.every((p) => !p.tie.known), "parents at her schools, and nobody she knows already");
-  assert.deepEqual([...new Set(first.map((p) => p.why))], ["class", "school", "near"].filter((y) => first.some((p) => p.why === y)), "the closest first");
+  assert.deepEqual([...new Set(first.map((p) => p.why))], ["class", "school", ""].filter((y) => first.some((p) => p.why === y)), "the closest first");
   assert.doesNotMatch(JSON.stringify(first), /"lat"|"lng"|miles|area_|@example|address/);
   assert.equal((await ok(hannah, "may_know")).more, false);
   // One she says she knows is not asked about again.
@@ -708,16 +712,16 @@ test("a member is asked which parents at their schools and near them they know, 
   await ok(hannah, "know", { id: pick.id, on: true });
   assert.ok(!(await list()).some((p) => p.id === pick.id));
   // A parent may show a last initial, here and everywhere else, until the two have to do with each other.
-  const other = first.find((p) => p.id !== pick.id && /\s\S{2,}$/.test(p.name) && p.name !== "Nell Nearby");
+  const other = first.find((p) => p.id !== pick.id && /\s\S{2,}$/.test(p.name) && p.name !== "Farah Away" && p.why === "school");
   const them = { [await id("dana")]: dana, [await id("marcus")]: marcus }[other.id];
   await w.db.query("update accounts set initial_only = true where id = $1", [other.id]);
   assert.match((await list()).find((p) => p.id === other.id).name, /^\S+ \S\.$/);
   assert.match((await ok(hannah, "member", { id: other.id })).member.name, /^\S+ \S\.$/);
   if (them) { await ok(them, "update_account", { name: other.name, initial_only: false }); assert.equal((await list()).find((p) => p.id === other.id).name, other.name); }
-  // Someone new, whom nobody has said they know, gets the list with last initials.
+  // Someone new, whom nobody has said they know, gets whole names too. That is who needs them.
   await w.db.query("update accounts set newcomer = true where id = $1", [await id("marcus")]);
-  assert.ok((await ok(marcus, "may_know")).people.every((p) => /^\S+ \S\.$/.test(p.name)));
-  assert.equal((await w.one("select sbs_named($1, $2) n", [await id("marcus"), await id("near")])).n, "Nell N.");
+  assert.ok((await ok(marcus, "may_know")).people.some((p) => /\s\S{2,}$/.test(p.name)));
+  assert.equal((await w.one("select sbs_named($1, $2) n", [await id("marcus"), await id("near")])).n, "Nell Nearby");
 });
 
 test("a tile counts the parents at your school who hired a sitter, each once, after the sit, and never says who", async () => {
@@ -748,10 +752,8 @@ test("a parent who says they know you comes with where you may know them from", 
   await w.db.exec("delete from requests; delete from connections; delete from invitations; update accounts set kids = '[]'; delete from account_schools");
   await ok(hannah, "know", { id: p, on: true });
   const why = async () => { const [x] = (await ok(priya, "classmates")).says; assert.equal(x.id, h); assert.doesNotMatch(JSON.stringify(x), /miles|area_/); return [x.why, x.at, x.grade]; };
-  await w.db.query("update accounts set lat = 42.88, lng = -78.87 where id = $1", [h]);
-  assert.deepEqual(await why(), ["", "", null], "far away, with nothing in common");
   await w.db.query("update accounts set lat = o.lat, lng = o.lng from (select lat, lng from accounts where id = $2) o where id = $1", [h, p]);
-  assert.deepEqual(await why(), ["near", "", null]);
+  assert.deepEqual(await why(), ["", "", null], "living near is not a reason, and is not said");
   await w.db.query("insert into account_schools (account_id, school_id) select a, s.id from unnest(array[$1, $2]::text[]) a, schools s where s.name = 'Maple Street School'", [p, h]);
   assert.deepEqual(await why(), ["school", "Maple Street School", null]);
   await w.db.exec("update account_schools set class_years = array[sbs_school_year() + 9]");

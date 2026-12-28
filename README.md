@@ -50,9 +50,8 @@ sends. Nothing else needs to be installed. The data resets when it stops.
   a babysitting course, CPR, first aid, epinephrine, or any other by name. A sitter is on their own, with an adult at home, or comes with
   their parent. The parent can pause the page.
 * **Who sees a sitter.** The whole page is for families the parent says they know, families
-  those parents know, and whoever has the student's link. Others see a grade, kind, price, rough
-  distance and the parent's first name and last initial, with no name for the
-  student. The parent chooses who those are: every family nearby, families at
+  those parents know, and whoever has the student's link. Others see a grade, kind, price and rough
+  distance, with no name for the student or the parent. The parent chooses who those are: every family nearby, families at
   their schools or groups, or nobody.
 * **Adding a sitter** goes a step at a time with picture buttons. After
   the name, kind, kids and price, steps can be skipped, and the page stays a draft until it is published.
@@ -72,7 +71,7 @@ sends. Nothing else needs to be installed. The data resets when it stops.
 * **Asking with no connection.** A family that sees the short page can still ask
   for a date. The sitter's parent comes along, at least the first time, unless they chose
   otherwise or take no such requests, and sees the family's name, town and
-  shared schools before answering. The student's name is given once accepted.
+  shared schools before answering. The parent's name is given once they reply, and the student's once accepted.
 * **Asking.** On a sitter's page a parent picks a free date and hours and
   the kids by age, sees the total, and sends a request with a message,
   whether an adult will be home, and any animals. The sitter's parent
@@ -251,8 +250,8 @@ Run `npm run live prune` after a push that fixes something, and
   request tells the sitter's parent the same. Parents you know lists parents in
   your kids' grades.
 * **Parents you may know.** After those pages a new member is asked which
-  parents at their kids' schools and within about a mile they know, by full
-  name. A parent can show a last initial instead. It is a tab under Parents
+  parents at their schools or known to parents they know they know, by full
+  name. Any other can be found by a whole name, or invited by email. A parent can show a last initial instead, and is then not found. It is a tab under Parents
   you know afterwards, beside You know, Know you (parents who say they know
   the member) and Invitations.
 * **Parent to parent, nearby** is what the site says of itself. A school is a

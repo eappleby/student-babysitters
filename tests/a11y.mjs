@@ -65,7 +65,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.waitForSelector(".tile");
   await check("demo-sitters");
   // The buttons over the results only ever narrow them. A Mother's Helper is listed with the rest, and their page asks for a parent at home.
-  if (!(await page.$(".tile >> text=Grace K.'s 9th grader"))) problems.push(size + ": the demo has no family that is not known");
+  if (!(await page.$(".tile >> text=9th grader"))) problems.push(size + ": the demo has no family that is not known");
   const everyone = (await page.$$(".tile")).length;
   await page.waitForSelector(".tile >> text=June");
   await page.click(".chip >> text=Babysitter");
@@ -250,16 +250,13 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await check("sitter-second");
   await open("/sitters");
   // Nobody waits. Families nearby are there from the start, without the names of their students.
-  await page.waitForSelector(".tile a >> text=/^\\S+ \\S\\.'s \\d+(st|nd|rd|th) grader$/");
+  await page.waitForSelector(".tile a >> text=/^\\d+(st|nd|rd|th) grader$/");
   if (await page.$(".heart")) problems.push(size + ": a student who is not known can be saved");
   await check("sitters-new");
   await page.click(".tile a >> nth=0");
-  await page.waitForSelector("#ask-known");
+  await page.waitForSelector("#ask");
   await check("sitter-limited");
   if (!/\$18\/hr \+ \$3 per additional kid\s*Ages\s*1 and up/.test(await page.innerText("dl.facts"))) problems.push(size + ": the price and ages read " + await page.innerText("dl.facts"));
-  await page.click("#ask-known [data-know]");
-  await page.waitForSelector("#ask-known >> text=We asked");
-  await check("sitter-limited-asked");
   await page.click("#msg");
   await page.waitForSelector("dialog[open] textarea");
   await check("sitter-limited-message");
@@ -281,11 +278,14 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.waitForSelector(".status");
   await check("stranger-asked");
   const strangers = page.url();
-  if (/Leo/.test(await page.innerText("main"))) problems.push(size + ": a student's name is on a request before it is accepted");
+  if (/Leo|Dana/.test(await page.innerText("main"))) problems.push(size + ": a name is on a request before it is answered");
+  await page.click("main a >> text=Message the");
+  await page.waitForSelector("#talk .msg");
+  await check("stranger-talk");
+  await open("/messages");
+  await check("stranger-messages");
   await open(new URL(strange).pathname);
   await page.waitForSelector("a >> text=Open your request");
-  await page.click("#ask-known [data-know]");
-  await page.waitForSelector("#ask-known >> text=If they know");
   await open("/account");
   await page.waitForSelector("#add-partner");
   await check("account-new");
@@ -308,7 +308,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await page.click("#next");
     // Then they are asked which parents near them they know, by whole name.
     await page.waitForSelector("[data-know]");
-    if (await page.textContent("h1") !== "Do you know any of these parents?") problems.push(size + ": a new member is not asked who they know");
+    if (await page.textContent("h1") !== "Which parents do you know?") problems.push(size + ": a new member is not asked who they know");
     await check("welcome-may-know");
     await page.click("[data-know] >> nth=0");
     await page.waitForSelector('[data-know][aria-pressed="true"]');
@@ -470,6 +470,14 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await check("know-you");
   await open("/parents/may-know");
   await check("may-know");
+  await page.fill("#find input", "Marcus Chen");
+  await page.click("#find button");
+  await page.waitForSelector("#found .names >> text=Marcus Chen");
+  await check("find-parent");
+  await page.fill("#find input", "No Body");
+  await page.click("#find button");
+  await page.waitForSelector("#found >> text=Nobody found");
+  await check("find-parent-none");
   await open("/account");
   await check("account");
   // What is not saved is said beside the button, and asked about before it is lost.

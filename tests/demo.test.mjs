@@ -47,6 +47,11 @@ test("the demo's answers have the shape of the real ones", async () => {
   await other.signIn("tomas@example.com");
   const unknown = (await other.api("sitters", { where: "11215" })).data;
   const limited = (x) => x.sitters.find((y) => y.limited);
+  const masked = async (ask) => { const at = limited((await ask("sitters", { where: "11215" }))).id; const sent = await ask("message_parent", { sitter_id: at, body: "Hello" }); return [sent, (await ask("talks")).talks.find((x) => !x.other.id), (await ask("talk", { id: at })).talk]; };
+  const [theirs, ours] = [await masked(async (a, body) => (await other.api(a, body)).data), await masked(fake)];
+  same("a message to a parent not named", theirs[0], ours[0]);
+  same("the conversation in the list", theirs[1].other, ours[1].other);
+  same("that conversation", theirs[2], ours[2]);
   same("a tile of a family not known", limited(unknown), limited(some));
   same("a page of a family not known", (await other.api("sitter", { id: limited(unknown).id })).data.sitter, (await fake("sitter", { id: limited(some).id })).sitter);
   same("a calendar day", s.calendar[0], t.calendar[0]);
@@ -67,6 +72,7 @@ test("the demo's answers have the shape of the real ones", async () => {
   same("house info", (await real("house")).house, (await fake("house")).house);
   await w.db.query("update account_schools set class_years = array[sbs_school_year() + 9]");
   await w.db.query("insert into connections (account_id, other_id) select id, $1 from accounts where email in ('hannah@example.com', 'leah@example.com') on conflict do nothing", [me.me.id]);
+  same("a parent found by name", (await (async () => { await w.db.exec("update accounts set initial_only = false"); return real("find_parent", { name: "Priya Shah" }); })()).people[0], (await fake("find_parent", { name: "Priya Raman" })).people[0]);
   const [known, shown] = [await real("classmates"), await fake("classmates")];
   same("who you know", known, shown);
   same("a parent in the same grade", known.people[0], shown.people[0]);

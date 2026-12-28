@@ -183,6 +183,8 @@ Later that day:
 * Safe but also useful (ADR 56): families one degree away see the whole page,
   and any other may ask, with the student's parent along at least the first time
   unless that parent chose otherwise.
+* People have to be able to recognize the parents they know, so those are listed
+  by full name, never by living near. No name on a short page.
 * Anyone may join, from a Join button in the hero, saying whether they need
   a sitter or have a student who babysits.
   There is no waitlist (ADR 55): what a family sees of another goes by who
@@ -211,7 +213,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 56.
+See ADR 8 to ADR 57.
 
 ## Architecture
 
@@ -306,8 +308,7 @@ has a case for each rule. Add a case with any new rule.
   invitation sent to it. `sbs_invited_by()` lists those inviters whose own
   account is still active.
 * `accounts.newcomer` means no family already known here has said they know
-  this one. `sbs_newcomer()` reads it and `sbs_say_known()` ends it. It holds
-  back whole names and lowers daily limits, and opens or closes no page. `sbs_joined()` is the
+  this one. `sbs_newcomer()` reads it and `sbs_say_known()` ends it. It lowers daily limits, and opens or closes no page. `sbs_joined()` is the
   newcomers who came by a sitter's link, `/s/<token>`, whom its parent is asked
   about (`sbs_confirm()`, the same as saying one knows them). See ADR 55.
 * A school has a ZIP code and its middle as a point, set in the API by
@@ -323,11 +324,12 @@ has a case for each rule. Add a case with any new rule.
   `/welcome/student` for the babysitter's part, which `sitterFormPage()` draws
   as it does under `/family`. `babysits` in `accounts.kids` is who babysits. See ADR 53.
 * A member may send 100 invitations a day, a newcomer 10.
-* Whether a name is whole is `sbs_full_name()`: to anyone not a newcomer, unless
+* Whether a name is whole is `sbs_full_name()`: to anyone, unless
   the other has `accounts.initial_only`, and always once the two have to do
   with each other (`sbs_open_to()`, which still decides schools). In tests the
   sample families hold theirs back (`makeWorld({ initials })`). `sbs_may_know()`
-  is the list a new member is asked about. See ADR 40.
+  is the list a new member is asked about, `sbs_common()` is who parents they
+  know know, and `sbs_find_parent()` finds one by a whole name. See ADR 40 and ADR 57.
 * A member is shown another as `sbs_person(p_me, id)`: Marcus C., until
   `sbs_open_to()` says the two have something to do with each other. The
   same goes for `sbs_named()`, `sbs_family_schools(p_me, id)` and
@@ -354,8 +356,15 @@ has a case for each rule. Add a case with any new rule.
 * A family that gets only the limited page may still ask, unless
   `sitters.strangers` is `none` (ADR 56). The request has `stranger`, and
   `with_adult` when the parent comes along. Until it is accepted the asker is
-  told the student as `sbs_called()` has it, Dana R.'s 10th grader, in every
-  answer and email, and never that a time is taken. Only the parent is told the setting. See ADR 9.
+  told the student as `sbs_called()` has it, the 10th grader, in every
+  answer and email, and never that a time is taken.
+* **A parent's name and a student who babysits are kept apart** (ADR 57).
+  `sbs_brief()` has no parent, id or tie, and may not differ by what the reader
+  says about a parent they can name. `sbs_hidden()` is whether the parent in a
+  request is still unnamed to the asker, which ends when they reply or accept.
+  `sbs_other()` then gives no id, and a `key`, the sitter's id, that the
+  conversation goes by. Anything new about a request goes through both.
+  Only the parent is told the setting. See ADR 9.
 * Nobody's email appears in anything a member receives. A phone number
   appears only to the other parent of a request, and only once accepted.
 * A request and its messages are readable by its two parents alone. Only
@@ -562,7 +571,7 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
 * A plpgsql function is not checked until it runs, so a dropped table shows
   only when it is called. Test every branch.
 * **Read docs/security.md before touching who sees what.** Measure distance
-  only through `sbs_in_area()`, `sbs_ride()`, `sbs_away()` and the near of `sbs_may_know()`, never from `lat` and `lng`. Who opens a page
+  only through `sbs_in_area()`, `sbs_ride()`, `sbs_away()`, never from `lat` and `lng`. Who opens a page
   kept for parents someone knows is `sbs_trusts()`, not `sbs_knows()`. A new
   list or page of students calls `sbs_look()`. A new field on a student's
   page goes through `sbs_reach()`. A name in an email goes through

@@ -541,9 +541,9 @@ test("anyone may join, and sees a whole page once its parent says they know them
   assert.ok(near.length > 1 && near.every((s) => s.limited));
   const id = await sitterId(w, "Leo");
   const leo = await b.api("sitter", { id });
-  assert.deepEqual([leo.status, leo.data.sitter.limited, leo.data.sitter.grade, leo.data.sitter.parent.name], [200, true, 10, "Dana R."]);
-  assert.doesNotMatch(JSON.stringify([near, leo.data]), /Leo|Rivera|Lincoln Middle|first_name|about|skills|calendar|address|@example|"zip/);
-  for (const [action, body] of [["save", { sitter_id: id, on: true }], ["message_parent", { sitter_id: id, body: "Hi" }], ["recommend", { sitter_id: id, relation: "friend", note: "" }]])
+  assert.deepEqual([leo.status, leo.data.sitter.limited, leo.data.sitter.grade, leo.data.sitter.parent], [200, true, 10, undefined]);
+  assert.doesNotMatch(JSON.stringify([near, leo.data]), /Leo|Dana|acct_|Rivera|Lincoln Middle|first_name|about|skills|calendar|address|@example|"zip/);
+  for (const [action, body] of [["save", { sitter_id: id, on: true }], ["recommend", { sitter_id: id, relation: "friend", note: "" }]])
     assert.equal((await b.api(action, body)).status, 404, action);
   // Saying she knows Dana asks Dana, once, and opens nothing until Dana says so too.
   const dana = await signedIn(w, "dana@example.com");
@@ -614,7 +614,7 @@ test("a family with no connection asks without learning who or when, and by defa
   const day = saturday();
   const ask = (more = {}) => b.api("send_request", { sitter_id: id, day, start: "18:00", end: "21:00", who: { school: 1 }, note: "We moved here in May.", ...more });
   const setting = async (strangers) => assert.equal((await dana.api("save_sitter", { id, strangers })).status, 200);
-  const all = async (rid) => JSON.stringify([(await b.api("request", { id: rid })).data, (await b.api("requests")).data, (await b.api("talk", { id: danaId })).data, (await b.api("sitters")).data, (await b.api("sitter", { id })).data, w.outbox.filter((m) => m.to === "new@example.com")]);
+  const all = async (rid) => JSON.stringify([(await b.api("request", { id: rid })).data, (await b.api("requests")).data, (await b.api("talk", { id })).data, (await b.api("talks")).data, (await b.api("sitters")).data, (await b.api("sitter", { id })).data, w.outbox.filter((m) => m.to === "new@example.com")]);
   await setting("none");
   assert.equal((await ask()).status, 404);
   await setting("nonsense");
@@ -632,10 +632,38 @@ test("a family with no connection asks without learning who or when, and by defa
   assert.equal((await ask()).data.reason, "asked", "one at a time");
   assert.equal((await b.api("change_request", { id: first.id, day, start: "07:00", end: "10:00" })).status, 200, "nor does moving it say anything");
   const mine = (await b.api("request", { id: first.id })).data.request;
-  assert.deepEqual([mine.sitter, mine.parent_is, mine.usual, mine.about], ["Dana R.'s 10th grader", null, null, null]);
-  await dana.api("send_message", { id: first.id, body: "Not that early, sorry." });
+  assert.deepEqual([mine.sitter, mine.parent_is, mine.usual, mine.about], ["the 10th grader", null, null, null]);
+  // Nor whose student it is, wherever she looks, though she can name Dana and says she knows her.
+  assert.deepEqual(mine.other, { id: null, key: id, name: "the 10th grader's parent", newcomer: false });
+  const before = JSON.stringify((await b.api("sitter", { id })).data);
+  await b.api("know", { id: danaId, on: true });
+  assert.equal(JSON.stringify((await b.api("sitter", { id })).data), before, "saying she knows Dana changes nothing on the page");
+  assert.doesNotMatch(await all(first.id), /Dana|acct_/);
+  assert.deepEqual((await b.api("member", { id: danaId })).data.member.sitters, [], "nor does Dana's page say she has a student who babysits");
+  assert.equal((await b.api("talk", { id: danaId })).status, 404, "nor that there is a conversation with her");
+  // She writes to Dana by name as well. That is another conversation.
+  const wrote = await b.api("message_parent", { sitter_id: id, body: "Hello from a new family" });
+  assert.equal(wrote.data.with, id);
+  await b.api("message_parent", { account_id: danaId, body: "Are you the Dana from the garden?" });
+  assert.equal((await b.api("send_message", { thread: id, body: "We live close by" })).status, 200);
+  const lines = (await b.api("talks")).data.talks;
+  assert.deepEqual(lines.map((t) => t.other.id).sort(), [danaId, null].sort());
+  assert.deepEqual((await b.api("talk", { id })).data.talk.messages.map((m) => m.body), ["We moved here in May.", "Hello from a new family", "We live close by"]);
+  assert.deepEqual((await b.api("talk", { id: danaId })).data.talk.messages.map((m) => m.body), ["Are you the Dana from the garden?"]);
+  assert.equal((await dana.api("talks")).data.talks.filter((t) => t.other.id === seen.other.id).length, 1, "Dana, who can name her, has one");
   await dana.api("decide_request", { id: first.id, accept: false });
-  assert.ok(w.outbox.some((m) => m.to === "new@example.com" && m.subject === "Dana R.'s 10th grader cannot babysit for you"));
+  const refused = w.outbox.filter((m) => m.to === "new@example.com").at(-1);
+  assert.equal(refused.subject, "The 10th grader cannot babysit for you");
+  assert.match(refused.html, /The 10th grader(?:'|&#39;)s parent declined your request/);
+  assert.doesNotMatch(refused.html, /Dana|acct_/);
+  // A message from Dana gives her name, and the two conversations are one.
+  await dana.api("send_message", { id: first.id, body: "Not that early, sorry." });
+  await dana.api("message_parent", { account_id: seen.other.id, body: "Another day?" });
+  await dana.api("send_message", { id: wrote.data.id, body: "Ask about a Sunday." });
+  assert.equal((await b.api("talk", { id })).data.talk.other.id, danaId);
+  assert.equal((await b.api("talks")).data.talks.length, 1);
+  assert.equal((await b.api("request", { id: first.id })).data.request.other.name, "Dana R.");
+  assert.ok(w.outbox.some((m) => m.to === "new@example.com" && m.subject === "The 10th grader cannot babysit for you"));
   assert.doesNotMatch(await all(first.id), /Leo\b|Rivera|"calendar"|swim|lifeguard/i);
   // Once accepted she knows who is coming.
   const next = (await ask()).data.id;
@@ -646,6 +674,55 @@ test("a family with no connection asks without learning who or when, and by defa
   await w.db.query("update requests set day = current_date - 2 where id = $1", [next]);
   const again = (await ask({ day: saturday() })).data.id;
   assert.deepEqual([(await dana.api("request", { id: again })).data.request].map((r) => [r.stranger, r.with_adult, r.tie.known]), [[false, false, true]]);
+});
+
+test("a parent is found by whole name, unless they hold it back", async () => {
+  const w = await makeWorld();
+  await w.db.exec("update accounts set initial_only = false");
+  const b = await join(w, "new@example.com");
+  await b.api("update_account", { name: "Nina New" });
+  const find = async (name) => (await b.api("find_parent", { name })).data;
+  const danaId = await accountId(w, "dana@example.com");
+  for (const name of ["Dana Rivera", "  dána   M. RIVERA "]) assert.deepEqual((await find(name)).people.map((p) => [p.id, p.name, p.why, p.common]), [[danaId, "Dana Rivera", "", 0]], name);
+  assert.deepEqual((await find("Dana Riv")).people, [], "not by part of a name");
+  assert.equal((await find("Dana")).reason, "full_name");
+  assert.doesNotMatch(JSON.stringify(await find("Dana Rivera")), /Leo|sitter|miles|@example|address/);
+  const maple = (await w.one("select id from schools where name = 'Maple Street School'")).id;
+  await b.api("save_school", { id: maple });
+  assert.deepEqual((await find("Dana Rivera")).people.map((p) => [p.why, p.at]), [["school", "Maple Street School"]]);
+  await w.db.query("update accounts set initial_only = true where id = $1", [danaId]);
+  assert.deepEqual((await find("Dana Rivera")).people, []);
+  await w.db.query("update accounts set initial_only = false where id = $1", [danaId]);
+  await w.db.query("insert into blocks (account_id, other_id) select $1, id from accounts where email = 'new@example.com'", [danaId]);
+  assert.deepEqual((await find("Dana Rivera")).people, []);
+  for (let i = 0; i < 30; i++) await find("No Body");
+  assert.equal((await find("Dana Rivera")).reason, "slow_down");
+});
+
+test("a new account cannot go through schools or block one parent after another, and the admin hears of several schools", async () => {
+  const w = await makeWorld();
+  const b = await join(w, "new@example.com");
+  await b.api("update_account", { name: "Nina New" });
+  await w.db.exec("insert into schools (kind, name, city, state, zip) select 'school', 'Test School ' || n, 'Brooklyn', 'NY', '11215' from generate_series(1, 12) n");
+  const ids = (await w.db.query("select id from schools where name like 'Test School %' order by name")).rows.map((r) => r.id);
+  w.outbox.length = 0;
+  const add = async (id) => (await b.api("save_school", { id })).status;
+  for (const id of ids.slice(0, 5)) assert.equal(await add(id), 200);
+  assert.deepEqual(w.outbox.map((m) => [m.to, m.subject]), [[ADMIN_EMAIL, "Nina New is new and has added several schools"]]);
+  assert.notEqual(await add(ids[5]), 200);
+  assert.notEqual((await b.api("add_school", { school: "Test School 7", city: "Brooklyn", state: "NY", school_zip: "11215" })).status, 200, "nor by typing the name");
+  // Taking one off and adding the next runs out too.
+  let more = 0;
+  for (const id of ids.slice(5)) { await b.api("save_school", { id: ids[more], remove: true }); if (await add(id) === 200) more++; }
+  assert.equal(more, 3);
+  // Blocks of parents with whom there is nothing between.
+  await w.db.exec("insert into accounts (email, name, welcomed_at) select 'p' || n || '@example.com', 'Parent ' || n, now() from generate_series(1, 7) n");
+  const parents = (await w.db.query("select id from accounts where email like 'p_@example.com' order by email")).rows.map((r) => r.id);
+  const block = async (id) => (await b.api("block", { id, on: true })).status;
+  for (const id of parents.slice(0, 5)) assert.equal(await block(id), 200);
+  assert.equal(await block(parents[5]), 429);
+  await w.db.query("insert into connections (account_id, other_id) select $1, id from accounts where email = 'new@example.com'", [parents[6]]);
+  assert.equal(await block(parents[6]), 200, "one who has reached out can always be blocked");
 });
 
 test("one degree away opens the whole page only through a parent the sitter's own parent knows", async () => {

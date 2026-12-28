@@ -114,7 +114,9 @@ function write(env, site, m) {
   const both = (x) => [dateOf(x), timeOf(x)].filter(Boolean).join("<br>");
   const moved = [["Old", both(m)], ["New", both(m.change || {})]];
   // The title says what the subject does, unless a title is given.
-  const mail = (subject, body, label, path, { title, ...more } = {}) => ({ to, subject, html: page(site, title || esc(subject), body, label, path, more) });
+  // Someone not named yet is the 10th grader's parent, which may begin a sentence.
+  const cap = (x) => (typeof x === "string" ? x.charAt(0).toUpperCase() + x.slice(1) : x);
+  const mail = (subject, body, label, path, { title, ...more } = {}) => ({ to, subject: cap(subject), html: page(site, cap(title || esc(subject)), body.map(cap), label, path, more) });
   switch (m.kind) {
     case "invite":
       return mail(subjectFrom + " invited you to Student Babysitters", ["Parents find student babysitters here through parents they know."], "Sign in", "/login" + fill(m));
@@ -128,7 +130,7 @@ function write(env, site, m) {
     case "says": {
       // Where the reader may know them from.
       const at = name(m.at, 120);
-      const where = m.why === "class" ? "They also have " + (m.grade === 8 || m.grade === 11 ? "an " : "a ") + (m.grade > 0 ? nth(m.grade) + " grader" : "kid") + " at " + at + "." : m.why === "school" ? "They are also at " + at + "." : m.why === "near" ? "They live near you." : "";
+      const where = m.why === "class" ? "They also have " + (m.grade === 8 || m.grade === 11 ? "an " : "a ") + (m.grade > 0 ? nth(m.grade) + " grader" : "kid") + " at " + at + "." : m.why === "school" ? "They are also at " + at + "." : "";
       return m.back ? mail(subjectFrom + " knows you too", [from + " said they know you." + (m.sitters ? " You can now see and book their babysitter" + (m.sitters > 1 ? "s" : "") + "." : "")], m.sitters ? "See their page" : "Open Student Babysitters", m.sitters ? "/members/" + encodeURIComponent(m.from_id) : "/parents")
         : mail("Do you know " + subjectFrom + "?", [[from + " says they know you.", where].filter(Boolean).join(" "), m.opens ? "If you know them, say so, and they will see your students' pages." : "If you know them, say so."], "Answer", "/parents/know-you");
     }
@@ -161,6 +163,8 @@ function write(env, site, m) {
       return mail(about + "'s booking is canceled", [from + " deleted their account.", [["Date", dateOf(m)], ["Time", timeOf(m)]], m.repeats && "Any later date you had planned is canceled too."], "Open Bookings", "/bookings");
     case "message":
       return mail(subjectFrom + " sent a message" + (sitter ? " about " + about : ""), [], "Read the message", "/messages/" + encodeURIComponent(String(m.from_id || "")), { title: from + " sent you a message" + (sitter ? " about " + sitter : "") });
+    case "claims":
+      return mail(subjectFrom + " is new and has added several schools", [[["From", who(site, { id: m.from_id, name: m.from })], ["Schools and groups", (m.schools || []).map((x) => name(x, 120)).join("<br>")]], "They can see the names of parents there. If it looks wrong, suspend their account."], "Open Admin", "/admin/people");
     case "looks":
       return mail(subjectFrom + " has looked at a lot of students today", [from + " opened 200 lists and pages today, the most allowed. If you do not know why, suspend their account."], "Open Admin", "/admin/people");
     case "report": {

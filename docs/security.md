@@ -23,7 +23,8 @@ what they are allergic to, and the wifi password.
 | --- | --- | --- |
 | Find a student's home, to about a block, from 37 yes or no answers to "comes to your home" | High | Measured from a random point up to a third of a mile away that nobody is shown. How far away a sitter is comes in whole miles from the same point |
 | Take every student in the country in one search with no address | High | Such a search is from home, or finds only families at the same schools and ones they know |
-| Join to collect local parents' names | Medium | Only an approved member sees whole names or the list of parents they may know. The list is 60 at a time, counts as a look, and says near without a distance. A parent can show a last initial |
+| Join to collect local parents' names | Medium | The names say nothing of a student or where anyone lives. The list is only of a member's own schools and parents known to parents they know, 60 at a time, and counts as a look. A new account can have 5 schools, and the admin hears at the fourth. A search needs a whole name, 20 a day when new. A parent can show a last initial, and is then not found |
+| Match a parent's name to a student on a short page | Medium | The page has no name or id of the parent, and nothing on it changes with what the reader says about a parent. A request or message from it is a conversation of its own until the parent replies. Blocking parents one after another stops at 5 a day. Left: a small school, where few parents fit |
 | Open hundreds of pages in a day | Medium | 200 a day, and the admin is emailed |
 | Guess a sign-in code, with no limit on tries of the site's own | High | 10 tries in 15 minutes for each address. The link still works |
 | Tell from how long Log in took whether an email is a member's | Medium | The answer goes out before the work is done |

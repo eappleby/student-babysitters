@@ -170,12 +170,12 @@ test("a last name and the schools not shared stay back until two families have t
   // Nor anyone they both know.
   await w.db.exec("delete from connections; delete from invitations; delete from requests");
   const leo = await sitter("Leo");
-  const seen = async () => { const s = (await hannah.api("sitter", { id: leo })).data.sitter; const m = (await hannah.api("member", { id: b })).data.member; return [s.parent.name, s.limited, m.name, m.schools.length]; };
+  const seen = async () => { const s = (await hannah.api("sitter", { id: leo })).data.sitter; const m = (await hannah.api("member", { id: b })).data.member; return [s.parent && s.parent.name, s.limited, m.name, m.schools.length]; };
   const every = async () => JSON.stringify([await hannah.api("sitter", { id: leo }), await hannah.api("sitters", {}), await hannah.api("member", { id: b }), await hannah.api("requests"), await hannah.api("people")]);
-  assert.deepEqual(await seen(), ["Dana R.", true, "Dana R.", 1]);
+  assert.deepEqual(await seen(), [undefined, true, "Dana R.", 1]);
   // Saying she knows her opens nothing.
   await hannah.api("know", { id: b, on: true });
-  assert.deepEqual(await seen(), ["Dana R.", true, "Dana R.", 1]);
+  assert.deepEqual(await seen(), [undefined, true, "Dana R.", 1]);
   assert.doesNotMatch(await every(), /Rivera/);
   // She has the link to Leo's page from someone else.
   await w.db.query("insert into link_visits (sitter_id, email, account_id) values ($1, 'hannah@example.com', $2)", [leo, a]);
@@ -244,7 +244,7 @@ test("every action refuses a stranger, and one member cannot act on another's th
   const leo = await sitter("Leo");
   const sit = (await w.one("select id from requests where from_id = $1 and to_id = $2 and status = 'accepted' and day > current_date", [await id("priya"), await id("dana")])).id;
   const before = JSON.stringify([(await dana.api("family")).data, (await w.db.query("select * from requests where id = $1", [sit])).rows, (await w.one("select email, status, name from accounts where id = $1", [await id("dana")]))]);
-  for (const a of actions.filter((x) => !["block", "know", "delete_account", "update_account", "sitters", "suggest", "schools", "requests", "talks", "house", "save_house", "save_kids", "save_school", "classmates", "may_know", "mail", "save_mail", "people", "family", "sits", "sitter", "member", "save", "recommend", "message_parent", "report", "invite", "add_school", "add_partner"].includes(x))) {
+  for (const a of actions.filter((x) => !["block", "know", "delete_account", "update_account", "sitters", "suggest", "schools", "requests", "talks", "house", "save_house", "save_kids", "save_school", "classmates", "may_know", "find_parent", "mail", "save_mail", "people", "family", "sits", "sitter", "member", "save", "recommend", "message_parent", "report", "invite", "add_school", "add_partner"].includes(x))) {
     for (const target of [leo, sit, danaId]) {
       const r = await tomas.api(a, { id: target, sitter_id: a === "send_request" ? "sitr_0000000000000000" : target, accept: true, yes: true, body: "x", day: at(40), start: "12:00", end: "14:00", hours: {}, mode: "off", hire_again: "true", first_name: "X", grade: 9, rate: 1, _by: "dana@example.com" });
       assert.ok(r.status >= 400 || ["unrecommend", "decline_ask"].includes(a), a + " on " + target.slice(0, 4) + " answered " + r.status);

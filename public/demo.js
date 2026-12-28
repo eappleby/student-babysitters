@@ -80,7 +80,7 @@ const tieOf = (a) => ({ mutual: IN_COMMON[keyOf(a)] || 0, known: KNOWN.has(a.id)
 const whyOf = (a) => {
   const [c] = tieOf(a).class;
   const at = ME.schools.find((s) => a.schools.includes(s));
-  return { why: c ? "class" : at ? "school" : "near", at: c ? c.school : at ? at.name : "", grade: c ? c.grade : null };
+  return { why: c ? "class" : at ? "school" : "", at: c ? c.school : at ? at.name : "", grade: c ? c.grade : null };
 };
 const saying = () => SAYS.map((k) => people[k]).filter((a) => !KNOWN.has(a.id) && !blocked.has(a.id));
 // As on the site, a last name and the schools not shared stay back until the two families have something to do with each other.
@@ -188,10 +188,13 @@ function card(s) {
 const KNOW_ALEX = new Set(["Priya", "Hannah", "Tomas", "Wei", "Joan"].map((k) => people[k].id));
 const sees = (s) => s.parent === ME || KNOW_ALEX.has(s.parent.id) || requests.some((r) => r.sitter === s && r.from === ME && (!r.stranger || r.status === "accepted"));
 /** A student as Alex may know them in a request of Alex's. */
-const calledIn = (r) => (sees(r.sitter) ? r.sitter.first_name : brief(r.sitter).parent.name + "'s " + r.sitter.grade + "th grader");
+const calledIn = (r) => (!r.stranger || sees(r.sitter) ? r.sitter.first_name : "the " + r.sitter.grade + "th grader");
+/** Whether the parent of a student Alex asked about is not named yet. They are once they write or say yes. */
+const hidden = (r) => !!r.stranger && !sees(r.sitter) && !requests.some((x) => x.sitter === r.sitter && x.from === ME && x.messages.some((m) => m.by !== ME));
+const NO_TIE = { known: false, tapped: false, class: [], parents: null, mutual: 0 };
 const brief = (s) => copy({ id: s.id, limited: true, mine: false, avatar: s.avatar, color: s.color, grade: s.grade, level: s.level, rate: s.rate, rate_extra: s.rate_extra, ages: s.ages, max_kids: s.max_kids, max_hours: s.max_hours, training: s.training, helps: s.helps, strangers: s.strangers,
   my_request: (requests.find((r) => r.sitter === s && r.from === ME && r.status === "sent") || { id: null }).id,
-  parent: { id: s.parent.id, name: s.parent.name.replace(/^(\S+).*\s(\S)\S*$/, "$1 $2.") }, sits: s.sits, known: KNOWN.has(s.parent.id), tie: tieOf(s.parent), hired_at: null });
+  sits: s.sits, tie: NO_TIE, hired_at: null });
 const shown = (s) => (sees(s) ? card(s) : brief(s));
 /** The stretches of a date a sitter is free, with accepted sits taken out. but is a request to leave in. */
 function spans(s, day, but) {
@@ -223,9 +226,11 @@ const isOver = (r) => r.day < dayFrom(0);
 const other = (r) => (r.from === ME ? r.to : r.from);
 const needs = (r) => !isOver(r) && ((r.to === ME && r.status === "sent") || (r.change && r.change.by !== ME));
 const unread = () => ({ bookings: new Set(requests.filter((r) => r.status !== "chat" && (!talk(r).seen || needs(r))).map((r) => talk(r))).size, messages: new Set(requests.filter((r) => r.unheard).map(other)).size });
-/** Every message with a parent, with the request each was written on. */
-const written = (a) => requests.filter((r) => other(r) === a).flatMap((r) => r.messages.map((m, i) => ({ ...m, r, opens: i === 0 }))).sort(byNew).reverse();
-const parties = (r) => ({ asked: r.from === ME, other: personOf(r.from === ME ? r.to : r.from) });
+/** Every message in these requests, with the request each was written on. */
+const written = (some) => some.flatMap((r) => r.messages.map((m, i) => ({ ...m, r, opens: i === 0 }))).sort(byNew).reverse();
+/** The requests in one conversation: with a parent, or about a student whose parent is not named yet. */
+const withWhom = (a) => requests.filter((r) => (hidden(r) ? r.sitter : other(r)) === a);
+const parties = (r) => ({ asked: r.from === ME, other: hidden(r) ? { id: null, key: r.sitter.id, name: calledIn(r) + "'s parent", newcomer: false } : personOf(other(r)) });
 const faceOf = (r) => (r.sitter ? { sitter: calledIn(r), sitter_id: r.sitter.id, avatar: r.sitter.avatar, color: r.sitter.color } : { sitter: "", sitter_id: null, avatar: null, color: null });
 const mineRequest = (key) => { const r = requests.find((x) => x.id === key); if (!r) throw new No("That is no longer here.", 404); return r; };
 function say(r, by, body) {
@@ -235,6 +240,8 @@ function say(r, by, body) {
   r.unheard = by !== ME;
 }
 
+const RANK = ["class", "school", ""];
+const mayKnow = (a) => ({ ...personOf(a), second: "", tie: tieOf(a), common: IN_COMMON[keyOf(a)] || 0, ...whyOf(a) });
 const notHere = () => { throw new No("Nothing is sent from the demo. Join to use this."); };
 const HANDLE = {
   sitters(p) {
@@ -275,10 +282,10 @@ const HANDLE = {
     // What came with the request is shown here. Anything written after it is read in Messages.
     if (t.messages.length < 2) t.unheard = false;
     const who = parties(r);
-    return { unread: unread(), request: { id: r.id, ...faceOf(r), ...who, day: r.day, start: r.start, end: r.end, who: r.who, kids: r.kids, pets: r.pets, rate: r.rate, status: r.status, phone: r.status === "accepted" ? byId(who.other.id).phone : null, second: null,
+    return { unread: unread(), request: { id: r.id, ...faceOf(r), ...who, day: r.day, start: r.start, end: r.end, who: r.who, kids: r.kids, pets: r.pets, rate: r.rate, status: r.status, phone: r.status === "accepted" ? other(r).phone : null, second: null,
       note: t.messages.length && t.messages[0].by === t.from ? t.messages[0].body : "", ride: r.sitter && r.sitter.needs_ride && r.from === ME && r.address === HOME ? AWAY[r.sitter.first_name] ?? 1 : null, needs_ride: r.sitter ? r.sitter.needs_ride : null, level: r.sitter ? r.sitter.level : null,
       blocked: blocked.has(who.other.id), writable: ["sent", "accepted"].includes(r.status) && !blocked.has(who.other.id), change: r.change ? { mine: r.change.by === ME, day: r.change.day, start: r.change.start, end: r.change.end, until: r.change.until } : null,
-      tie: { ...tieOf(other(r)), says: r.from !== ME && saying().includes(other(r)) }, area: "Fairview, NY", sit: r.day && (r.from === ME || r.status === "accepted") ? { address: r.address, note: r.note, house: copy(r.from === ME ? { ...house, kids: kidsSay(r) } : THEIRS) } : null, stranger: !!r.stranger, with_adult: !!r.with_adult, usual: r.to === ME && r.status === "sent" ? !!free(r.sitter, r.day, r.start, r.end, r) : null,
+      tie: { ...(hidden(r) ? NO_TIE : tieOf(other(r))), says: r.from !== ME && saying().includes(other(r)) }, area: "Fairview, NY", sit: r.day && (r.from === ME || r.status === "accepted") ? { address: r.address, note: r.note, house: copy(r.from === ME ? { ...house, kids: kidsSay(r) } : THEIRS) } : null, stranger: !!r.stranger, with_adult: !!r.with_adult, usual: r.to === ME && r.status === "sent" ? !!free(r.sitter, r.day, r.start, r.end, r) : null,
       about: r.to === ME ? { since: r.from.since, hired: requests.filter((x) => x.from === r.from && x.status === "accepted" && isOver(x)).length, schools: ME.schools.filter((x) => r.from.schools.includes(x)).map((x) => x.name) } : null, dates: r.series ? together(r).map((x) => ({ id: x.id, day: x.day, start: x.start, end: x.end, status: x.status })) : [], parent_is: r.sitter && who.asked && sees(r.sitter) ? r.sitter.parent_is : null, hire_again: r.hire_again, parent_home: r.parent_home, feedback_note: r.feedback_note,
       may_review: r.from === ME && !!r.sitter && !r.sitter.recs.some((x) => x.author === ME) } };
   },
@@ -318,29 +325,30 @@ const HANDLE = {
     if (!to || to === ME) throw new No("That is no longer here.", 404);
     let r = requests.find((x) => x.status === "chat" && x.to === to && x.sitter === s);
     if (!r) {
-      r = { id: id("rqst"), sitter: s, from: ME, to, day: null, start: null, end: null, who: {}, kids: 0, pets: null, rate: null, status: "chat", change: null, series: null, note: "", address: "", at: new Date().toISOString(), parent_home: null, hire_again: null, feedback_note: "", messages: [] };
+      r = { id: id("rqst"), sitter: s, from: ME, to, day: null, start: null, end: null, who: {}, kids: 0, pets: null, rate: null, status: "chat", change: null, series: null, stranger: !!s && !sees(s), note: "", address: "", at: new Date().toISOString(), parent_home: null, hire_again: null, feedback_note: "", messages: [] };
       requests.push(r);
     }
     say(r, ME, p.body);
-    return { id: r.id, with: to.id };
+    return { id: r.id, with: hidden(r) ? s.id : to.id };
   },
   send_message(p) {
-    const r = requests.filter((x) => other(x).id === p.account_id && ["sent", "accepted", "chat"].includes(x.status)).sort((a, b) => talk(b).last.localeCompare(talk(a).last))[0];
+    const r = requests.filter((x) => (p.thread ? x.from === ME && x.sitter && x.sitter.id === p.thread : other(x).id === p.account_id && !hidden(x)) && ["sent", "accepted", "chat"].includes(x.status)).sort((a, b) => talk(b).last.localeCompare(talk(a).last))[0];
     if (!r) throw new No("This request is closed.");
     say(talk(r), ME, p.body);
     return {};
   },
-  talks: () => ({ talks: Object.values(people).map((a) => [a, written(a).pop()]).filter(([, m]) => m).sort((x, y) => byNew(x[1], y[1]))
-    .map(([a, m]) => ({ other: personOf(a), at: m.at, mine: m.by === ME, preview: m.body.slice(0, 240), unread: requests.some((r) => other(r) === a && r.unheard) })) }),
+  talks: () => ({ talks: [...new Set(requests.map((r) => (hidden(r) ? r.sitter : other(r))))].map((a) => [a, written(withWhom(a)).pop()]).filter(([, m]) => m).sort((x, y) => byNew(x[1], y[1]))
+    .map(([a, m]) => ({ other: parties(m.r).other, at: m.at, mine: m.by === ME, preview: m.body.slice(0, 240), unread: withWhom(a).some((r) => r.unheard) })) }),
   talk(p) {
-    const a = byId(p.id);
-    const all = requests.filter((r) => other(r) === a);
-    if (!a || !all.length) throw new No("That is no longer here.", 404);
+    const one = requests.find((r) => r.from === ME && r.sitter && r.sitter.id === p.id);
+    const all = withWhom(one ? (hidden(one) ? one.sitter : other(one)) : byId(p.id));
+    const a = all.length ? other(all[0]) : null;
+    if (!a) throw new No("That is no longer here.", 404);
     for (const r of all) r.unheard = false;
-    return { unread: unread(), talk: { other: personOf(a), blocked: blocked.has(a.id), open: !blocked.has(a.id) && all.some((r) => ["sent", "accepted", "chat"].includes(r.status)), unconfirmed: false,
+    return { unread: unread(), talk: { other: parties(all[0]).other, blocked: blocked.has(a.id), open: !blocked.has(a.id) && all.some((r) => ["sent", "accepted", "chat"].includes(r.status)), unconfirmed: false,
       bookings: all.filter((r) => ["sent", "accepted"].includes(r.status) && !isOver(r)).sort((x, y) => x.day.localeCompare(y.day)).map((r) => { const f = faceOf(r);
         return { id: r.id, sitter: f.sitter, avatar: f.avatar, color: f.color, asked: r.from === ME, day: r.day, start: r.start, end: r.end, status: r.status, who: r.who, kids: r.kids, rate: r.rate, area: "Fairview, NY", change: r.change ? (r.change.by === ME ? "mine" : "theirs") : null }; }),
-      messages: written(a).map((m) => ({ id: m.id, mine: m.by === ME, body: m.body, at: m.at, signed: "", about: m.opens ? { sitter: faceOf(m.r).sitter, booking: m.r.status === "chat" ? null : m.r.id, day: m.r.day, start: m.r.start, end: m.r.end } : null })) } };
+      messages: written(all).map((m) => ({ id: m.id, mine: m.by === ME, body: m.body, at: m.at, signed: "", about: m.opens ? { sitter: faceOf(m.r).sitter, booking: m.r.status === "chat" ? null : m.r.id, day: m.r.day, start: m.r.start, end: m.r.end } : null })) } };
   },
   decide_request(p) { const r = mineRequest(p.id); r.status = p.accept ? "accepted" : "declined"; return {}; },
   cancel_request(p) {
@@ -420,7 +428,7 @@ const HANDLE = {
     const a = byId(p.id);
     if (!a) throw new No("That is no longer here.", 404);
     return { member: { ...personOf(a), tie: tieOf(a), me: a === ME, known: KNOWN.has(a.id), blocked: blocked.has(a.id), trusted: KNOWN.has(a.id), since: a.since, schools: copy(schoolsOf(a)), invited_by: [{ id: people[a.by].id, name: nameOf(people[a.by]), approved: false }],
-      sitters: sitters.filter((s) => s.parent === a && !s.draft && !s.paused && !blocked.has(a.id)).map(shown) } };
+      sitters: sitters.filter((s) => s.parent === a && !s.draft && !s.paused && !blocked.has(a.id) && sees(s)).map(card) } };
   },
   people: () => ({ left: 100, known: [...KNOWN].map((k) => ({ id: k, name: nameOf(byId(k)), second: "", tapped: k !== people.Hannah.id && k !== people.Priya.id, how: k === people.Hannah.id ? "invited" : k === people.Priya.id ? "invited_by" : "" })),
     invited: [{ id: id("invt", "Dana"), at: ago(2), name: "Dana Price", email: "dana.price@example.com", account_id: null }, { id: id("invt", "Hannah"), at: ago(92), name: people.Hannah.name, email: "hannah@example.com", account_id: people.Hannah.id }], invited_by: [{ id: people.Priya.id, name: people.Priya.name, approved: false }] }),
@@ -464,7 +472,12 @@ const HANDLE = {
     const row = (a) => ({ ...personOf(a), second: "", tie: tieOf(a) });
     return { says: saying().map((a) => ({ ...row(a), ...whyOf(a) })), people: Object.values(people).filter((a) => a !== ME && !blocked.has(a.id) && !saying().includes(a) && tieOf(a).class.length).map(row) };
   },
-  may_know: () => ({ more: false, people: Object.values(people).filter((a) => a !== ME && !KNOWN.has(a.id) && !blocked.has(a.id) && !saying().includes(a)).map((a) => ({ ...personOf(a), second: "", tie: tieOf(a), ...whyOf(a) })).sort((x, y) => "csn".indexOf(x.why[0]) - "csn".indexOf(y.why[0])) }),
+  may_know: () => ({ more: false, people: Object.values(people).filter((a) => a !== ME && !KNOWN.has(a.id) && !blocked.has(a.id) && !saying().includes(a)).map(mayKnow).filter((p) => p.why || p.common).sort((x, y) => RANK.indexOf(x.why) - RANK.indexOf(y.why)) }),
+  find_parent(p) {
+    const key = (name) => { const w = String(name || "").toLowerCase().replace(/['’.-]/g, "").trim().split(/\s+/); return w.length > 1 ? w[0] + " " + w[w.length - 1] : ""; };
+    if (!key(p.name)) throw new No("Enter a first and last name.");
+    return { people: Object.values(people).filter((a) => a !== ME && !blocked.has(a.id) && key(a.name) === key(p.name)).map(mayKnow) };
+  },
   mail: () => ({ stopped }),
   save_mail(p) {
     if (p.key === "all") { stopped = !p.on; return { mail_off: copy(me.mail_off), digest: copy(me.digest) }; }
