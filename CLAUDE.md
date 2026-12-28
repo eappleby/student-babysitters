@@ -217,7 +217,13 @@ Later that day:
 * The way back is an arrow before the title on every page (`backTo()`), never the
   name of the page it leads to. A screen reader hears where it goes.
 * A page about one of the member's students opens with `studentHead()`: the arrow,
-  the picture and the name, which opens their page.
+  and the name, which opens their page, with no picture: Maya Availability, Maya Edit.
+* A parent's page lists the activity with them (`sbs_activity()`, ADR 63), in the
+  rows a booking has. A notification about a parent is that page and nothing over it.
+* The parents one knows, who say they know one, and who one may know are panes too
+  (`parentPanes()`), with the parent's page at the right. These lines alone have a
+  button, a check to say one knows them, since that is often done down the list.
+* Inviting someone is a page of its own, `/parents/invitations`, and a part of the last step of signing up.
 * Why two parents may know each other is said by `whyLine()` rows wherever a parent
   is listed, an invitation first, with an envelope.
 * A booking has no form for its address, which is given with the request (ADR 62).
@@ -262,7 +268,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 62.
+See ADR 8 to ADR 64.
 
 ## Architecture
 
@@ -465,8 +471,8 @@ has a case for each rule. Add a case with any new rule.
 * The price is `rate + rate_extra * (kids - 1)` an hour. A request keeps
   the rate it was sent at in `requests.rate`.
 * A hire again answer can be given only by the parent who asked, only on
-  an accepted request, and only once the day has come. Only yes answers
-  are counted on the sitter's page.
+  an accepted request, and only once the day has come. Only the sitter's
+  parent sees it, and it is never counted for others (ADR 64).
 * `known` on a sitter or member is true when they are in the viewer's
   `connections` or either invited the other.
 * The pages behind the member's menu are grouped in `SECTIONS` in app.js. A
@@ -525,9 +531,9 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   version is a new file with its number in the name.
 * `sitsCalendar()` draws the calendar on Bookings and on a sitter's `/hired/ID`.
   `calendar()` takes `from`, `faces` and `onMonth` for it. See ADR 32.
-* A sitter's page opens with a small avatar, the name and Save, then four
-  numbers and the calendar, then rows with icons, ages as colored tiles,
-  training as tags, referrals and More. Beside it a card stays in
+* A sitter's page opens with a small avatar, the name, Save and one line under it
+  with the sits and referrals, as Airbnb has. Then About, rows with icons, ages as
+  colored tiles, training as tags, the calendar, referrals and More. No tiles of numbers. Beside it a card stays in
   view with the price, date, start, end, kids and Request. Do not bring
   back a large avatar: Evan found it gave nothing for the room it took.
 * `calendar()` in `app.js` is the one month grid, used by the search, the

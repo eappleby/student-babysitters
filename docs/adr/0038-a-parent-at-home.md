@@ -15,4 +15,4 @@ Status: accepted by Evan. ADR 42 replaces the first point
 * A request is for one date. Repeats are off for now. What was built stays in
   the database, and a repeated sit already made works as it did.
 * A student's page has no paragraph about them, and the form does not ask for
-  one. Those already written are kept and not shown.
+  one. Those already written are kept and not shown. ADR 64 brings it back.

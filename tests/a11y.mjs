@@ -489,9 +489,14 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await check("know-you");
   await open("/parents/may-know");
   await check("may-know");
+  await page.click(".thread .know >> nth=0");
+  await page.waitForSelector('.thread .know[aria-pressed="true"]');
+  if (size !== "phone" && !(await page.$('.member .know[aria-pressed="true"]'))) problems.push(size + ": saying one knows a parent in the list does not change their page beside it");
+  await page.click(".thread .know >> nth=0");
+  await page.waitForSelector('.thread .know[aria-pressed="true"]', { state: "detached" });
   await page.fill("#find input", "Marcus Chen");
   await page.click("#find button");
-  await page.waitForSelector("#found .names >> text=Marcus Chen");
+  await page.waitForSelector("#found >> text=Marcus Chen");
   await check("find-parent");
   await page.fill("#find input", "No Body");
   await page.click("#find button");
@@ -672,7 +677,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.waitForSelector("[data-confirm]", { state: "detached" });
   await as("priya@example.com");
   await open("/parents");
-  await page.click(".names a >> text=Dana Rivera");
+  await page.click(".thread a >> text=Dana Rivera");
   await page.waitForSelector("main h1 >> text=Dana Rivera");
   await check("member");
 

@@ -95,6 +95,7 @@ test("the demo's answers have the shape of the real ones", async () => {
   const [k, l] = [(await real("member", { id: s.parent.id })).member, (await fake("member", { id: t.parent.id })).member];
   same("a member", k, l);
   same("who invited them", k.invited_by[0], l.invited_by[0]);
+  same("a booking with them", k.activity.find((x) => x.booking).booking, l.activity.find((x) => x.booking).booking);
   const [p, o] = [await real("people"), await fake("people")];
   same("people", p, o);
   same("a parent one knows", p.known[0], o.known[0]);

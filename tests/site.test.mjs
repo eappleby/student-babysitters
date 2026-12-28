@@ -141,9 +141,8 @@ test("the list shows other families' sitters, with who vouches for them", async 
   assert.equal(list.find((s) => s.first_name === "Zoe").known, true, "she said she knows Marcus");
   assert.equal(list.find((s) => s.first_name === "Nora").known, true, "Priya invited Leah");
   const leo = list.find((s) => s.first_name === "Leo");
-  assert.equal(leo.repeat, 1);
   assert.equal(leo.sits, 6, "accepted requests whose day has come");
-  assert.equal(leo.families, 3);
+  assert.ok(!("repeat" in leo) && !("families" in leo), "nobody is told how many would hire him again");
   assert.equal(maya.sits, 1, "the one next week does not count yet");
   // No email or phone of anyone is in the list.
   assert.doesNotMatch(JSON.stringify(list), /example\.com|555/);
@@ -362,7 +361,7 @@ test("a request is between two parents and nobody else", async () => {
   await w.db.query("update requests set day = sbs_today() where id = $1", [id]);
   assert.equal((await dana.api("feedback", { id, hire_again: true })).status, 404, "only the parent who hired");
   assert.equal((await hannah.api("feedback", { id, hire_again: true })).status, 200);
-  assert.equal((await hannah.api("sitter", { id: leo })).data.sitter.repeat, 2);
+  assert.equal((await dana.api("request", { id })).data.request.hire_again, true, "his parent sees it");
 
   await w.db.query("update requests set day = current_date + 7 where id = $1", [id]);
   assert.equal((await hannah.api("cancel_request", { id })).status, 200);
@@ -645,6 +644,8 @@ test("a family with no connection asks without learning who or when, and by defa
   assert.equal(JSON.stringify((await b.api("sitter", { id })).data), before, "saying she knows Dana changes nothing on the page");
   assert.doesNotMatch(await all(first.id), /Dana|acct_/);
   assert.deepEqual((await b.api("member", { id: danaId })).data.member.sitters, [], "nor does Dana's page say she has a student who babysits");
+  assert.deepEqual((await b.api("member", { id: danaId })).data.member.activity.map((x) => x.kind), ["said"], "nor that she was asked for one");
+  assert.deepEqual((await dana.api("member", { id: await accountId(w, "new@example.com") })).data.member.activity.map((x) => x.kind).sort(), ["booking", "says"], "while Dana sees both");
   assert.equal((await b.api("talk", { id: danaId })).status, 404, "nor that there is a conversation with her");
   // She writes to Dana by name as well. That is another conversation.
   const wrote = await b.api("message_parent", { sitter_id: id, body: "Hello from a new family" });

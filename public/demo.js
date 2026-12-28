@@ -117,37 +117,37 @@ const THEIRS = { kids: "Sam, 6", contact: "Grandma Jo, 555 555 0163", wifi: "Orc
 const week = (school, friday, weekend) => ({ 0: weekend, 1: school, 2: school, 3: school, 4: school, 5: friday, 6: weekend });
 const ALL_STEPS = ["name", "kind", "kids", "price", "area", "hours", "training", "about", "seen"];
 const BLANK = { pronouns: "", avatar: "bear", color: "sky", parent_is: "parent", rate: null, rate_extra: 0, ages: [], max_kids: 2, max_hours: 4, training: [], training_on: {}, training_other: [],
-  helps: [], skills: "", needs_ride: false, about: "", hours: {}, days: [], travel_miles: 1, zips: [], visible_to: "everyone", strangers: "with_adult", paused: false, hidden: false, draft: false, steps: ALL_STEPS, sits: 0, families: 0, repeat: 0, recs: [] };
+  helps: [], skills: "", needs_ride: false, about: "", hours: {}, days: [], travel_miles: 1, zips: [], visible_to: "everyone", strangers: "with_adult", paused: false, hidden: false, draft: false, steps: ALL_STEPS, sits: 0, recs: [] };
 const rec = (author, relation, days, note) => ({ id: id("reco"), author: people[author], relation, note, at: ago(days) });
 const sitters = [
   { first_name: "Nora", parent: people.Leah, parent_is: "mom", pronouns: "she", grade: 11, level: "sitter", avatar: "rabbit", color: "butter", rate: 20, rate_extra: 4, max_kids: 3, max_hours: 8,
     ages: ["infant", "toddler", "preschool", "school", "older"], training: ["course", "cpr", "first_aid", "epinephrine"], training_on: { cpr: "2026-05-16", course: "2025-06-28" }, helps: ["bedtime", "dinner"], skills: "Drives, infant care",
-    about: "Nora wants to be a pediatric nurse. She helps in the baby room at the community center and drives herself.", hours: week(["17:00", "22:00"], ["17:00", "23:30"], ["12:00", "23:30"]), sits: 14, families: 5, repeat: 5,
+    about: "Nora wants to be a pediatric nurse. She helps in the baby room at the community center and drives herself.", hours: week(["17:00", "22:00"], ["17:00", "23:30"], ["12:00", "23:30"]), sits: 14,
     recs: [rec("Hannah", "hired", 8, "Nora handled our baby's bottle and nap without a single text to me."), rec("Tomas", "hired", 40, "Three kids, one dog, and everyone was asleep when we got home.")] },
   { first_name: "Theo", parent: people.Joan, parent_is: "grandmother", pronouns: "he", grade: 12, level: "sitter", avatar: "bear", color: "sky", rate: 22, rate_extra: 3, max_kids: 4, max_hours: 6,
     ages: ["toddler", "preschool", "school", "older"], training: ["course", "cpr", "first_aid"], training_other: [{ name: "Lifeguard", on: "2026-06-20" }], helps: ["homework", "bedtime", "dinner"], skills: "Lifeguard, swim team, good at math",
-    about: "Theo has sat for the families on our street since 9th grade. He is a lifeguard in the summer and very hard to rattle.", hours: week(["17:30", "22:00"], ["17:00", "23:00"], ["10:00", "23:00"]), sits: 9, families: 4, repeat: 3,
+    about: "Theo has sat for the families on our street since 9th grade. He is a lifeguard in the summer and very hard to rattle.", hours: week(["17:30", "22:00"], ["17:00", "23:00"], ["10:00", "23:00"]), sits: 9,
     recs: [rec("Hannah", "neighbor", 20, "He grew up next door. Kind, on time, and my boys think he is a superhero.")] },
   { first_name: "Zoe", parent: people.Marcus, parent_is: "dad", pronouns: "she", grade: 9, level: "sitter", avatar: "owl", color: "lilac", rate: 16, rate_extra: 2, max_kids: 2, max_hours: 5, needs_ride: true,
     ages: ["preschool", "school", "older"], training: ["course", "cpr"], helps: ["homework", "bedtime"], skills: "Violin, speaks Spanish",
-    about: "Zoe plays violin and is happy to help with homework and practice. She has watched her little brother since she was twelve.", hours: week(["17:00", "21:30"], ["17:00", "23:00"], ["12:00", "23:00"]), sits: 6, families: 3, repeat: 2,
+    about: "Zoe plays violin and is happy to help with homework and practice. She has watched her little brother since she was twelve.", hours: week(["17:00", "21:30"], ["17:00", "23:00"], ["12:00", "23:00"]), sits: 6,
     recs: [rec("Priya", "hired", 25, "Calm at bedtime, and she left the kitchen cleaner than she found it.")] },
   { first_name: "Eli", parent: people.Tomas, parent_is: "dad", pronouns: "he", grade: 8, level: "with_adult", avatar: "frog", color: "mint", rate: 12, rate_extra: 2, max_kids: 2, max_hours: 4,
     ages: ["toddler", "preschool", "school", "older"], training: ["cpr"], helps: ["homework"], skills: "Soccer, building sets",
-    about: "Eli is the oldest of four and used to a busy house. For now I come along and stay in the next room.", hours: week(["15:30", "19:00"], ["15:30", "20:00"], ["09:00", "18:00"]), sits: 2, families: 2, repeat: 1, recs: [] },
+    about: "Eli is the oldest of four and used to a busy house. For now I come along and stay in the next room.", hours: week(["15:30", "19:00"], ["15:30", "20:00"], ["09:00", "18:00"]), sits: 2, recs: [] },
   { first_name: "Asha", parent: people.Priya, parent_is: "mom", pronouns: "she", grade: 10, level: "sitter", avatar: "koala", color: "pink", rate: 18, rate_extra: 3, max_kids: 3, max_hours: 6, needs_ride: true,
     ages: ["infant", "toddler", "preschool", "school"], training: ["course", "first_aid"], helps: ["bedtime", "dinner"], skills: "Baking, art",
-    about: "Asha runs the craft table at the elementary school fair every year. She is patient with little ones and strict about teeth.", hours: week(["16:30", "21:30"], ["16:30", "23:00"], ["11:00", "23:00"]), sits: 5, families: 2, repeat: 2,
+    about: "Asha runs the craft table at the elementary school fair every year. She is patient with little ones and strict about teeth.", hours: week(["16:30", "21:30"], ["16:30", "23:00"], ["11:00", "23:00"]), sits: 5,
     recs: [rec("Alex", "friend", 60, "We have known Asha since she was in kindergarten. My kids adore her.")] },
   { first_name: "June", parent: people.Wei, parent_is: "mom", pronouns: "", grade: 7, level: "helper", avatar: "penguin", color: "aqua", rate: 9, rate_extra: 1, max_kids: 2, max_hours: 3, needs_ride: true,
     ages: ["preschool", "school"], training: ["course"], helps: ["homework"], skills: "Piano, speaks Mandarin",
     about: "June just finished a babysitting course and would love to help while a parent works from home.", hours: week(["15:30", "18:00"], ["15:30", "18:00"], ["10:00", "16:00"]), recs: [] },
   // Grace has not said she knows Alex, so hers is a short tile.
   { first_name: "Ivy", parent: people.Grace, parent_is: "mom", pronouns: "she", grade: 9, level: "sitter", avatar: "cat", color: "sand", rate: 15, rate_extra: 2, max_kids: 2, max_hours: 4,
-    ages: ["preschool", "school", "older"], training: ["course"], helps: ["homework"], skills: "", about: "Ivy babysits for two families on our block.", hours: week(["16:00", "20:00"], ["16:00", "22:00"], ["10:00", "22:00"]), sits: 3, families: 2, repeat: 1, recs: [] },
+    ages: ["preschool", "school", "older"], training: ["course"], helps: ["homework"], skills: "", about: "Ivy babysits for two families on our block.", hours: week(["16:00", "20:00"], ["16:00", "22:00"], ["10:00", "22:00"]), sits: 3, recs: [] },
   { first_name: "Maya", parent: ME, parent_is: "mom", pronouns: "she", grade: 8, level: "helper", avatar: "fox", color: "peach", rate: 10, rate_extra: 2, max_kids: 2, max_hours: 3, travel_miles: 0.5, needs_ride: true,
     ages: ["preschool", "school"], training: ["course"], helps: ["homework"], skills: "Drawing and crafts",
-    about: "Maya helps at the after-school art club and looks after her two younger cousins at family dinners. She likes board games and drawing.", hours: week(["15:30", "18:00"], ["15:30", "18:00"], ["10:00", "16:00"]), sits: 3, families: 2, repeat: 1,
+    about: "Maya helps at the after-school art club and looks after her two younger cousins at family dinners. She likes board games and drawing.", hours: week(["15:30", "18:00"], ["15:30", "18:00"], ["10:00", "16:00"]), sits: 3,
     recs: [rec("Priya", "hired", 12, "Maya kept both of mine busy with a craft project while I worked upstairs. They asked when she is coming back.")] },
 ].map((s) => ({ ...copy(BLANK), ...s, id: id("sitr", s.first_name), kid_id: s.parent === ME ? me.kids[0].id : null }));
 const find = (key) => { const s = sitters.find((x) => x.id === key); if (!s) throw new No("That is no longer here.", 404); return s; };
@@ -182,8 +182,8 @@ function card(s) {
   const recs = [...s.recs].sort(byNew);
   const q = recs.find((r) => r.relation === "hired" && r.note);
   return copy({ id: s.id, ages: s.ages, mine: s.parent === ME, rate: s.rate, recs: recs.length, sits: s.sits, about: s.about, color: s.color, draft: s.draft, grade: s.grade, helps: s.helps, known: KNOWN.has(s.parent.id), tie: tieOf(s.parent), level: s.level,
-    quote: q ? { name: nameOf(q.author), note: q.note, relation: q.relation } : null, saved: saved.has(s.id), avatar: s.avatar, hidden: s.hidden, parent: personOf(s.parent), second: s.second || "", paused: s.paused, repeat: s.repeat, skills: s.skills,
-    schools: schoolsOf(s.parent), families: s.families, max_kids: s.max_kids, pronouns: s.pronouns, training: s.training, max_hours: s.max_hours, parent_is: s.parent_is, first_name: s.first_name, needs_ride: s.needs_ride,
+    quote: q ? { name: nameOf(q.author), note: q.note, relation: q.relation } : null, saved: saved.has(s.id), avatar: s.avatar, hidden: s.hidden, parent: personOf(s.parent), second: s.second || "", paused: s.paused, skills: s.skills,
+    schools: schoolsOf(s.parent), max_kids: s.max_kids, pronouns: s.pronouns, training: s.training, max_hours: s.max_hours, parent_is: s.parent_is, first_name: s.first_name, needs_ride: s.needs_ride,
     rate_extra: s.rate_extra, training_on: s.training_on, training_other: s.training_other, hired_at: HIRED[s.first_name] ? { school: MIDDLE.name, count: HIRED[s.first_name] } : null });
 }
 // Alex sees the whole page of a student whose parent said they know Alex, invited Alex, or has a booking with Alex.
@@ -242,6 +242,24 @@ function say(r, by, body) {
   r.unheard = by !== ME;
 }
 
+/** What there has been between Alex and a parent, the newest first. */
+function activityWith(a) {
+  if (a === ME || blocked.has(a.id)) return [];
+  const line = (kind, at, sitter = null, booking = null) => ({ kind, at, sitter: sitter && { id: sitter.id, name: sitter.first_name }, booking });
+  const out = [];
+  if (saying().includes(a)) out.push(line("says", ago(1)));
+  if (TOO.includes(keyOf(a))) out.push(line("says", ago(3)));
+  if (a === people.Hannah) out.push(line("invited", ago(92)));
+  else if (a === people.Priya) out.push(line("invited_by", ago(120)));
+  else if (KNOWN.has(a.id)) out.push(line("said", ago(60)));
+  for (const s of sitters) for (const r of s.recs) {
+    if (s.parent === ME && r.author === a) out.push(line("referral", r.at, s));
+    if (s.parent === a && r.author === ME) out.push(line("referred", r.at, s));
+  }
+  for (const r of requests) if (r.day && other(r) === a && !hidden(r)) out.push(line("booking", new Date(r.day + "T" + r.start).toISOString(), null,
+    { id: r.id, asked: r.from === ME, sitter: calledIn(r), avatar: r.sitter ? r.sitter.avatar : null, color: r.sitter ? r.sitter.color : null, day: r.day, start: r.start, end: r.end, status: r.status, change: r.change ? (r.change.by === ME ? "mine" : "theirs") : null }));
+  return out.sort(byNew);
+}
 /** What is on Alex's Notifications page. */
 const notices = () => {
   const line = (kind, a, days, sitter = null) => ({ kind, at: ago(days), new: !looked, person: { ...personOf(a), tie: tieOf(a), ...whyOf(a) }, sitter });
@@ -418,7 +436,7 @@ const HANDLE = {
     }
     return { me: whoAmI() };
   },
-  feedback(p) { const r = mineRequest(p.id); if (r.hire_again !== true && p.hire_again) r.sitter.repeat++; r.hire_again = p.hire_again; return {}; },
+  feedback(p) { const r = mineRequest(p.id); r.hire_again = p.hire_again; return {}; },
   recommend(p) {
     const s = find(p.sitter_id);
     s.recs = s.recs.filter((r) => r.author !== ME);
@@ -430,7 +448,7 @@ const HANDLE = {
   member(p) {
     const a = byId(p.id);
     if (!a) throw new No("That is no longer here.", 404);
-    return { member: { ...personOf(a), tie: tieOf(a), me: a === ME, known: KNOWN.has(a.id), blocked: blocked.has(a.id), trusted: KNOWN.has(a.id), since: a.since, joined: null, schools: copy(schoolsOf(a)), invited_by: [{ id: people[a.by].id, name: nameOf(people[a.by]), approved: false }],
+    return { member: { ...personOf(a), tie: tieOf(a), me: a === ME, known: KNOWN.has(a.id), blocked: blocked.has(a.id), trusted: KNOWN.has(a.id), since: a.since, joined: null, schools: copy(schoolsOf(a)), invited_by: [{ id: people[a.by].id, name: nameOf(people[a.by]), approved: false }], activity: activityWith(a),
       sitters: sitters.filter((s) => s.parent === a && !s.draft && !s.paused && !blocked.has(a.id) && sees(s)).map(card) } };
   },
   people: () => ({ left: 100, known: [...KNOWN].map((k) => ({ tie: tieOf(byId(k)), common: IN_COMMON[keyOf(byId(k))] || 0, ...whyOf(byId(k)), id: k, name: nameOf(byId(k)), second: "", tapped: k !== people.Hannah.id && k !== people.Priya.id, how: k === people.Hannah.id ? "invited" : k === people.Priya.id ? "invited_by" : "" })),

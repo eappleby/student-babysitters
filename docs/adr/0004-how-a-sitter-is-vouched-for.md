@@ -13,7 +13,8 @@ The site does not check or rate sitters. It shows who stands behind them:
 * **Families who would hire again.** After the day of an accepted request,
   the parent who hired answers yes or no and may leave a note. Only the
   sitter's parent sees the answer and the note. A yes adds one to a count
-  on the sitter's page. A no is never shown to anyone else.
+  on the sitter's page. A no is never shown to anyone else. Since ADR 64 a yes
+  is not counted either.
 * **Sits through the site.** A sitter's tile and page count the accepted
   requests whose day has come, and how many families they were for.
 * **Three kinds.** On their own, with an adult of the house at home, or

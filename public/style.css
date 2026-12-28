@@ -308,6 +308,9 @@ form .actions { margin-top: 20px; }
 .hire { display: flex; align-items: center; gap: 14px; color: var(--ink); text-decoration: none; }
 .hire strong, .hire span span { display: block; }
 .hire span span { color: var(--ink-2); font-weight: 400; }
+.hire .word { display: inline; font-weight: 600; }
+.hire .word.accepted { color: var(--teal-deep); }
+.hire .word.sent { color: var(--wait); }
 .ava.all { display: flex; align-items: center; justify-content: center; background: var(--wash); }
 .ava.all svg { width: 24px; height: 24px; padding: 0; }
 .hire { min-height: 48px; }
@@ -376,7 +379,8 @@ form .actions { margin-top: 20px; }
 .chips { display: flex; gap: 8px; margin-top: 24px; overflow-x: auto; padding: 2px; scrollbar-width: none; }
 .chip { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 18px; border: 1px solid var(--line); border-radius: 999px; background: #fff; font-weight: 600; white-space: nowrap; cursor: pointer; flex: none; }
 .chip:hover { border-color: var(--ink); }
-.chip[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); background: var(--wash); }
+a.chip { color: var(--ink); text-decoration: none; }
+.chip[aria-pressed="true"], .chip[aria-current="page"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); background: var(--wash); }
 .chip .icon { width: 20px; height: 20px; }
 .chip .count { background: var(--ink); min-width: 22px; height: 22px; }
 #rows { margin-top: 20px; }
@@ -436,8 +440,6 @@ form .actions { margin-top: 20px; }
 .profile-side { grid-area: side; min-width: 0; }
 .profile-body { grid-area: body; min-width: 0; }
 .lead { margin-top: 4px; font-size: 1.0625rem; color: var(--ink-2); }
-.record { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
-.record div { display: flex; flex-direction: column-reverse; padding: 20px 8px; text-align: center; background: var(--wash); border-radius: 20px; }
 .ages { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; }
 .ages li { padding: 20px 10px; border-radius: 20px; text-align: center; }
 .ages strong, .ages span { display: block; }
@@ -452,11 +454,16 @@ form .actions { margin-top: 20px; }
 .tags li { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; border-radius: 999px; background: var(--wash); font-weight: 600; }
 .tags .icon { width: 18px; height: 18px; color: var(--teal); }
 .profile-head .head { margin-bottom: 0; }
+.record { font-weight: 600; }
+.record .linkish { margin: -12px 0; }
+@media (max-width: 599px) {
+  .rows li:has(.know) { flex-wrap: wrap; }
+  .rows li:has(.know) > div { flex: 1 1 calc(100% - 40px); }
+  .rows .know { margin-left: 40px; }
+}
 .who { display: flex; align-items: center; gap: 16px; min-width: 0; }
 .who .ava { width: 72px; border-radius: 20px; }
 .profile .cal { max-width: none; }
-.record dd { font-size: 1.5rem; font-weight: 700; line-height: 1.2; }
-.record dt { font-size: 0.875rem; }
 .rows { margin-top: 12px; }
 .rows li { display: flex; gap: 16px; align-items: flex-start; padding: 16px 0; border-bottom: 1px solid var(--line); }
 .rows .icon { margin-top: 2px; }
@@ -566,6 +573,19 @@ a.find { margin: 0 -12px 0 auto; }
 .duo { position: relative; display: block; width: 56px; height: 56px; }
 .duo .tiny { position: absolute; right: -6px; bottom: -6px; width: 30px; border: 2px solid #fff; border-radius: 10px; }
 .pane-list .chips { margin: 0 0 8px; }
+.pane-list a.chip { padding: 0 clamp(11px, 3.2vw, 14px); }
+.pane-list a.chip:not(:first-child) { margin-left: -2px; }
+.pane-head > a:not(.find) { margin-left: auto; }
+.pane-note { margin: 12px 0 8px; }
+.pane-list .find-parent { margin-bottom: 8px; }
+/* A line about a parent, with a button at its end to say one knows them. */
+.with-know { position: relative; }
+.pane-list .with-know a { padding-right: 64px; }
+.thread-text > .why { display: flex; align-items: flex-start; }
+.thread-text > .why .icon { margin-top: 3px; }
+.know.tick { position: absolute; right: 8px; top: 12px; min-width: 0; width: 48px; padding: 0; border: 0; border-radius: 50%; background: none; }
+.know.tick:hover:not(:disabled) { background: #fff; }
+.know.tick span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .pane-main { min-width: 0; }
 .panes.open .pane-list { display: none; }
 @media (min-width: 900px) {
@@ -579,6 +599,8 @@ a.find { margin: 0 -12px 0 auto; }
   .pane-list .thread a[aria-current="page"] .all { background: #fff; }
   .pane-main { overflow-y: auto; padding: 24px 0 40px 40px; }
   .panes .phone-only { display: none; }
+  .pane-note { padding: 0 12px; }
+  .pane-list .find-parent { padding: 0 12px; }
   .pane-main .member { margin: 0; }
   .pane-main .split { grid-template-columns: minmax(0, 1fr); gap: 36px; }
   .pane-main:has(.chat) { padding: 0; overflow: hidden; }
@@ -614,7 +636,6 @@ a.find { margin: 0 -12px 0 auto; }
 .chat-links { display: flex; flex-wrap: wrap; gap: 0 24px; }
 .chat-links p { margin: 0; }
 .chat-links .linkish { font-size: 0.875rem; }
-.notice-lead { margin-bottom: 20px; }
 .rec-note { margin-top: 16px; padding: 14px 18px; border-radius: 16px; background: var(--wash); }
 @media (min-width: 900px) {
   .chat { height: 100%; }
@@ -657,8 +678,6 @@ td .btn { padding: 0 14px; }
 
 @media (min-width: 900px) {
   .split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; }
-  .split.wide-left { grid-template-columns: minmax(0, 5fr) minmax(0, 3fr); }
-  .split.wide-left .row { grid-template-columns: minmax(0, 1fr); }
   .sticky { position: sticky; top: 24px; }
   .wizard { grid-template-columns: 240px minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 0 56px; }
   .wizard > form, .wizard-body { grid-column: 2; grid-row: 1 / 3; }
@@ -705,7 +724,6 @@ td .btn { padding: 0 14px; }
   .who .ava { width: 56px; border-radius: 16px; }
   .dayrow { grid-template-columns: 1fr 1fr; }
   .dayrow .check { grid-column: 1 / -1; }
-  .record { grid-template-columns: repeat(2, 1fr); }
   .dlg-in { padding: 20px 12px; }
   .dlg form { padding: 20px 16px; }
   .dlg .actions .btn { flex: 1; }

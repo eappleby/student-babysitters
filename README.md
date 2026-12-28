@@ -77,7 +77,7 @@ sends. Nothing else needs to be installed. The data resets when it stops.
   whether an adult will be home, and any animals. The sitter's parent
   accepts or declines. The two parents message each other, and see each
   other's phone number once accepted. A sit that is over stays on record.
-* **Bookings**, Messages and Notifications are a list with the open one beside it,
+* **Bookings**, Messages, Notifications and Parents you know are a list with the open one beside it,
   or on a page of its own on a phone. Bookings are every sit asked for,
   what waits for an answer first, with a filter for a member who hires or has several
   sitters. Bookings and Messages can be searched. Each
@@ -93,6 +93,8 @@ sends. Nothing else needs to be installed. The data resets when it stops.
   day, the parent who hired says privately whether they would hire again.
 * **Saving.** A heart keeps a sitter on My saved sitters, in the account menu. Nobody
   else is told.
+* **A parent's page** has the schools in common, their babysitter and the
+  activity between the two: who said they know whom, invitations, referrals and bookings.
 * **Invitations.** Invite by email, see who has joined and how many
   invitations are left today.
 * **The top** is Bookings, Messages and Notifications with the number new, and the
