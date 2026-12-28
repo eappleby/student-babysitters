@@ -91,7 +91,7 @@ sends. Nothing else needs to be installed. The data resets when it stops.
 * **The top** is a heart for Saved, Bookings and Messages with the number new, and the
   member's picture, from Gravatar when they have one, which opens their
   menu.
-* **Schools** are offered by distance from a parent's ZIP code. One that is
+* **Schools** are offered as they are typed, the ones nearby first. One that is
   not listed can be added. It is on their profile at once, marked pending,
   and offered to others when the admin approves it.
 * **Admin** comes in tabs: waitlist, schools, people and reports. Each is a

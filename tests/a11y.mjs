@@ -111,6 +111,16 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click("#start button[type=submit]");
   await page.waitForSelector("input[name=code]");
   await check("login-code");
+  // Typing part of a school's name offers the ones that match, and Down and Enter take the first.
+  const school = async (box, text) => {
+    await page.waitForSelector(box + " [data-unlisted]:not([hidden])");
+    await page.click(box + " [name=school]");
+    await page.waitForSelector(box + " [role=option]");
+    if (text) { await page.fill(box + " [name=school]", text); await page.waitForTimeout(400); await page.waitForSelector(box + " [role=option]"); }
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await page.waitForSelector(box + " [role=option]", { state: "hidden" });
+  };
   // Someone new joins from the homepage with a school that is not listed, and waits.
   await open("/");
   await page.click(".hero-card .btn");
@@ -121,8 +131,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.check('#start input[value="sitter"]');
   await page.fill("#start input[name=zip]", "11215");
   await page.fill("#start input[name=email]", newcomer);
-  await page.waitForSelector('#start select[name=school_id] option >> text="Harbor Hill School, Brooklyn"', { state: "attached" });
-  await page.selectOption("#start select[name=school_id]", { label: "Harbor Hill School, Brooklyn" });
+  await school("#school-part", "harbor");
   await check("join-filled");
   await page.click("#start button[type=submit]");
   await page.waitForSelector("#code input");
@@ -139,21 +148,20 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.waitForSelector("#add-kid");
   await check("welcome-sitter");
   await page.click("#add-kid");
-  await page.waitForSelector("#kid-school option:nth-child(3)", { state: "attached" });
+  await page.waitForSelector("#kid-school [data-unlisted]:not([hidden])");
   await check("welcome-kid");
-  await page.click("#kid-new-school");
-  await page.waitForSelector("dialog input[name=school]");
-  await page.fill("dialog input[name=school]", "Lakeside");
-  await page.waitForSelector("#found input");
-  await check("welcome-find-school");
-  await page.fill("dialog input[name=school]", size + " Academy");
+  await page.click("#kid-school [name=school]");
+  await page.waitForSelector("#kid-school [role=option]");
+  await check("welcome-schools-near");
+  await page.fill("#kid-school [name=school]", "Lakeside");
+  await page.waitForSelector("#kid-school [role=option] >> text=Lakeside");
+  await page.fill("#kid-school [name=school]", size + " Academy");
+  await page.click("#kid-school [data-unlisted]");
   await page.waitForSelector("dialog input[name=city]");
   await page.fill("dialog input[name=city]", "Brooklyn");
   await page.fill("dialog input[name=school_zip]", "11215");
   await page.selectOption("dialog select[name=state]", "NY");
   await check("welcome-add-school");
-  await page.click("dialog:has(input[name=school]) button[type=submit]");
-  await page.waitForSelector("dialog input[name=school]", { state: "detached" });
   await page.fill("dialog input[name=name]", "Kit");
   await page.selectOption("dialog [name=month]", "03");
   await page.selectOption("dialog [name=year]", "2013");
@@ -169,8 +177,13 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await context.clearCookies();
   await open("/join");
   await page.fill("#start input[name=zip]", "11215");
-  await page.click("#other-school");
+  await page.click("#school-part [data-unlisted]");
   await check("join-school");
+  // Where no school is listed, the place is asked for from the start.
+  await page.fill("#start input[name=zip]", "99501");
+  await page.waitForSelector("#school-part [name=city]");
+  if (await page.isVisible("#school-part [data-unlisted]")) problems.push(size + ": a list with nothing in it is offered");
+  await check("join-no-schools");
 
   // A new member goes from their profile to the people they know. Sam is new only once, so the second size skips this.
   await as("sam.patel@example.com");
@@ -327,17 +340,15 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await open("/kids");
   await check("kids");
   await page.click("#add-kid");
-  await page.waitForSelector("#kid-school option:nth-child(2)", { state: "attached" });
   await page.fill("dialog[open] [name=name]", "Sam");
   await page.selectOption("dialog[open] [name=month]", "03");
   await page.selectOption("dialog[open] [name=year]", "2020");
-  await page.selectOption("#kid-school", { index: 1 });
+  await school("#kid-school");
   await page.selectOption("dialog[open] [name=grade]", "3");
   await check("kid");
   await page.click("dialog[open] button[type=submit]");
   await page.waitForSelector("[data-kid]");
-  await page.waitForSelector("#pick-school option:nth-child(2)", { state: "attached" });
-  await page.selectOption("#pick-school", { index: 1 });
+  await school("#add-school");
   await page.waitForSelector("[data-drop-school]");
   await check("kids-schools");
   await open("/sitters");
@@ -389,12 +400,11 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await open("/family/new");
   await check("sitter-name");
   await page.click("#new-student");
-  await page.waitForSelector("#kid-school option:nth-child(2)", { state: "attached" });
   const asha = size === "phone" ? "Asha" : "Anya";
   await page.fill("dialog[open] [name=name]", asha);
   await page.selectOption("dialog[open] [name=month]", "03");
   await page.selectOption("dialog[open] [name=year]", String(new Date().getFullYear() - 13));
-  await page.selectOption("#kid-school", { index: 1 });
+  await school("#kid-school");
   await page.selectOption("dialog[open] [name=grade]", "8");
   await check("new-student");
   await page.click("dialog[open] button[type=submit]");

@@ -199,7 +199,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 51.
+See ADR 8 to ADR 52.
 
 ## Architecture
 
@@ -257,7 +257,8 @@ See ADR 8 to ADR 51.
 * Every form with a Save button calls `watch()` at the end of its bind. Links,
   back, forward and signing out go through `mayLeave()`. `go()` itself does
   not ask, so a new button that leaves such a page has to. See ADR 36.
-* `suggestAddresses()` in `app.js` puts the list under a field, for the
+* `typeahead()` in `app.js` is a list under a field, for schools through
+  `schoolField()` (ADR 52) and for addresses. `suggestAddresses()` puts the latter under a field, for the
   search and the profile. A search with no address is from home.
 * `functions/_turnstile.js` checks Turnstile's token for `/auth/start` and
   `/auth/join`, once both keys are set. `botCheck()` in `app.js` draws it.
