@@ -212,7 +212,8 @@ Later that day:
 * A booking in a conversation is a small box among the messages when it was asked
   for and when it was answered: a word, the student and the date. The one to
   answer is last, with an Answer button. Boxes are white with a line around them,
-  never filled. The name, in bold, and the time are over each message.
+  never filled. The name, in bold, and the time are over each message. The date
+  comes before the first of each day, with a line on each side of it.
 * A family is one conversation, whichever student it is about.
 * What is new and is not a booking or a message goes on Notifications (ADR 59),
   as a kind in `sbs_notices()` and in `noticesPage()`. No bars about news on Find
