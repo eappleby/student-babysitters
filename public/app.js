@@ -19,6 +19,8 @@ const S = { me: null, admin: false, turnstile: null, down: "", signin: null,
   q: { where: "", day: "", start: "", end: "", touched: false, who: { infant: 0, toddler: 0, preschool: 0, school: 0, older: 0 } },
   // Whose bookings are listed, how far each list is scrolled, and the notifications not opened yet.
   who: "", scrolled: {}, fresh: new Set(),
+  // The search open over a list, as { name, text }, and what closes it.
+  find: null, unfind: null,
   f: noFilters() };
 let turn = 0;
 
@@ -1646,9 +1648,12 @@ function isOver(r) {
   return (r.end && r.start && endOf(r.start, r.end) >= 1440 ? addDays(r.day, 1) : r.day) + " " + (r.end || "24:00") <= now;
 }
 /** What a request's state is called, as its reader sees it. */
-const stateOf = (r) => (r.change === "theirs" && !isOver(r) ? ["sent", "Change asked"] : r.status === "accepted" && isOver(r) ? ["done", "Done"] : r.status === "sent" && isOver(r) ? ["declined", "Never answered"]
-  : r.status === "sent" && !r.asked ? ["sent", "Needs your answer"] : [r.status, STATUS[r.status]]);
-const markOf = (r) => '<span class="mark ' + stateOf(r)[0] + '">' + stateOf(r)[1] + "</span>";
+const stateOf = (r) => (r.change === "theirs" && !isOver(r) ? ["sent", "Change asked"] : r.status === "accepted" && isOver(r) ? ["done", ""] : r.status === "sent" && isOver(r) ? ["declined", "Expired"]
+  : r.status === "sent" ? ["sent", "Waiting"] : [r.status, STATUS[r.status]]);
+/** The same in a line, after a dot. One that is over and went as booked says nothing. */
+const wordOf = (r) => { const [k, says] = stateOf(r); return says ? DOT + '<span class="word ' + k + '">' + says + "</span>" : ""; };
+/** Whose booking it is: the sitter this member hires, or the parent who hires with the member's own student in the corner. */
+const bookingFace = (r) => (!r.avatar ? '<span class="ava small all">' + icon("one") + "</span>" : r.asked ? avatar(r, "small") : '<span class="duo">' + initialOf(r.other.id ? r.other.name : "?") + avatar(r, "tiny") + "</span>");
 
 // Bookings, Messages and Notifications are a list at the left and one of its lines open at the right. On a phone they are two pages.
 const WIDE = window.matchMedia("(min-width: 900px)");
@@ -1656,19 +1661,24 @@ const isWide = () => WIDE.matches;
 WIDE.addEventListener("change", () => { if ($(".panes")) render(); });
 /** A line of the list. The whole of it is a link. */
 const paneRow = ({ href, on, unread, face, text, at }) => '<li class="thread' + (unread ? " unread" : "") + '"><a href="' + esc(href) + '"' + (on ? ' aria-current="page"' : "") + ">" + face + '<span class="thread-text">' + (at ? '<span class="small thread-at">' + esc(fmtSent(at)) + "</span>" : "") + text + unreadSay(unread) + "</span></a></li>";
-function panes(name, { view, list, more = "", foot = "", empty, bind }) {
+/** find is { says, run }: what the search box says, and what gives the list, as HTML, for what was typed. */
+function panes(name, { view, list, more = "", foot = "", find, empty, bind }) {
   const h = view ? "h2" : "h1";
-  const head = '<div class="head"><' + h + ' class="pane-name">' + name + "</" + h + ">" + more + "</div>";
+  const top = '<div class="head pane-head"><' + h + ' class="pane-name">' + name + "</" + h + ">" + more;
+  const head = top + "</div>";
+  const glass = () => '<button type="button" class="find" aria-expanded="false" aria-label="' + find.says + '">' + icon("sitters") + "</button>";
   if (!list && !view) return { title: name, html: head + '<p class="empty">' + empty + "</p>" };
   return {
     title: view ? view.title : name,
     paned: true,
-    html: '<div class="panes' + (view ? " open" : "") + '"><section class="pane-list" aria-label="' + name + '">' + head + (list || '<p class="empty">' + empty + "</p>") + (foot ? '<div class="pane-foot">' + foot + "</div>" : "") + '</section><div class="pane-main">' + (view ? view.html : "") + "</div></div>",
+    html: '<div class="panes' + (view ? " open" : "") + '"><section class="pane-list" aria-label="' + name + '">' + (find && list ? top + '<input type="search" class="pane-find" maxlength="80" autocomplete="off" placeholder="' + find.says + '" aria-label="' + find.says + '">' + glass() + "</div>" : head) +
+      '<div class="pane-rows">' + (list || '<p class="empty">' + empty + "</p>") + '</div><div class="pane-found" hidden></div><p class="sr" role="status"></p>' + (foot ? '<div class="pane-foot">' + foot + "</div>" : "") + '</section><div class="pane-main">' + (view ? view.html : "") + "</div></div>",
     bind() {
       if (bind) bind();
       if (view && view.bind) view.bind();
       // The list stays where it was while its lines are opened.
       const box = $(".pane-list");
+      if (find && list) bindFind(name, find, box);
       box.scrollTop = S.scrolled[name] || 0;
       box.addEventListener("scroll", () => { S.scrolled[name] = box.scrollTop; });
       const on = $('.thread [aria-current="page"]', box);
@@ -1676,10 +1686,59 @@ function panes(name, { view, list, more = "", foot = "", empty, bind }) {
     },
   };
 }
-const unreadSay = (is) => (is ? '<span class="sr"> (unread)</span>' : "");
-/** On a tab, the part of the number at the top that is in it. */
-const badge = (n) => (n ? ' <span class="count">' + n + '<span class="sr"> to look at</span></span>' : "");
-const BOXES = { waiting: "Waiting", upcoming: "Upcoming", past: "Past" };
+/** The search over a list. It opens from the magnifying glass, lists what matches as it is typed, and stays open while what it found is read. */
+function bindFind(name, { says, run }, box) {
+  const [head, input, button, rows, found, status] = [".pane-head", ".pane-find", ".find", ".pane-rows", ".pane-found", "[role=status]"].map((x) => $(x, box));
+  let asked = 0;
+  let timer;
+  const draw = async (typed) => {
+    const mine = ++asked;
+    const text = S.find ? S.find.text.trim() : "";
+    let html = "";
+    if (text) {
+      try { html = await run(text); } catch (x) { if (x instanceof Halt) return; html = '<p class="empty">' + esc(x.message) + "</p>"; }
+      if (mine !== asked) return;
+    }
+    rows.hidden = !!text;
+    found.hidden = !text;
+    found.innerHTML = text ? html || '<p class="empty">Nothing found</p>' : "";
+    status.textContent = text ? plural($$(".thread", found).length, "result", "results") : "";
+    if (typed) box.scrollTop = 0; else box.scrollTop = S.scrolled[name] || 0;
+  };
+  const open = (on) => {
+    head.classList.toggle("finding", on);
+    button.setAttribute("aria-expanded", on);
+    button.setAttribute("aria-label", on ? "Close search" : says);
+    button.innerHTML = icon(on ? "close" : "sitters");
+  };
+  const shut = () => {
+    if (!S.find) return;
+    clearTimeout(timer);
+    S.find = null;
+    input.value = "";
+    open(false);
+    draw(true);
+    button.focus();
+  };
+  button.addEventListener("click", () => {
+    if (S.find) return shut();
+    S.find = { name, text: "" };
+    open(true);
+    input.focus();
+  });
+  input.addEventListener("input", () => {
+    if (!S.find) return;
+    S.find.text = input.value;
+    clearTimeout(timer);
+    timer = setTimeout(() => draw(true), 150);
+  });
+  S.unfind = shut;
+  if (S.find && S.find.name === name) { input.value = S.find.text; open(true); draw(); } else S.find = null;
+}
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.unfind && !$("dialog[open]")) S.unfind(); });
+/** Whether each word typed begins a word of the text. */
+const hasWords = (text, typed) => typed.toLowerCase().split(/\s+/).every((w) => (" " + text.toLowerCase()).includes(" " + w));
+const unreadSay = (is) => (is ? '<span class="sr"> (' + (is === true ? "unread" : is) + ")</span>" : "");
 const boxOf = (r) => (r.status === "declined" || r.status === "canceled" || isOver(r) ? "past" : r.status === "sent" || r.change === "theirs" ? "waiting" : "upcoming");
 
 // Every sit asked for, sorted by what it needs. A member who both
@@ -1696,31 +1755,28 @@ async function bookingsPage(id) {
   if (!views.some(([k]) => k === S.who)) S.who = "";
   // With one student chosen, or the only one there is, each line says who hires them.
   const one = () => S.who ? S.who !== "hire" : !hires && mine.size === 1;
-  // Among all of them, one of a member's own students shows the parent who hires, with the student in the corner. A sitter this member hires shows the sitter.
-  const mixed = () => !S.who && hires && mine.size > 0;
-  const faceOf = (r) => { const by = initialOf(r.other.id ? r.other.name : "?"); return r.asked ? (r.avatar ? avatar(r, "small") : '<span class="ava small all">' + icon("one") + "</span>") : one() || !r.avatar ? by : '<span class="duo">' + by + avatar(r, "tiny") + "</span>"; };
   const seen = (r) => !S.who || (S.who === "hire" ? r.asked : !r.asked && r.sitter_id === S.who);
   // What the number at the top counts: what this member has to answer, and what changed since they looked.
   const counts = (r) => r.unread || (boxOf(r) === "waiting" && (!r.asked || r.change === "theirs"));
-  const boxes = () => {
-    const some = requests.filter(seen);
-    const all = Object.keys(BOXES).map((k) => [k, some.filter((r) => boxOf(r) === k)]);
-    // The soonest sit comes first. Everything else is newest first already.
-    all[1][1].sort((a, b) => (a.day + a.start).localeCompare(b.day + b.start));
-    return all.filter(([, rows]) => rows.length);
+  // What waits for an answer first, then what is ahead, the soonest first, then what is over, the newest first.
+  const inOrder = (some) => {
+    const of = (k) => some.filter((r) => boxOf(r) === k);
+    return of("waiting").concat(of("upcoming").sort((a, b) => (a.day + a.start).localeCompare(b.day + b.start)), of("past").sort((a, b) => b.day.localeCompare(a.day)));
   };
-  const first = boxes().flatMap(([, rows]) => rows)[0];
+  const first = inOrder(requests.filter(seen))[0];
   if (!id && first && isWide()) return go("/bookings/" + first.id, true);
   // Dates asked for together are one line, whichever of them is open.
   const open = view && ((requests.find((r) => r.id === view.id) || requests.find((r) => view.dates.includes(r.id)) || {}).id);
-  const row = (r) => paneRow({ href: "/bookings/" + r.id, on: r.id === open, unread: r.unread, face: faceOf(r),
-    text: '<span class="thread-title">' + esc(capital(one() ? r.other.name : r.asked ? r.sitter + (mixed() ? " for you" : "") : r.sitter + " for " + r.other.name)) + "</span>" + (r.day ? "<span>" + whenOf(r) + (r.more ? " and " + r.more + " more" : "") + "</span>" : "") + markOf(r) });
-  const list = () => (views.length > 2 ? '<div class="chips">' + views.map(([k, label, pic]) => '<button type="button" class="chip" data-view="' + esc(k) + '" aria-pressed="' + (k === S.who) + '">' + pic + esc(label) + "</button>").join("") + "</div>" : "") +
-    boxes().map(([k, rows]) => '<h3 class="pane-h">' + BOXES[k] + badge(rows.filter(counts).length) + "</h3>" + '<ul class="threads">' + rows.map(row).join("") + "</ul>").join("");
+  const row = (r) => paneRow({ href: "/bookings/" + r.id, on: r.id === open, unread: r.unread || (counts(r) ? "needs your answer" : false), face: bookingFace(r),
+    text: '<span><span class="thread-title">' + esc(capital(r.asked ? r.sitter : r.other.name)) + "</span>" + (r.asked ? "" : '<span class="sr"> for ' + esc(r.sitter) + "</span>") + wordOf(r) + "</span>" + (r.day ? "<span>" + whenOf(r) + (r.more ? " and " + r.more + " more" : "") + "</span>" : "") });
+  const listOf = (some) => (some.length ? '<ul class="threads">' + inOrder(some).map(row).join("") + "</ul>" : "");
+  const list = () => (views.length > 2 ? '<div class="chips">' + views.map(([k, label, pic]) => '<button type="button" class="chip" data-view="' + esc(k) + '" aria-pressed="' + (k === S.who) + '">' + pic + esc(label) + "</button>").join("") + "</div>" : "") + listOf(requests.filter(seen));
+  // A search goes through all of them, by the names, the date in words and how it stands.
+  const words = (r) => [r.sitter, r.other.name, dateOf(r.day).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" }), stateOf(r)[1]].join(" ");
   const dated = sits.filter(seen);
-  const cal = id !== "calendar" ? null : { title: "Calendar", html: '<a class="back" href="/bookings">Bookings</a><div class="head"><h1>Calendar</h1></div>' + (dated.length ? '<div id="cal" class="cal-wide"></div><ul class="people block" id="month"></ul>' : '<p class="empty">Nothing booked yet.</p>'),
+  const cal = id !== "calendar" ? null : { title: "Calendar", html: '<a class="back" href="/bookings">Bookings</a><div class="pane-top"><h1>Calendar</h1></div>' + (dated.length ? '<div id="cal" class="cal-wide"></div><ul class="people block" id="month"></ul>' : '<p class="empty">Nothing booked yet.</p>'),
     bind() { if (dated.length) sitsCalendar($("#cal"), $("#month"), dated, one()); } };
-  return panes("Bookings", { view: view || cal, foot: sits.length ? '<a href="/bookings/calendar"' + (cal ? ' aria-current="page"' : "") + ">" + icon("bookings") + "Calendar</a>" : "",
+  return panes("Bookings", { view: view || cal, find: { says: "Search past bookings", run: (text) => listOf(requests.filter((r) => hasWords(words(r), text))) }, foot: sits.length ? '<a href="/bookings/calendar"' + (cal ? ' aria-current="page"' : "") + ">" + icon("bookings") + "Calendar</a>" : "",
     list: requests.length ? '<div id="boxes">' + list() + "</div>" : "", empty: 'Nothing yet. <a href="/sitters">Find a sitter</a>',
     bind() {
       const draw = (focus) => {
@@ -1968,7 +2024,7 @@ async function noticesPage(open) {
 async function noticeView(n, says) {
   const back = '<a class="back" href="/notifications">Notifications</a>';
   const lead = '<p class="sub">' + (n.person ? esc(n.person.name) + " " : "") + esc(says) + (/\?$/.test(says) ? "" : ". " + esc(fmtSent(n.at))) + "</p>";
-  const page = (title, body, bind) => ({ title, html: back + '<div class="head"><h1>' + esc(title) + "</h1></div>" + body, bind });
+  const page = (title, body, bind) => ({ title, html: back + '<div class="pane-top"><h1>' + esc(title) + "</h1></div>" + body, bind });
   if (n.kind === "ask") return page("Referral for " + n.sitter.name, lead + '<div class="actions block-s"><a class="btn primary" href="/sitters/' + esc(n.sitter.id) + '/refer">Write it</a><button type="button" class="btn" id="not-now">No thanks</button></div>', () => {
     $("#not-now").addEventListener("click", async () => {
       try { await api("decline_ask", { id: n.sitter.id }); } catch (x) { if (!(x instanceof Halt)) toast(x.message); return; }
@@ -2114,7 +2170,7 @@ async function bookingPage(asked) {
     fact(role ? esc(capital(role.slice(r.sitter.length + 3))) : "Parent", r.other.id ? '<span class="names">' + person(r.other) + "</span>" : "You see their name once they reply or accept") +
     (r.asked || answer ? "" : fact("Connection", tieLines(r.tie, who).map(esc).join("<br>"))) +
     fact("Phone", phones.length ? phones.map((p) => (phones.length > 1 ? esc(first(p.name)) + ": " : "") + '<a href="tel:' + esc(p.phone.replace(/[^0-9+]/g, "")) + '">' + esc(p.phone) + "</a>").join("<br>") : booked && !over ? "None on file" : "") + "</dl>" +
-    (r.dates.length > 1 ? '<h3 class="block">All the dates</h3><ul class="people">' + r.dates.map((x) => "<li>" + (x.id === r.id ? "<strong>" + esc(fmtSpan(x)) + "</strong>" : '<a href="/bookings/' + esc(x.id) + '">' + esc(fmtSpan(x)) + "</a>") + markOf({ ...x, asked: r.asked }) + "</li>").join("") + "</ul>" : "") +
+    (r.dates.length > 1 ? '<h3 class="block">All the dates</h3><ul class="people">' + r.dates.map((x) => "<li>" + (x.id === r.id ? "<strong>" + esc(fmtSpan(x)) + "</strong>" : '<a href="/bookings/' + esc(x.id) + '">' + esc(fmtSpan(x)) + "</a>") + "<span>" + wordOf({ ...x, asked: r.asked }).replace(DOT, "") + "</span></li>").join("") + "</ul>" : "") +
     '<div class="actions block">' + write + (!over && (booked || (r.status === "sent" && r.asked)) ? (booked ? '<button type="button" class="btn" id="ics">Add to calendar</button>' : "") +
       (r.sitter_id && (booked || r.dates.length < 2) ? '<button type="button" class="btn" id="move">Change date or time</button>' : "") +
       (r.change && !r.change.mine ? "" : '<button type="button" class="btn danger" data-do="cancel">Cancel</button>') +
@@ -2142,7 +2198,7 @@ async function bookingPage(asked) {
   return {
     id: r.id, dates: r.dates.map((x) => x.id),
     title: says,
-    html: '<a class="back" href="/bookings">Bookings</a><div class="head"><div class="who">' + (r.avatar ? avatar(r, "small") : "") + "<div><h1>" + esc(says) + '</h1><p class="lead">' + whenOf(r) + "</p></div></div>" + markOf(r) + "</div>" +
+    html: '<a class="back" href="/bookings">Bookings</a><div class="pane-top">' + bookingFace(r) + '<div><h1 class="names">' + (r.asked ? (r.sitter_id ? '<a href="/sitters/' + esc(r.sitter_id) + '">' + esc(capital(r.sitter)) + "</a>" : esc(capital(r.sitter))) : (r.other.id ? person(r.other) : esc(capital(r.other.name))) + ' <span class="for">for ' + esc(r.sitter) + "</span>") + '</h1><p class="sub">' + whenOf(r) + wordOf(r) + "</p></div></div>" +
       act + (beside ? '<div class="split block"><section>' + details + "</section><div>" + beside + "</div></div>" : '<section class="block">' + details + "</section>") + reportButton({ request_id: r.id, account_id: r.other.id }) + (r.other.id ? blockButton(r.other, r.blocked) : ""),
     bind() {
       for (const b of $$("[data-do]")) {
@@ -2211,7 +2267,12 @@ async function messagesPage(id) {
   if (!id && talks.length && isWide()) return go("/messages/" + keyOf(talks[0]), true);
   const row = (t) => paneRow({ href: "/messages/" + keyOf(t), on: view && keyOf(t) === view.id, unread: t.unread, at: t.at, face: initialOf(t.other.id ? t.other.name : "?"),
     text: '<span class="thread-title">' + esc(capital(t.other.name)) + '</span><span class="thread-preview">' + (t.mine ? "You: " : "") + esc(t.preview) + "</span>" });
-  return panes("Messages", { view, list: talks.length ? '<ul class="threads">' + talks.map(row).join("") + "</ul>" : "", empty: "No messages yet." });
+  // The names are here already. The words of the messages are looked up.
+  const run = async (text) => {
+    const found = new Map((await api("talks", { q: text })).talks.map((x) => [keyOf(x), x]));
+    return talks.filter((x) => found.has(keyOf(x)) || hasWords(x.other.name, text)).map((x) => row(found.get(keyOf(x)) || x)).join("").replace(/^(.+)$/s, '<ul class="threads">$1</ul>');
+  };
+  return panes("Messages", { view, find: { says: "Search messages", run }, list: talks.length ? '<ul class="threads">' + talks.map(row).join("") + "</ul>" : "", empty: "No messages yet." });
 }
 async function talkPage(id) {
   const d = await api("talk", { id });
@@ -2255,7 +2316,7 @@ async function talkPage(id) {
   return {
     id: t.other.id || t.other.key,
     title: "Messages with " + t.other.name,
-    html: '<div class="chat"><a class="back" href="/messages">Messages</a><div class="chat-head">' + initialOf(t.other.id ? t.other.name : "?") + '<div><h1 class="names">' + (t.other.id ? person(t.other) : esc(capital(t.other.name))) + "</h1>" + (t.other.id ? "" : '<p class="sub small">You see their name once they reply.</p>') + "</div></div>" +
+    html: '<div class="chat"><a class="back" href="/messages">Messages</a><div class="pane-top">' + initialOf(t.other.id ? t.other.name : "?") + '<div><h1 class="names">' + (t.other.id ? person(t.other) : esc(capital(t.other.name))) + "</h1>" + (t.other.id ? "" : '<p class="sub small">You see their name once they reply.</p>') + "</div></div>" +
       '<div class="talk" id="talk" tabindex="0" role="region" aria-label="Messages">' + (lines.length ? lines.map(line).join("") : '<p class="sub">No messages yet.</p>') +
       (t.unconfirmed ? '<div class="note guest"><p>' + esc(who) + " is new here. Do you know them?</p>" + confirmButtons(t.other) + "</div>" : "") + "</div>" +
       '<div class="chat-foot">' + (t.blocked ? '<p class="note">You blocked ' + esc(who) + ".</p>" : t.open ? '<form id="say" class="say" novalidate><textarea name="body" maxlength="2000" required aria-label="Message" placeholder="Write a message"></textarea><button class="btn primary" type="submit">Send</button>' +
@@ -2702,19 +2763,19 @@ async function familyPage() {
 
 /** A calendar of sits in one box and the ones of the month shown, or of the date picked, in another. With one, they are all of the same student, who is not named again. */
 function sitsCalendar(box, under, sits, one) {
-  const named = (x) => (x.asked ? x.sitter : one ? x.for : x.sitter + " for " + x.for);
+  const named = (x) => (x.asked ? x.sitter : x.for);
   const face = (x) => (one && !x.asked ? initialOf(x.for, "tiny") : x.avatar ? avatar(x, "tiny") : "");
   const now = today();
   const byDay = new Map();
   for (const x of sits) byDay.set(x.day, (byDay.get(x.day) || []).concat(x));
   const days = [...byDay.keys()].sort();
   const list = (title, some) => {
-    under.innerHTML = some.length ? some.map((x) => { const h = hoursBetween(x.start, x.end); return '<li><a class="hire" href="/bookings/' + esc(x.id) + '">' + face(x) + "<span>" + (one && x.asked ? "" : "<strong>" + esc(named(x)) + "</strong>") + "<span>" + whenOf(x) + "</span></span></a>" +
+    under.innerHTML = some.length ? some.map((x) => { const h = hoursBetween(x.start, x.end); return '<li><a class="hire" href="/bookings/' + esc(x.id) + '">' + bookingFace({ ...x, other: { id: true, name: x.for } }) + "<span>" + (one && x.asked ? "" : "<strong>" + esc(named(x)) + (x.asked ? "" : '<span class="sr"> for ' + esc(x.sitter) + "</span>") + "</strong>") + "<span>" + whenOf(x) + "</span></span></a>" +
       (h && x.rate != null ? "<span>$" + Math.round(x.rate * h) + "</span>" : "") + "</li>"; }).join("") : '<li class="sub">No bookings in ' + esc(title) + "</li>";
   };
   const ym = now.slice(0, 7);
   calendar(box, { shows: days.some((d) => d.startsWith(ym)) ? now : days.filter((d) => d < now).pop() || days[0] || now, from: days[0], months: 13,
-    state: (day) => { const x = byDay.get(day); return x ? { open: true, says: x.map((y) => named(y) + ", " + fmtHoursOf(y.start, y.end)).join(" and "), faces: x.map(face).filter(Boolean) } : { open: false }; },
+    state: (day) => { const x = byDay.get(day); return x ? { open: true, says: x.map((y) => named(y) + (y.asked ? "" : " for " + y.sitter) + ", " + fmtHoursOf(y.start, y.end)).join(" and "), faces: x.map(face).filter(Boolean) } : { open: false }; },
     onMonth: (month, title) => list(title, sits.filter((x) => x.day.startsWith(month)).reverse()), onPick: (day) => list(fmtDay(day), byDay.get(day)) });
 }
 
@@ -3364,6 +3425,8 @@ function show(view) {
   document.title = view.title ? view.title + ", Student Babysitters" : "Student Babysitters";
   document.body.classList.toggle("paned", !!view.paned);
   main.innerHTML = view.html;
+  S.unfind = null;
+  if (!view.paned) S.find = null;
   if (view.paned) main.style.setProperty("--top", main.getBoundingClientRect().top + window.scrollY + "px");
   if (view.bind) view.bind();
   fitTies();

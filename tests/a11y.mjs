@@ -439,14 +439,14 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await check("messages");
   await open("/bookings");
   await check("bookings");
-  await page.click(".thread a:has(.mark.accepted) >> nth=0");
+  await page.click(".thread a:has(.word.accepted) >> nth=0");
   await page.waitForSelector(".facts");
   await check("booking-accepted");
   await page.click(".btn >> text=Message");
   await page.waitForSelector("#talk .msg");
   await check("talk");
   await open("/bookings");
-  await page.click(".thread a:has(.mark.done) >> nth=0");
+  await page.click(".thread a:not(:has(.word)) >> nth=0");
   await page.waitForSelector("#feedback");
   await open(new URL(page.url()).pathname + "?again=yes");
   await page.waitForSelector("#feedback [value=true]:checked");
@@ -670,7 +670,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
 
   await as("marcus@example.com");
   await open("/bookings");
-  await page.click(".thread a:has(.mark.sent) >> nth=0");
+  await page.click(".thread a:has(.word.sent) >> nth=0");
   await page.waitForSelector(".status");
   await check("request-to-answer");
 
@@ -682,13 +682,22 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await open("/bookings");
   await page.waitForSelector("[data-view]");
   await page.click("[data-view] >> text=Leo");
-  if (await page.$(".thread-title >> text=Leo for")) problems.push(size + ": Leo's own bookings still name Leo instead of who hires him");
+  if (await page.$(".thread-title >> text=Leo")) problems.push(size + ": Leo's own bookings still name Leo instead of who hires him");
   await check("requests-filtered");
+  await page.click(".find");
+  await page.fill(".pane-find", "nobody at all");
+  await page.waitForSelector(".pane-found >> text=Nothing found");
+  await page.fill(".pane-find", "pri");
+  await page.waitForSelector(".pane-found .thread-title >> text=Priya");
+  await check("bookings-search");
+  await page.keyboard.press("Escape");
+  await page.waitForSelector(".pane-rows .thread");
+  if (await page.$(".finding")) problems.push(size + ": Escape does not close the search");
 
   // A change to answer, seen by both parents, and taken back for the next size. The sitter's own parent may ask for any time, whatever day this runs.
   await as("priya@example.com");
   await open("/bookings");
-  await page.click(".thread a:has(.mark.accepted) >> nth=0");
+  await page.click(".thread a:has(.word.accepted) >> nth=0");
   await page.waitForSelector("#move");
   const changed = new URL(page.url()).pathname;
   await as("dana@example.com");

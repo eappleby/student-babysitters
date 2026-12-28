@@ -16,8 +16,10 @@ left and a large pane at the right for the line that is open.
 * `/bookings`, `/messages` and `/notifications` open the first line on a wide
   screen, which reads it. `/notifications/KIND-ID` is one notification, and one
   that has been answered leads back to the list.
-* Bookings is one list under Waiting, Upcoming and Past, with no tabs. The number
-  beside a heading is its part of the number at the top. The calendar is
+* Bookings is one list with no tabs or headings: what waits for an answer, then
+  what is ahead, then what is over. Those the number at the top counts have a dot.
+  Bookings are searched in the browser. Messages are searched by `sbs_talks()`
+  with `q`, which looks only in conversations the member can see. The calendar is
   `/bookings/calendar`.
 * A notification shows the parent's own page, or the referral, or the parents who
   joined, with its buttons.

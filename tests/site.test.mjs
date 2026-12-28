@@ -390,6 +390,9 @@ test("messages mark the other parent's list, with one email for a run of them", 
   assert.equal((await news(hannah)).messages, 1);
   const line = (await hannah.api("talks")).data.talks[0];
   assert.deepEqual([line.other.name, line.preview, line.mine, line.unread], ["Marcus C.", "I can drop her off.", false, true]);
+  // A search finds words in one's own conversations, and nobody else's.
+  assert.deepEqual((await hannah.api("talks", { q: "DROP her" })).data.talks.map((t) => t.preview), ["I can drop her off."]);
+  assert.deepEqual((await hannah.api("talks", { q: "100%" })).data.talks, []);
   const { talk, unread } = (await hannah.api("talk", { id: line.other.id })).data;
   assert.equal(unread.messages, 0);
   assert.deepEqual([talk.messages.length, talk.messages[0].about.booking, talk.messages[1].about, talk.bookings[0].id], [3, id, null, id]);
@@ -402,6 +405,7 @@ test("messages mark the other parent's list, with one email for a run of them", 
   const dana = await signedIn(w, "dana@example.com");
   const tomas = await signedIn(w, "tomas@example.com");
   assert.doesNotMatch(JSON.stringify((await dana.api("talks")).data), /drop her off/);
+  assert.deepEqual((await tomas.api("talks", { q: "drop her" })).data.talks, []);
   assert.equal((await tomas.api("talk", { id: line.other.id })).status, 404);
   assert.equal((await tomas.api("send_message", { account_id: other.id, body: "Hi" })).status, 404);
 });

@@ -344,8 +344,8 @@ const HANDLE = {
     say(talk(r), ME, p.body);
     return {};
   },
-  talks: () => ({ talks: [...new Set(requests.map((r) => (hidden(r) ? r.sitter : other(r))))].map((a) => [a, written(withWhom(a)).pop()]).filter(([, m]) => m).sort((x, y) => byNew(x[1], y[1]))
-    .map(([a, m]) => ({ other: parties(m.r).other, at: m.at, mine: m.by === ME, preview: m.body.slice(0, 240), unread: withWhom(a).some((r) => r.unheard) })) }),
+  talks: ({ q = "" } = {}) => ({ talks: [...new Set(requests.map((r) => (hidden(r) ? r.sitter : other(r))))].map((a) => [a, written(withWhom(a)).filter((m) => m.body.toLowerCase().includes(q.trim().toLowerCase())).pop()]).filter(([, m]) => m).sort((x, y) => byNew(x[1], y[1]))
+    .map(([a, m]) => ({ other: parties(m.r).other, at: m.at, mine: m.by === ME, preview: ((i) => (i > 29 ? "…" + m.body.slice(i - 21) : m.body).slice(0, 240))(m.body.toLowerCase().indexOf(q.trim().toLowerCase())), unread: withWhom(a).some((r) => r.unheard) })) }),
   talk(p) {
     const one = requests.find((r) => r.from === ME && r.sitter && r.sitter.id === p.id);
     const all = withWhom(one ? (hidden(one) ? one.sitter : other(one)) : byId(p.id));

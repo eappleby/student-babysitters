@@ -78,8 +78,9 @@ sends. Nothing else needs to be installed. The data resets when it stops.
   accepts or declines. The two parents message each other, and see each
   other's phone number once accepted. A sit that is over stays on record.
 * **Bookings**, Messages and Notifications are a list with the open one beside it,
-  or on a page of its own on a phone. Bookings are every sit asked for: waiting,
-  upcoming and past, with a filter for a member who hires or has several sitters. Each
+  or on a page of its own on a phone. Bookings are every sit asked for,
+  what waits for an answer first, with a filter for a member who hires or has several
+  sitters. Bookings and Messages can be searched. Each
   has a page with the date, time, price, kids, address, how the sitter gets
   home, and a question to answer: can Maya babysit?
 * **Messages** are one conversation with each family, with each booking

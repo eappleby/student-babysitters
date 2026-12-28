@@ -305,6 +305,8 @@ form .actions { margin-top: 20px; }
 .ava.all svg { width: 24px; height: 24px; padding: 0; }
 .hire { min-height: 48px; }
 .hire .ava { width: 40px; border-radius: 12px; }
+.hire .duo { flex: none; width: 40px; height: 40px; }
+.hire .duo .tiny { width: 24px; border-radius: 8px; }
 
 /* The sitter form, a step at a time */
 .wizard { display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr); }
@@ -418,8 +420,8 @@ form .actions { margin-top: 20px; }
 .marks { display: flex; flex-wrap: wrap; gap: 6px 8px; margin-top: 10px; }
 .mark { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 0.875rem; font-weight: 600; background: var(--wash); color: var(--ink); }
 .mark.known, .mark.accepted { background: var(--teal-wash); color: var(--teal-deep); }
-.mark.sent, .mark.wait { background: var(--wait-wash); color: var(--wait); }
-.mark.declined, .mark.canceled, .mark.off { background: var(--wash); color: var(--ink-2); }
+.mark.wait { background: var(--wait-wash); color: var(--wait); }
+.mark.off { background: var(--wash); color: var(--ink-2); }
 
 /* A sitter's page. On a phone the price and the request come right under the name. */
 .profile { display: grid; gap: 28px; grid-template-areas: "head" "side" "body"; }
@@ -521,12 +523,29 @@ form .actions { margin-top: 20px; }
 .thread-text > span { display: block; }
 .thread-text strong, .thread-title { color: var(--ink); font-weight: 700; }
 .thread-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.thread-text .mark { display: inline-flex; margin-top: 6px; }
+/* How a booking stands, in a word after its name or date. */
+.word { font-weight: 600; color: var(--ink-2); }
+.word.accepted { color: var(--teal-deep); }
+.word.sent { color: var(--wait); }
 .thread-text > .thread-at { float: right; margin-left: 10px; padding-top: 2px; }
 .thread.unread a::before { content: ""; position: absolute; left: -2px; top: 38px; width: 9px; height: 9px; border-radius: 50%; background: var(--teal); }
 .thread.unread .thread-text { color: var(--ink); }
 .pane-name { font-size: 1.5rem; }
-.pane-h { margin: 20px 12px 4px; font-size: 0.9375rem; color: var(--ink-2); }
+/* The search opens over the name of the list, from the magnifying glass. */
+.pane-head { position: relative; flex-wrap: nowrap; min-height: 48px; }
+.pane-find { appearance: none; position: absolute; left: 0; top: 0; width: calc(100% - 46px); min-height: 48px; padding: 0 16px; border: 1px solid var(--edge); border-radius: 12px; background: #fff; font-size: 1rem; clip-path: inset(-4px -4px -4px 100%); opacity: 0; visibility: hidden; }
+.pane-find::-webkit-search-cancel-button { display: none; }
+.finding .pane-find { clip-path: inset(-4px); opacity: 1; visibility: visible; }
+.finding .pane-name { opacity: 0; }
+.find { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 48px; height: 48px; margin-right: -12px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink); cursor: pointer; }
+.find:hover { background: var(--wash); }
+.find svg { width: 20px; height: 20px; }
+/* The bar over what is open: who it is with, or what it is. */
+.pane-top { display: flex; align-items: center; gap: 14px; margin-bottom: 24px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.pane-top h1, .pane-top h1 a { font-size: 1.375rem; font-weight: 700; }
+.pane-top .ava.small, .pane-top .duo { flex: none; width: 48px; height: 48px; }
+.pane-top .duo .tiny { width: 26px; }
+.for { font-weight: 400; color: var(--ink-2); }
 .pane-foot { position: sticky; bottom: 0; margin-top: auto; padding: 4px 12px; border-top: 1px solid var(--line); background: #fff; }
 .pane-foot a { display: flex; align-items: center; gap: 10px; min-height: 48px; color: var(--ink); font-weight: 600; text-decoration: none; }
 .pane-foot a:hover, .pane-foot [aria-current="page"] { text-decoration: underline; }
@@ -575,9 +594,7 @@ form .actions { margin-top: 20px; }
 .event.due { border-color: var(--ink); }
 .event .btn { width: 100%; margin-top: 12px; }
 .chat { display: flex; flex-direction: column; }
-.chat-head { display: flex; align-items: center; gap: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
-.chat-head h1 { font-size: 1.375rem; }
-.chat-head .ava { width: 48px; }
+.chat .pane-top { margin: 0; }
 .talk { padding: 14px 0 20px; }
 .chat-links { display: flex; flex-wrap: wrap; gap: 0 24px; }
 .chat-links p { margin: 0; }
@@ -586,8 +603,9 @@ form .actions { margin-top: 20px; }
 .rec-note { margin-top: 16px; padding: 14px 18px; border-radius: 16px; background: var(--wash); }
 @media (min-width: 900px) {
   .chat { height: 100%; }
-  .chat-head, .talk, .chat-foot { padding-left: 40px; }
-  .chat-head { padding-top: 16px; }
+  .talk, .chat-foot { padding-left: 40px; }
+  .pane-main .pane-top { position: sticky; top: -24px; z-index: 3; min-height: 84px; margin: -24px 0 24px -40px; padding: 14px 0 14px 40px; background: #fff; }
+  .pane-main .chat .pane-top { position: static; margin: 0; }
   .talk { flex: 1; min-height: 0; overflow-y: auto; padding-right: 16px; }
   .chat-foot { padding-bottom: 8px; }
 }
@@ -703,6 +721,10 @@ td .btn { padding: 0 14px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .btn, .top-link { transition: background-color 0.12s; }
+  .pane-find { transition: clip-path 0.22s ease-out, opacity 0.12s, visibility 0.22s; }
+  /* Seen at once when it opens, since a hidden box cannot be typed in. */
+  .finding .pane-find { transition: clip-path 0.22s ease-out, opacity 0.12s; }
+  .pane-name { transition: opacity 0.12s; }
 }
 @media print {
   .top, .nav, .toast, .foot, .toc, .actions, .say, .bar, .chips { display: none; }

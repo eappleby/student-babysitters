@@ -199,8 +199,14 @@ Later that day:
   open, with a teal dot when not read. No tinted lines.
 * Bookings of a member's own student and of sitters they hire have to look
   different in one list. The first is the hiring parent's initial with the
-  student in the corner, Maya for Hannah Cole, or Hannah Cole alone when only
-  Maya's are listed. The second is the sitter, Zoe for you.
+  student in the corner (`bookingFace()`), and her name. The second is the sitter.
+  How it stands is one word after the name (`wordOf()`), Waiting or Accepted, and
+  nothing once it is done. No pills and no headings in the list: what waits comes
+  first, then what is ahead, then what is over.
+* The magnifying glass beside Bookings and Messages opens a box over the title,
+  and the list follows what is typed (`bindFind()`). The x or Escape closes it.
+* What is open has the same bar on top everywhere, `.pane-top`: a picture, a name
+  and a line under it. No sentence as a title.
 * What a pane has beside its list, like the calendar, is a quiet link at the foot
   of the left pane, never a button among the ones over the list.
 * A booking in a conversation is a small box among the messages when it was asked
