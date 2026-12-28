@@ -999,6 +999,8 @@ function readQuery(q, url) {
 /** The search bar: three parts that each open a panel, and a button. It edits S.q and goes to the results. */
 function searchBar() {
   const q = S.q;
+  const searched = queryString(q);
+  const done = '<button type="submit" class="btn primary">Done</button>';
   const seg = (key, label) => '<button type="button" class="seg" data-seg="' + key + '" aria-expanded="false" aria-controls="pop-' + key + '"><span>' + label + '</span><strong id="say-' + key + '"></strong></button>';
   const html = '<form class="bar" id="bar" role="search" aria-label="Find a sitter" novalidate>' +
     '<button type="button" class="bar-sum" id="bar-sum" aria-expanded="false" aria-controls="bar-in">' + icon("sitters") + '<span><strong id="sum-where"></strong><span id="sum-rest"></span></span></button>' +
@@ -1007,12 +1009,12 @@ function searchBar() {
     '<button type="submit" class="go">' + icon("sitters") + "<span>Search</span></button></div>" +
     '<div class="pop pop-where" id="pop-where" role="group" aria-label="Where" hidden>' +
     field("Street address", '<input type="text" name="where" maxlength="200" autocomplete="off" enterkeyhint="search" value="' + esc(q.where) + '">', "With a city and state, or a ZIP code.") +
-    (S.me.located ? '<div class="actions"><button type="button" class="btn" id="w-home">Home</button></div>' : "") + "</div>" +
+    '<div class="actions">' + (S.me.located ? '<button type="button" class="btn" id="w-home">Home</button>' : "") + done + "</div></div>" +
     '<div class="pop pop-when" id="pop-when" role="group" aria-label="When" hidden><div id="when-cal"></div><div class="row">' +
     field("Start", '<select name="start"><option value="">Any time</option>' + startOptions(q.start) + "</select>") +
     field("End", '<select name="end"><option value="">Any time</option>' + endOptions(q.end, q.start) + "</select>") +
-    '</div><div class="actions"><button type="button" class="linkish" id="when-clear">Clear</button></div></div>' +
-    '<div class="pop pop-who" id="pop-who" role="group" aria-label="Who" hidden><div id="who-steps"></div></div></form>';
+    '</div><div class="actions"><button type="button" class="linkish" id="when-clear">Clear</button>' + done + "</div></div>" +
+    '<div class="pop pop-who" id="pop-who" role="group" aria-label="Who" hidden><div id="who-steps"></div><div class="actions">' + done + "</div></div></form>";
   return {
     html,
     bind() {
@@ -1030,7 +1032,7 @@ function searchBar() {
       $("#bar-sum").addEventListener("click", () => {
         const open = bar.classList.toggle("open");
         $("#bar-sum").setAttribute("aria-expanded", open ? "true" : "false");
-        if (!open) shut();
+        if (!open) leave();
       });
       const shut = (refocus) => {
         for (const b of $$(".seg", bar)) {
@@ -1039,12 +1041,26 @@ function searchBar() {
         }
         for (const p of $$(".pop", bar)) p.hidden = true;
       };
+      const search = () => {
+        if (!!q.start !== !!q.end) return toast("Choose a start and an end.");
+        if (q.start && !hoursBetween(q.start, q.end)) return toast("The end has to be after the start.");
+        if (q.start && !q.day) return toast("Choose a date for those hours.");
+        shut();
+        go("/sitters" + queryString(q));
+      };
+      // Leaving an open panel searches for what was changed in it, as Done does.
+      const leave = () => {
+        if (!$(".seg[aria-expanded=true]", bar)) return;
+        shut();
+        if (queryString(q) !== searched) search();
+      };
       searchBar.shut = shut;
+      searchBar.leave = leave;
       searchBar.bar = bar;
       for (const b of $$(".seg", bar)) b.addEventListener("click", () => {
         const was = b.getAttribute("aria-expanded") === "true";
+        if (was) return leave();
         shut();
-        if (was) return;
         b.setAttribute("aria-expanded", "true");
         const pop = $("#pop-" + b.dataset.seg);
         pop.hidden = false;
@@ -1073,19 +1089,15 @@ function searchBar() {
 
       bar.addEventListener("submit", (e) => {
         e.preventDefault();
-        if (!!q.start !== !!q.end) return toast("Choose a start and an end.");
-        if (q.start && !hoursBetween(q.start, q.end)) return toast("The end has to be after the start.");
-        if (q.start && !q.day) return toast("Choose a date for those hours.");
-        shut();
-        go("/sitters" + queryString(q));
+        search();
       });
       say();
     },
   };
 }
-// A click anywhere else closes the open panel.
+// A click anywhere else closes the open panel, and searches unless it was on a link to somewhere else.
 document.addEventListener("click", (e) => {
-  if (searchBar.bar && searchBar.bar.isConnected && !e.composedPath().includes(searchBar.bar)) searchBar.shut();
+  if (searchBar.bar && searchBar.bar.isConnected && !e.composedPath().includes(searchBar.bar)) searchBar[e.target.closest && e.target.closest("a[href]") ? "shut" : "leave"]();
 });
 
 function noFilters() { return { level: "", grade: "", max: "", training: [], helps: [], school: "", known: false }; }
@@ -1689,7 +1701,7 @@ function kidsBox(box, zip, first, changed = () => {}) {
   const says = (k) => [k.grade === null ? "" : gradeName(k.grade), k.school ? k.school.name : ""].filter(Boolean).join(", ");
   const draw = () => {
     const kids = S.me.kids;
-    box.innerHTML = (kids.length ? '<ul class="people">' + kids.map((k) => "<li><span><strong>" + esc(k.name) + "</strong>, " + esc(ageOf(k)) + (says(k) ? '<span class="sub block-line">' + esc(says(k)) + "</span>" : "") + (k.usual ? "" : '<span class="sub block-line">Does not usually need a sitter</span>') +
+    box.innerHTML = (kids.length ? '<ul class="people">' + kids.map((k) => "<li><span><strong>" + esc(k.name) + "</strong>, " + esc(ageOf(k)) + (says(k) ? '<span class="sub block-line">' + esc(says(k)) + "</span>" : "") +
       '</span><span class="kid-does"><button type="button" class="linkish" data-kid="' + esc(k.id) + '">Edit<span class="sr"> ' + esc(k.name) + '</span></button><button type="button" class="linkish" data-drop-kid="' + esc(k.id) + '">Remove<span class="sr"> ' + esc(k.name) + "</span></button></span></li>").join("") + "</ul>" : "") +
       (!zip() ? '<p class="note">' + first + "</p>" : kids.length < 8 ? '<div class="actions block-s"><button type="button" class="btn" id="add-kid">Add a kid</button></div>' : "");
     const done = () => { draw(); changed(); };

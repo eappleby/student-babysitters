@@ -228,6 +228,14 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   if ((await page.$$eval("#bar select[name=end] option", (o) => o.map((e) => e.value)))[1] !== "18:30") problems.push(size + ": an end is offered that is not after the start");
   await page.selectOption("#bar select[name=end]", "21:30");
   await check("search-when");
+  // Done searches, and so does a click outside an open panel.
+  const searches = async (by, part) => { await page.$eval("#bar", (b) => { b.dataset.old = "1"; }); await by(); await page.waitForSelector("#bar:not([data-old])"); if (!page.url().includes(part)) problems.push(size + ": the search left out " + part); };
+  await searches(() => page.click("#pop-when [type=submit]"), "day=" + day);
+  await part("when");
+  await page.selectOption("#bar select[name=end]", "21:00");
+  await searches(() => page.mouse.click(5, 100), "end=21%3A00");
+  await part("when");
+  await page.selectOption("#bar select[name=end]", "21:30");
   await part("who");
   await page.click('[data-step="preschool"][data-by="1"]');
   await page.click('[data-step="school"][data-by="1"]');
@@ -518,10 +526,14 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click("[data-view] >> text=Leo");
   await check("requests-filtered");
 
-  // A change to answer, seen by both parents, and taken back for the next size.
+  // A change to answer, seen by both parents, and taken back for the next size. The sitter's own parent may ask for any time, whatever day this runs.
   await as("priya@example.com");
   await open("/bookings");
   await page.click(".thread a:has(.mark.accepted) >> nth=0");
+  await page.waitForSelector("#move");
+  const changed = new URL(page.url()).pathname;
+  await as("dana@example.com");
+  await open(changed);
   await page.click("#move");
   await page.waitForSelector("dialog[open] [name=end]");
   await page.selectOption("dialog[open] [name=end]", "17:00");
@@ -529,15 +541,15 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click("dialog[open] button[type=submit]");
   await page.waitForSelector("[data-change]");
   await check("change-asked");
-  const changed = new URL(page.url()).pathname;
-  await as("dana@example.com");
+  await as("priya@example.com");
   await open(changed);
   await page.waitForSelector("[data-change='1']");
   await check("change-to-answer");
-  await as("priya@example.com");
+  await as("dana@example.com");
   await open(changed);
   await page.click("[data-change]");
   await page.waitForSelector("[data-change]", { state: "detached" });
+  await as("priya@example.com");
   await open("/notifications");
   await check("notifications");
   await page.click("[data-all]");

@@ -199,7 +199,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 48.
+See ADR 8 to ADR 49.
 
 ## Architecture
 
@@ -414,7 +414,8 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
 
 * The look follows Airbnb, as Evan asked: white, thin lines, a lot of
   room. The search bar has three parts, Where, When and Who, each opening
-  a panel under it. Then a row of filter chips, then tiles.
+  a panel under it. Done, or leaving a panel with something changed, searches.
+  Then a row of filter chips, then tiles.
 * The top is the name, a heart for Saved, a calendar for Bookings, a speech bubble for Messages
   with the number new, and the member's picture, which opens their menu.
   `drawNav()` builds it. While the menu is open `main` is inert. There is
@@ -526,7 +527,9 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   foot in `letter()`. One that goes out to people who unsubscribed is in
   `ALWAYS` in `_mail.js`, which is only for what changes a booking or an
   account they have, and one that promotes the site to people with no account
-  is in `promotes()` (ADR 47). Emails and
+  is in `promotes()` (ADR 47). `page()` lays every
+  email out from a title, lines and lists of facts, so nothing writes its own
+  HTML (ADR 49). Emails and
   pages say booking, never sit, but for the count of past sits on a sitter's
   tile and page.
 * **Whether a sit is over is `sbs_over()`**, by the clock where it is

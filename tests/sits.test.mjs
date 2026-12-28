@@ -71,7 +71,7 @@ test("a change to an accepted sit waits for the other parent", async () => {
   assert.equal((await ok(priya, "change_request", { id, day, start: "13:30", end: "15:30" })).asked, true, "its own time does not stand in its way");
   assert.deepEqual([(await seen(dana)).start, (await seen(dana)).change.mine, (await seen(priya)).change.mine], ["13:00", false, true]);
   assert.equal((await ok(dana, "requests")).requests.find((r) => r.id === id).change, "theirs");
-  assert.match(w.outbox.at(-1).plain, /1 PM to 3 PM\nNew: .*1:30 PM to 3:30 PM/);
+  assert.match(w.outbox.at(-1).plain, /1 PM to 3 PM\nNew: .*\n1:30 PM to 3:30 PM/);
   await no(priya, "answer_change", { id, accept: true }, "not_found");
   await no(marcus, "answer_change", { id, accept: true }, "not_found");
   await ok(dana, "answer_change", { id, accept: true });
@@ -94,7 +94,7 @@ test("sits that repeat are one request, one conversation and one answer", async 
   const day = saturday();
   await ok(dana, "set_days", { id: leo, from: plus(day, 7), to: plus(day, 7), mode: "off" });
   const sent = await ok(priya, "send_request", { sitter_id: leo, day, start: "12:00", end: "15:00", who: { school: 1 }, repeat: "4", note: "Every Saturday?" });
-  assert.match(w.outbox.at(-1).plain, /12 PM to 3 PM, and 2 more dates\./);
+  assert.match(w.outbox.at(-1).plain, /, and 2 more dates\nTime: 12 PM to 3 PM/);
   assert.deepEqual(sent.skipped, [plus(day, 7)]);
   assert.equal(w.outbox.length, 1, "one email");
   const line = async (b) => (await ok(b, "requests")).requests.filter((r) => r.day >= day);
@@ -248,18 +248,19 @@ test("a deleted account leaves nothing behind but the report about it", async ()
 });
 
 test("each email says when, and what is asked", async () => {
-  const { letter } = await import("../functions/_mail.js");
+  const { letter, plainOf } = await import("../functions/_mail.js");
   const text = (m) => letter({ SUPERADMIN_EMAILS: "evan@example.com" }, "https://x.test", { to: "p+1@example.com", from: "Priya Shah", sitter: "Leo", id: "rqst_1", school: "Lincoln Middle School",
     day: "2027-01-09", start: "18:00", end: "21:30", ...m }).html;
-  assert.match(text({ kind: "request", more: 1 }), /hire Leo to babysit on Saturday, January 9, 6 PM to 9:30 PM, and 1 more date\./);
-  assert.match(text({ kind: "change", change: { day: "2027-01-10", start: "17:00", end: "20:00", until: "2027-01-08 16:00" } }), /Old: Saturday, January 9, 6 PM to 9:30 PM<br>New: Sunday, January 10, 5 PM to 8 PM.*Accept by Friday, January 8, 4 PM, or the booking is canceled\./);
+  const plain = (m) => plainOf(text(m));
+  assert.match(plain({ kind: "request", more: 1 }), /Priya Shah would like to hire Leo\n\nDate: Saturday, January 9, and 1 more date\nTime: 6 PM to 9:30 PM\n/);
+  assert.match(plain({ kind: "change", change: { day: "2027-01-10", start: "17:00", end: "20:00", until: "2027-01-08 16:00" } }), /Old: Saturday, January 9\n6 PM to 9:30 PM\nNew: Sunday, January 10\n5 PM to 8 PM\n\nAccept by Friday, January 8, 4 PM, or the booking is canceled\./);
   assert.match(text({ kind: "changed", asked: true }), /changed their request/);
   for (const kind of ["invite", "partner"]) assert.match(text({ kind }), /\/login#email=p%2B1%40example\.com"/, kind + " fills in the address");
   assert.match(text({ kind: "referral", joins: true }), /refer#email=/);
   assert.doesNotMatch(text({ kind: "referral" }), /#email/);
-  const sum = text({ kind: "digest", period: "weekly", new: { waiting: 1, booked: 2, reports: 0 }, open: { waiting: 3 }, who: [{ name: "Nina <b>New", school: null }] });
-  for (const says of ["The past week", "1 parent joined the waitlist<br>2 bookings accepted<", "Nina bNew", "3 parents to approve", "Email settings"]) assert.ok(sum.includes(says), says);
-  });
+  const sum = plain({ kind: "digest", period: "weekly", new: { waiting: 1, booked: 2, reports: 0 }, open: { waiting: 3 }, who: [{ name: "Nina <b>New", school: null }] });
+  for (const says of ["The past week", "Joined the waitlist: 1\nBookings accepted: 2\n", "Nina bNew: No school yet", "Parents to approve: 3", "Email settings"]) assert.ok(sum.includes(says), says);
+});
 
 test("a request for several dates is answered though the first has passed or is taken", async () => {
   const { w, dana, priya, hannah, leo, ok, no } = await scene();
@@ -272,7 +273,7 @@ test("a request for several dates is answered though the first has passed or is 
   await ok(dana, "decide_request", { id: many.id, accept: true });
   const dates = (await ok(priya, "request", { id: many.id })).request.dates.map((x) => x.status);
   assert.deepEqual(dates, ["declined", "accepted", "accepted"]);
-  assert.match(w.outbox.at(-1).plain, /and 1 more date\./);
+  assert.match(w.outbox.at(-1).plain, /and 1 more date\n/);
   // Passed: the line and the page are the next one's.
   const late = await ask(priya, plus(day, 28), "3");
   await w.db.query("update requests set day = current_date - 2 where id = $1", [late.id]);
@@ -358,7 +359,7 @@ test("a sitter's page removed or an account suspended calls off what is ahead an
   const d = (await dana.get("/auth/me")).data.me.id;
   assert.equal((await evan.api("admin_set_account", { id: d, status: "suspended" })).status, 200);
   assert.deepEqual(w.outbox.map((m) => m.to), ["priya@example.com"]);
-  assert.match(w.outbox[0].plain, /or on any of the other dates\./);
+  assert.match(w.outbox[0].plain, /The other dates are canceled too\./);
   const line = (await ok(priya, "requests")).requests.find((r) => r.id === id);
   assert.deepEqual([line.status, line.unread], ["canceled", true]);
   assert.equal((await priya.api("send_message", { account_id: d, body: "Hello?" })).data.reason, "closed");
@@ -909,9 +910,9 @@ test("the emails about a reminder, a review, a referral, a school and a report s
   await ok(priya, "report", { sitter_id: leo, reason: "Late" });
   const [about, student] = w.outbox;
   assert.equal(about.subject, "Dana Rivera reported a concern about Priya Shah");
-  assert.match(about.plain, /Booking: Leo for Priya Shah: \S+\n\w+day, .*12 PM to 3 PM\nNot answered yet\nLeo's parent: Dana Rivera/);
+  assert.match(about.plain, /Booking: Leo for Priya Shah: \S+\nDate: \w+day, .*\nTime: 12 PM to 3 PM\nStatus: Not answered yet\nLeo's parent: Dana Rivera/);
   assert.ok(about.html.includes("/members/" + p) && about.html.includes("/members/" + d));
   assert.doesNotMatch(about.html, /Secret|odd/, "not where it is, nor what was written");
   assert.equal(student.subject, "Priya Shah reported a concern about Leo");
-  assert.match(student.plain, /Parent: Dana Rivera/);
+  assert.match(student.plain, /About: Leo.*\nLeo's parent: Dana Rivera/);
 });

@@ -246,6 +246,7 @@ form .actions { margin-top: 20px; }
 .pop-when { left: 50%; transform: translateX(-50%); }
 .pop-who { right: 0; }
 .pop .actions { margin-top: 16px; }
+.pop .actions .primary { margin-left: auto; }
 .pop .row { margin-top: 16px; }
 .step { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .step:last-child { border-bottom: 0; }
