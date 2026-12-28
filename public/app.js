@@ -91,7 +91,8 @@ const ICON = {
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   // The handshake is Lucide's (ISC license).
   handshake: '<path d="m11 17 2 2a1 1 0 1 0 3-3"/><path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4"/><path d="m21 3 1 11h-2"/><path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3"/><path d="M3 4h8"/>',
-  // So are the thumbs.
+  // So are the pencil and the thumbs.
+  pencil: '<path d="M21.17 6.81a1 1 0 0 0-3.98-3.98L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/>',
   up: '<path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/>',
   down: '<path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/>',
   schoolhouse: '<path d="M2 21h20M4 21V12l8-5 8 5v9M10 21v-5h4v5M12 7V2h4v3h-4"/>',
@@ -1565,13 +1566,11 @@ async function sitterPage(id, then) {
         : '<p class="sub">Nobody yet.</p>') +
       (s.dropped ? '<p class="sub small block-s">' + plural(s.dropped, "referral", "referrals") + " removed by " + esc(parentOf(s.first_name, s.parent_is)) + "</p>" : "") +
       (s.mine ? (s.draft || !isShown(s) ? "" : '<p class="block"><button type="button" class="btn" id="ask-ref">Ask for a referral</button></p>')
-        : s.may_refer ? '<p class="block"><button type="button" class="btn" id="rec">' + (mineRec ? "Change your referral" : "Write a referral") + "</button></p>" : "") + "</section>" +
+        : "") + "</section>" +
       (s.mine ? "" : reportButton({ sitter_id: s.id })) + "</div></div>",
     bind() {
       const cal = calendar($("#cal"), { picked: pick.day, months: 4, state, onPick: (day) => setDay(day, true) });
       if ($("#to-refs")) $("#to-refs").addEventListener("click", () => { $("#refs").scrollIntoView(); $("#refs h2").focus({ preventScroll: true }); });
-      const rec = $("#rec");
-      if (rec) rec.addEventListener("click", () => recommendDialog(s, mineRec));
       const share = $("#share");
       if (share) share.addEventListener("click", () => orToast(shareDialog(s)));
       const askRef = $("#ask-ref");
@@ -1579,7 +1578,7 @@ async function sitterPage(id, then) {
       // Someone asked for a referral arrives with it open.
       if (then === "refer") {
         history.replaceState(null, "", BASE + "/sitters/" + id);
-        if (rec) recommendDialog(s, mineRec, true);
+        if (s.may_refer) recommendDialog(s, mineRec, true);
       }
       bindReport(main);
       for (const b of $$("[data-drop-rec]")) b.addEventListener("click", async () => {
@@ -2164,6 +2163,7 @@ async function bookingPage(asked) {
   const booked = r.status === "accepted";
   // What this is, in one line.
   const says = booked ? r.sitter + (over ? " babysat for " : " babysits for ") + (r.asked ? "you" : who) : r.asked ? "You asked for " + r.sitter : who + (answer ? " would like " + r.sitter + " to babysit" : " asked for " + r.sitter);
+  const rates = booked && r.asked && (over || !r.day || r.day <= today());
   /** One of the things to do with a booking: a picture and a word. */
   const tool = (pic, label, attrs, cls = "") => '<button type="button" class="btn tool' + cls + '" ' + attrs + ">" + icon(pic) + label + "</button>";
   const tools = (r.writable ? '<a class="btn tool" href="/messages/' + esc(r.other.id || r.other.key) + '">' + icon("messages") + 'Message<span class="sr"> ' + esc(who) + "</span></a>" : "");
@@ -2193,7 +2193,8 @@ async function bookingPage(asked) {
     fact("Parent at home", r.parent_home ? "Yes" : "No") + fact("Animals", r.pets ? esc(inWords(r.pets, PETS)) || "None" : "") + "</dl>" +
     (r.dates.length > 1 ? '<h3 class="block">All the dates</h3><ul class="people">' + r.dates.map((x) => "<li>" + (x.id === r.id ? "<strong>" + esc(fmtSpan(x)) + "</strong>" : '<a href="/bookings/' + esc(x.id) + '">' + esc(fmtSpan(x)) + "</a>") + "<span>" + wordOf({ ...x, asked: r.asked }).replace(DOT, "") + "</span></li>").join("") + "</ul>" : "") +
     "";
-  const doing = tools + (!over && (booked || (r.status === "sent" && r.asked)) ? (booked ? tool("bookings", "Add to calendar", 'id="ics"') : "") +
+  // A parent who hired says what others read about the student here, not on the student's page.
+  const doing = tools + (rates && (r.review || r.may_review) ? tool("pencil", r.review ? "Change your referral" : "Write a referral", 'id="review"') : "") + (!over && (booked || (r.status === "sent" && r.asked)) ? (booked ? tool("bookings", "Add to calendar", 'id="ics"') : "") +
       (r.sitter_id && (booked || r.dates.length < 2) ? tool("clock", "Change", 'id="move"') : "") +
       (r.change && !r.change.mine ? "" : tool("close", "Cancel", 'data-do="cancel"', " danger")) +
       (ahead.length > 1 && booked ? tool("close", "Cancel all " + ahead.length, 'data-do="cancel_all"', " danger") : "") : "");
@@ -2204,7 +2205,6 @@ async function bookingPage(asked) {
     (knows ? '<dl class="facts">' + knows + "</dl>" : '<p class="sub block-s">' + (r.asked ? "Emergency contacts, wifi and bedtime." : esc(who) + " has not added anything yet.") + "</p>") +
     (editing ? '<div class="actions block-s"><a class="btn" href="/house">' + (knows ? "Change" : "Add") + ' house info</a></div><p class="sub small block-s">' + esc(capital(who)) + " sees this and the address from when they accept until the day after the booking.</p>"
       : knows && booked ? '<div class="actions block-s"><button type="button" class="btn" id="share-sit">Share with ' + esc(r.sitter) + "</button></div>" : "");
-  const rates = booked && r.asked && (over || !r.day || r.day <= today());
   // An email's Yes or No arrives with that answer picked, for the parent to save.
   const again = { yes: true, no: false }[new URLSearchParams(location.search).get("again")];
   const hire = r.hire_again === null && again !== undefined ? again : r.hire_again;
@@ -2257,6 +2257,8 @@ async function bookingPage(asked) {
           else { await navigator.clipboard.writeText(text); toast("Copied"); }
         } catch (x) { if (!x || x.name !== "AbortError") toast("That could not be shared."); }
       });
+      const about = { id: r.sitter_id, first_name: r.sitter };
+      if ($("#review")) $("#review").addEventListener("click", () => recommendDialog(about, r.review));
       const fb = $("#feedback");
       if (again !== undefined) {
         history.replaceState(null, "", location.pathname);
@@ -2269,7 +2271,7 @@ async function bookingPage(asked) {
         await api("feedback", { id, hire_again: v.hire_again === "true" });
         toast("Saved");
         // Whoever would hire them again is asked for the words other parents read.
-        if (v.hire_again === "true" && r.may_review) recommendDialog({ id: r.sitter_id, first_name: r.sitter }, null);
+        if (v.hire_again === "true" && r.may_review) recommendDialog(about, null);
       });
       bindReport(main);
     },
@@ -3261,11 +3263,11 @@ async function invitationsPage() {
 // What each kind of activity with a parent is called on their page, with its picture.
 const DID = { says: ["known_mark", "Says they know you"], said: ["known_mark", "You said you know them"], invited: ["envelope", "You invited them"], invited_by: ["envelope", "Invited you"], here: ["people", "Joined from your invitation"],
   joined: ["people", "Joined from the link of"], referral: ["messages", "Wrote a referral for"], referred: ["messages", "You wrote a referral for"], ask: ["messages", "Asked you for a referral for"], asked: ["messages", "You asked for a referral for"] };
-/** One line of it. A booking looks as it does on Bookings, and one about a student leads to their page. */
+/** One line of it. A booking looks as it does on Bookings, and one about a student leads to their page, with the member's own referral open to change. */
 function didRow(x, m) {
   const b = x.booking;
   const [pic, says] = DID[x.kind] || [];
-  const to = b ? "/bookings/" + b.id : x.sitter ? "/sitters/" + x.sitter.id : "";
+  const to = b ? "/bookings/" + b.id : x.sitter ? "/sitters/" + x.sitter.id + (x.kind === "referred" ? "/refer" : "") : "";
   const inner = (b ? bookingFace({ ...b, other: m }) : '<span class="ava all">' + icon(pic) + "</span>") + "<span><strong>" + esc(b ? capital(b.sitter) : says + (x.sitter ? " " + x.sitter.name : "")) + "</strong><span>" + (b ? whenOf(b) + wordOf(b) : esc(fmtSent(x.at))) + "</span></span>";
   return "<li>" + (to ? '<a class="hire" href="' + esc(to) + '">' + inner + "</a>" : '<span class="hire">' + inner + "</span>") + "</li>";
 }

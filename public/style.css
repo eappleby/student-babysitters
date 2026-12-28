@@ -615,10 +615,10 @@ a.find { margin: 0 -12px 0 auto; }
 .tool .icon { width: 20px; height: 20px; }
 .tools { margin: 20px 0; }
 .pane-top + .tools { margin-top: 0; }
-/* The booking and the house info, side by side where there is room. */
-.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 20px; align-items: start; }
+/* The booking and the house info, one under the other, with their answers in line. */
+.pair { display: grid; gap: 20px; }
 .pair > .boxed { min-width: 0; padding: 18px 20px 20px; }
-.pair .facts { margin-top: 14px; }
+.pair .facts { margin-top: 14px; grid-template-columns: clamp(104px, 30vw, 186px) minmax(0, 1fr); }
 .pair dd { overflow-wrap: anywhere; }
 .whole { white-space: nowrap; }
 .went { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-bottom: 20px; padding: 14px 20px; }

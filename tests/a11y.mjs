@@ -410,10 +410,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click('#pets [data-step="cat"][data-by="1"]');
   await check("sitter-request");
   await page.keyboard.press("Escape");
-  await page.click("#rec");
-  await page.waitForSelector("dialog[open]");
-  await check("sitter-recommend");
-  await page.keyboard.press("Escape");
+  if (await page.$("#refs button")) problems.push(size + ": a referral is written on the sitter's page");
   // Leah asked Priya for a referral for Nora.
   await open("/notifications");
   if (size === "phone" || (await page.$(".thread a >> text=asked you for a referral"))) {
@@ -458,6 +455,10 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.waitForSelector("#feedback [value=true]:checked");
   if (new URL(page.url()).search) problems.push(size + ": the answer from an email stays in the address");
   await check("booking-past");
+  await page.click("#review");
+  await page.waitForSelector("dialog[open]");
+  await check("booking-referral");
+  await page.keyboard.press("Escape");
   if (await page.$("[data-do=cancel]")) problems.push(size + ": a past sit can be canceled");
   await open("/parents/invitations");
   await check("invites");

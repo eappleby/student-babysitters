@@ -313,6 +313,7 @@ const HANDLE = {
       blocked: blocked.has(who.other.id), writable: ["sent", "accepted"].includes(r.status) && !blocked.has(who.other.id), change: r.change ? { mine: r.change.by === ME, day: r.change.day, start: r.change.start, end: r.change.end, until: r.change.until } : null,
       tie: { ...(hidden(r) ? NO_TIE : tieOf(other(r))), says: r.from !== ME && saying().includes(other(r)) }, area: "Fairview, NY", sit: r.day && (r.from === ME || r.status === "accepted") ? { address: r.address, house: copy(r.from === ME ? { ...house, kids: kidsSay(r) } : THEIRS) } : null, stranger: !!r.stranger, with_adult: !!r.with_adult, usual: r.to === ME && r.status === "sent" ? !!free(r.sitter, r.day, r.start, r.end, r) : null,
       about: r.to === ME ? { since: r.from.since, canceled: 0, hired: requests.filter((x) => x.from === r.from && x.status === "accepted" && isOver(x)).length, schools: ME.schools.filter((x) => r.from.schools.includes(x)).map((x) => x.name) } : null, dates: r.series ? together(r).map((x) => ({ id: x.id, day: x.day, start: x.start, end: x.end, status: x.status })) : [], parent_is: r.sitter && who.asked && sees(r.sitter) ? r.sitter.parent_is : null, hire_again: r.hire_again, parent_home: r.parent_home,
+      review: r.from === ME && r.sitter ? copy(r.sitter.recs.filter((x) => x.author === ME).map((x) => ({ relation: x.relation, note: x.note }))[0] || null) : null,
       may_review: r.from === ME && !!r.sitter && !r.sitter.recs.some((x) => x.author === ME) } };
   },
   send_request(p) {

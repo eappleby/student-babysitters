@@ -444,6 +444,21 @@ test("a sit that has just ended is not undone by a block", async () => {
   assert.equal((await ok(priya, "request", { id })).request.status, "accepted");
 });
 
+test("the parent who hired has their own referral on the booking, and the other parent does not", async () => {
+  const { w, dana, priya, leo, ok } = await scene();
+  const { id } = await ok(priya, "send_request", { sitter_id: leo, day: saturday(), start: "12:00", end: "15:00", who: { school: 1 } });
+  await ok(dana, "decide_request", { id, accept: true });
+  await w.db.query("update requests set day = current_date - 2 where id = $1", [id]);
+  const seen = async (b) => { const { review, may_review } = (await ok(b, "request", { id })).request; return { review, may_review }; };
+  await ok(priya, "unrecommend", { sitter_id: leo });
+  assert.deepEqual(await seen(priya), { review: null, may_review: true });
+  await ok(priya, "recommend", { sitter_id: leo, relation: "hired", note: "Great with ours." });
+  assert.deepEqual(await seen(priya), { review: { relation: "hired", note: "Great with ours." }, may_review: false });
+  assert.equal((await seen(dana)).review, null);
+  await ok(priya, "unrecommend", { sitter_id: leo });
+  assert.deepEqual(await seen(priya), { review: null, may_review: true });
+});
+
 test("a family's own second parent is not asked for a referral, and another's is asked once", async () => {
   const { w, dana, priya, leo, ok, no } = await scene();
   await w.db.query("delete from referral_asks");
