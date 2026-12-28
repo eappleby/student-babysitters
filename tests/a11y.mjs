@@ -598,21 +598,21 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.waitForSelector("#cal .day");
   await check("availability");
   await page.click("#cal .day:not([disabled])");
-  await page.waitForSelector("#set");
   await page.click('#set .picks label:has-text("Other hours")');
   await check("availability-day");
   await page.click("#unset");
-  await page.click("[data-move='1']");
-  await page.click("[data-move='1']");
-  await page.click("#cal .day >> nth=4");
+  // Typed dates show on the calendar, and a last one picked there keeps what was chosen.
+  const typed = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 8) + "05";
+  await page.fill("#set [name=from]", typed);
   await page.click('#set .picks label:has-text("Not free")');
-  await page.click("#cal .day >> nth=20");
+  if (!(await page.$('#cal [data-day="' + typed + '"][aria-pressed=true]'))) problems.push(size + ": a typed date does not show on the calendar");
+  await page.click('#cal [data-day="' + typed.slice(0, 8) + '21"]');
   if (!(await page.$("#set input[value=off]:checked"))) problems.push(size + ": a last date loses what was chosen for the first");
   await page.uncheck('#set input[value="d0"]');
   await page.uncheck('#set input[value="d6"]');
   await check("availability-range");
   await page.click("#set button[type=submit]");
-  await page.waitForSelector("#set", { state: "detached" });
+  await page.waitForSelector("[data-usual] >> nth=1");
   await check("availability-set");
   // Dana asks for a referral and shares Leo's link.
   await open("/family");

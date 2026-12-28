@@ -97,6 +97,7 @@ const ICON = {
   minus: '<path d="M6 12h12"/>',
   plus: '<path d="M6 12h12M12 6v12"/>',
   left: '<path d="m14.5 6-6 6 6 6"/>',
+  envelope: '<rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="m4.5 7.5 7.5 6 7.5-6"/>',
   back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
   right: '<path d="m9.5 6 6 6-6 6"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
@@ -795,7 +796,13 @@ function calendar(box, { picked = "", months = 12, state, onPick, from = "", sho
     if (focusDay) { const b = $('[data-day="' + focusDay + '"]', box); if (b) b.focus(); }
   }
   draw();
-  return { set(day) { picked = end = day; draw(); } };
+  // With a last date too, the month of the first is shown.
+  return { set(day, to) {
+    picked = day;
+    end = to || day;
+    if (to) shown = new Date(dateOf(day).getFullYear(), dateOf(day).getMonth(), 1);
+    draw();
+  } };
 }
 
 // What a sit may start and end at, as sbs_span_ok() has it.
@@ -2613,7 +2620,7 @@ async function dropSitter(s) {
 function newStudentPage() {
   return {
     title: "Add a student",
-    html: backTo("/family", "My students", "alone") + '<div class="wizard">' + stepList(STEPS.map((x, i) => ({ label: x.label, on: i === 0, off: i > 0 }))) + '<div class="wizard-body"><p class="sub">Step 1 of ' + STEPS.length + "</p><h1>Who is babysitting?</h1>" +
+    html: studentHead() + '<div class="wizard">' + stepList(STEPS.map((x, i) => ({ label: x.label, on: i === 0, off: i > 0 }))) + '<div class="wizard-body"><p class="sub">Step 1 of ' + STEPS.length + "</p><h2>Who is babysitting?</h2>" +
       (S.me.home ? '<div class="block-s" id="new-student"></div>' : '<p class="note block-s"><a href="/account">Add your home address</a> first, to see the schools near you.</p>') + "</div></div>",
     bind() {
       if ($("#new-student")) kidForm($("#new-student"), null, myZip(), { babysits: true, done: (k) => go("/family/new?kid=" + k.id, true) });
@@ -2636,6 +2643,10 @@ function showStep() {
   const here = $('[aria-current="step"]');
   here.closest("ol").scrollLeft = here.offsetLeft - 20;
 }
+
+/** Over a page about one of the member's students: the way back, the picture, and the name, which opens the page others see. */
+const studentHead = (s, before = "", after = "", more = "") => '<div class="head"><div class="who">' + backTo("/family", "My students") + (before || after ? avatar(s, "small") : "") + "<h1>" +
+  (before || after ? (before ? before + " " : "") + '<a href="/sitters/' + esc(s.id) + '">' + esc(s.first_name) + "</a>" + (after ? " " + after : "") : "Add a student") + "</h1></div>" + more + "</div>";
 
 async function sitterFormPage(id, key) {
   const joining = S.joining;
@@ -2677,8 +2688,8 @@ async function sitterFormPage(id, key) {
   const count = joining ? v.first_name + ", step " : "Step ";
   return {
     title: v.draft ? "Add a student" : "Edit " + v.first_name,
-    html: (joining ? "" : backTo("/family", "My students", "alone")) + '<div class="wizard">' + stepList(list) + (v.draft ? "" : '<div class="wizard-drop"><button type="button" class="btn danger" id="drop">Remove ' + esc(v.first_name) + "'s page</button></div>") +
-      '<form id="step" novalidate>' + (v.draft ? '<p class="sub">' + esc(count + (at + 1) + " of " + STEPS.length + (next ? ". " + next.kid.name + " is next." : "")) + "</p>" : "") + "<h1>" + esc(step.title(v.first_name)) + '</h1><div class="block-s">' + step.html(v) + "</div>" +
+    html: (joining ? "" : studentHead(v, v.draft ? "" : "Edit")) + '<div class="wizard">' + stepList(list) + (v.draft ? "" : '<div class="wizard-drop"><button type="button" class="btn danger" id="drop">Remove ' + esc(v.first_name) + "'s page</button></div>") +
+      '<form id="step" novalidate>' + (v.draft ? '<p class="sub">' + esc(count + (at + 1) + " of " + STEPS.length + (next ? ". " + next.kid.name + " is next." : "")) + "</p>" : "") + (joining ? "<h1>" : "<h2>") + esc(step.title(v.first_name)) + (joining ? "</h1>" : "</h2>") + '<div class="block-s">' + step.html(v) + "</div>" +
       (last && v.draft && todo.length ? '<div class="note block"><strong>Not filled in yet</strong><div class="actions">' + todo.map((x) => '<button type="button" class="btn" data-to="' + link(STEPS.indexOf(x)) + '">' + x.label + "</button>").join("") + "</div></div>" : "") +
       '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions wizard-foot">' +
       (v.draft && before ? '<button type="button" class="btn" data-to="' + before + '">Back</button>' : "") +
@@ -2932,48 +2943,71 @@ async function availabilityPage(id) {
   const when = (x) => (x.from === x.to ? fmtDay(x.from) : fmtDay(x.from) + " to " + fmtDay(x.to) + (!x.some ? "" : ", " + ({ 12345: "weekdays", "06": "weekends" }[x.days.join("")] || x.days.map((d) => DAYS[d]).join(", "))));
   // The month last worked in is kept while the page is drawn again after a save.
   const shows = S.free && S.free.id === id ? S.free.day : "";
-  const blank = '<p class="sub">Select a date, or a first and a last date.</p>';
+  const dateBox = (label, name) => field(label, '<input type="date" name="' + name + '" min="' + today() + '" max="' + addDays(today(), 365) + '">');
   return {
     title: s.first_name + "'s availability",
-    html: '<div class="head"><div class="who">' + backTo("/family", "My students") + "<h1>When " + esc(s.first_name) + ' is free</h1></div><a class="btn" href="/family/' + esc(id) + '/edit/hours">Usual hours</a></div>' +
-      '<div class="split"><section><div id="cal" class="cal-wide cal-low"></div><div id="dates" class="block-s">' + blank + "</div></section>" +
-      (changed.length ? '<section><h2>Dates you changed</h2><ul class="people block-s">' + changed.map((x, i) => "<li><span>" + esc(when(x)) + '<span class="sub block-line">' + (x.off ? "Not free" : esc(span([x.start, x.end]))) + "</span></span>" +
+    html: studentHead(s, "", "Availability", '<a class="btn" href="/family/' + esc(id) + '/edit/hours">Usual hours</a>') +
+      '<div class="split"><div id="cal" class="cal-wide cal-low"></div><div><form id="set" novalidate><div class="row">' + dateBox("First date", "from") + dateBox("Last date", "to") + "</div>" +
+      picks("Hours", "mode", [["week", "Usual"], ["off", "Not free"], ["hours", "Other hours"]], "week") +
+      '<div class="row block-s" id="set-hours" hidden>' + field("Start", '<select name="start">' + startOptions("16:00") + "</select>") + field("End", '<select name="end">' + endOptions("20:00", "16:00") + "</select>") + "</div>" +
+      '<div id="set-days" hidden>' + checks("Days", "days", Object.fromEntries([1, 2, 3, 4, 5, 6, 0].map((n) => ["d" + n, DAYS[n]])), ["d0", "d1", "d2", "d3", "d4", "d5", "d6"], "inline") + "</div>" +
+      '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Save</button><button type="button" class="btn" id="unset" hidden>Clear</button></div></form>' +
+      (changed.length ? '<section class="block"><h2>Dates you changed</h2><ul class="people block-s">' + changed.map((x, i) => "<li><span>" + esc(when(x)) + '<span class="sub block-line">' + (x.off ? "Not free" : esc(span([x.start, x.end]))) + "</span></span>" +
         '<button type="button" class="btn" data-usual="' + i + '">Back to usual<span class="sr">, ' + esc(when(x)) + "</span></button></li>").join("") + "</ul></section>" : "") +
-      "</div>",
+      "</div></div>",
     bind() {
-      let begun = "";
-      let kept = null;
+      const form = $("#set");
+      const el = form.elements;
       const save = async (body, day) => { await api("set_days", { id, ...body }); S.free = { id, day }; toast("Saved"); render(); };
+      // The hours chosen stay whichever dates are picked after. Until some are, they are those of the first date.
+      let chosen = false;
+      /** The days of the week in the dates picked. Only three or more have to be told apart. */
+      const daysIn = () => { const on = new Set(); for (let d = el.from.value, k = 0; d && d <= el.to.value && k < 7; d = addDays(d, 1), k++) on.add(dateOf(d).getDay()); return on.size > 2 ? [...on] : []; };
+      const draw = () => {
+        const { value: from } = el.from;
+        const u = from && from === el.to.value ? usual(from) : null;
+        $('[name=mode][value=week] + span', form).textContent = from && from === el.to.value ? "Usual, " + (u ? span(u) : "not free") : "Usual";
+        $("#set-hours").hidden = el.mode.value !== "hours";
+        const on = daysIn();
+        $("#set-days").hidden = !on.length;
+        for (const b of $$("[name=days]", form)) b.closest("label").hidden = !on.includes(Number(b.value.slice(1)));
+        $("#unset").hidden = !from;
+      };
+      const pick = (from, to) => {
+        el.from.value = from;
+        el.to.value = to;
+        if (!chosen && from) {
+          const x = days.get(from);
+          const w = windowOf(from) || ["16:00", "20:00"];
+          el.mode.value = x ? (x.off ? "off" : "hours") : "week";
+          el.start.innerHTML = startOptions(w[0]);
+          el.end.innerHTML = endOptions(w[1], w[0]);
+        }
+        draw();
+      };
       const cal = calendar($("#cal"), {
         range: true, shows,
         state: (day) => { const w = windowOf(day); return { open: true, struck: !w, dot: days.has(day),
           says: (w ? span(w) : "not free") + (days.has(day) ? ", changed for this date" : "") + (booked.has(day) ? ", booked" : "") }; },
-        onPick: (from, to) => {
-          // What was chosen for the first date stays when a last one is added.
-          if (from !== begun) kept = null;
-          begun = from;
-          const one = from === to;
-          const x = days.get(from);
-          const u = usual(from);
-          const w = kept || { mode: x ? (x.off ? "off" : "hours") : "week", start: (windowOf(from) || ["16:00"])[0], end: (windowOf(from) || ["", "20:00"])[1] };
-          const on = [1, 2, 3, 4, 5, 6, 0].filter((n) => { for (let d = from, k = 0; d <= to && k < 7; d = addDays(d, 1), k++) if (dateOf(d).getDay() === n) return true; return false; });
-          $("#dates").innerHTML = '<form id="set" novalidate><h2>' + esc(fmtDate(from)) + (one ? "" : " to " + esc(fmtDate(to))) + "</h2>" +
-            picks("Hours", "mode", [["week", one ? "Usual, " + (u ? span(u) : "not free") : "Usual"], ["off", "Not free"], ["hours", "Other hours"]], w.mode) +
-            '<div class="row block-s" id="set-hours"' + (w.mode === "hours" ? "" : " hidden") + ">" + field("Start", '<select name="start">' + startOptions(w.start) + "</select>") + field("End", '<select name="end">' + endOptions(w.end, w.start) + "</select>") + "</div>" +
-            (on.length > 2 ? checks("Days", "days", Object.fromEntries(on.map((n) => ["d" + n, DAYS[n]])), on.map((n) => "d" + n), "inline") : "") +
-            '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Save</button><button type="button" class="btn" id="unset">Cancel</button></div></form>';
-          const form = $("#set");
-          form.addEventListener("change", () => {
-            const v = values(form);
-            kept = { mode: v.mode, start: v.start, end: v.end };
-            $("#set-hours").hidden = v.mode !== "hours";
-          });
-          $("#unset").addEventListener("click", () => { begun = ""; kept = null; cal.set(""); $("#dates").innerHTML = blank; });
-          onSubmit(form, async (v) => {
-            if (on.length > 2 && !v.days.length) throw new Error("Choose at least one day of the week.");
-            await save({ from, to, mode: v.mode, start: v.start, end: v.end, ...(on.length > 2 ? { days: v.days.map((d) => d.slice(1)) } : {}) }, from);
-          });
-        },
+        onPick: pick,
+      });
+      form.addEventListener("change", (e) => {
+        if (!["from", "to"].includes(e.target.name)) { if (["mode", "start", "end"].includes(e.target.name)) chosen = true; return draw(); }
+        // One date typed is both, until the other is.
+        const [a, b] = [el.from, el.to];
+        if (e.target === a && a.value && (!b.value || b.value < a.value)) b.value = a.value;
+        if (e.target === b && b.value && (!a.value || a.value > b.value)) a.value = b.value;
+        if (a.value && b.value && a.checkValidity() && b.checkValidity()) cal.set(a.value, b.value);
+        else cal.set("");
+        pick(a.value, b.value);
+      });
+      $("#unset").addEventListener("click", () => { chosen = false; el.mode.value = "week"; cal.set(""); pick("", ""); el.from.focus(); });
+      onSubmit(form, async (v) => {
+        if (!v.from || !v.to) throw new Error("Choose a date.");
+        const on = daysIn();
+        const some = v.days.map((d) => Number(d.slice(1))).filter((n) => on.includes(n));
+        if (on.length && !some.length) throw new Error("Choose at least one day of the week.");
+        await save({ from: v.from, to: v.to, mode: v.mode, start: v.start, end: v.end, ...(on.length ? { days: some.map(String) } : {}) }, v.from);
       });
       for (const b of $$("[data-usual]")) b.addEventListener("click", () => {
         const { from, to, days: on } = changed[b.dataset.usual];
@@ -3069,7 +3103,7 @@ async function welcomeParentsPage() {
   const [d, { says }] = await Promise.all([mayKnow(), api("classmates")]);
   d.people = says.map((p) => ({ ...p, says: true })).concat(d.people);
   const more = toSetUp().length > 0;
-  return afterAbout(3, "Which parents do you know?", knowText(), knowBox(d),
+  return afterAbout(3, "Which parents do you know?", knowText(), knowBox(d) + '<section class="block">' + knowElse() + "</section>",
     () => { bindKnowBox(); return async () => {
       // An invitation written and not sent is sent.
       const v = Object.fromEntries(new FormData($("#invite")));
@@ -3100,15 +3134,15 @@ const parentsHead = (on) => section(PARENTS, on);
 const knowText = () => "When you say you know a parent, they can see your full name" + (S.me.kids.some((k) => k.babysits) ? " and your students' pages" : "") + ". They can say they know you too. Once they do, you see any students of theirs who babysit.";
 const knowNote = () => '<p class="sub">' + knowText() + "</p>";
 
+const whyLine = (pic, says) => '<span class="why">' + icon(pic) + esc(says) + "</span>";
 /** Where the member may know a parent from: a grade of the member's own kid, a school, and how many parents both know. */
 function whyKnow(p) {
-  const line = (pic, says) => '<span class="why">' + icon(pic) + esc(says) + "</span>";
-  const common = p.common ? line("handshake", plural(p.common, "parent", "parents") + " in common") : "";
+  const common = p.common ? whyLine("handshake", plural(p.common, "parent", "parents") + " in common") : "";
   if (!p.why) return common;
   const c = p.tie.class[0];
   const mine = c ? S.me.kids.filter((k) => k.grade === c.grade && k.school && k.school.id === c.school_id).map((k) => k.name) : [];
   const says = p.why === "class" ? "Child in " + (mine.length ? mine.join(" and ") + "'s grade" : gradeName(p.grade)) + " at " + shortest(p.at) : p.at;
-  return line("schoolhouse", says) + common;
+  return whyLine("schoolhouse", says) + common;
 }
 
 async function parentsPage() {
@@ -3116,7 +3150,7 @@ async function parentsPage() {
   const HOW = { invited: "You invited them", invited_by: "Invited you" };
   return {
     title: PARENTS,
-    html: parentsHead("/parents") + '<div class="narrow">' + (known.length ? knowNote() + '<ul class="people block-s">' + known.map((p) => knowRow({ ...p, tie: { known: true, tapped: p.tapped } }, HOW[p.how])).join("") + "</ul>"
+    html: parentsHead("/parents") + '<div class="narrow">' + (known.length ? knowNote() + '<ul class="people block-s">' + known.map((p) => knowRow({ ...p, tie: { ...p.tie, known: true, tapped: p.tapped } }, (HOW[p.how] ? whyLine("envelope", HOW[p.how]) : "") + whyKnow(p))).join("") + "</ul>"
       : '<p class="empty">Nobody yet. <a href="/parents/may-know">See parents you may know</a></p>') + "</div>",
   };
 }
@@ -3140,10 +3174,10 @@ async function mayKnow() {
   return d;
 }
 const knowBox = (d) => '<form id="find" class="find-parent block-s" novalidate>' + field("Find a parent", '<input type="text" name="name" maxlength="80" autocomplete="off" placeholder="First and last name">') + '<button class="btn" type="submit">Search</button><p class="error" role="alert" tabindex="-1" hidden></p></form><div id="found" aria-live="polite"></div>' +
-  (d.people.length ? '<ul class="people block-s">' + d.people.map((p) => knowRow(p, (p.says ? "Says they know you" : "") + whyKnow(p))).join("") + "</ul>" +
+  (d.people.length ? '<ul class="people block-s">' + d.people.map((p) => knowRow(p, (p.says ? whyLine("known_mark", "Says they know you") : "") + whyKnow(p))).join("") + "</ul>" +
     (d.more ? '<div class="actions block"><button type="button" class="btn" id="more-parents">Show more</button></div>' : "")
-    : '<p class="empty">Nobody new at your schools or groups.</p>') +
-  '<section class="block"><h2>Know someone else?</h2>' + inviteForm() + "</section>";
+    : '<p class="empty">Nobody new at your schools or groups.</p>');
+const knowElse = () => "<h2>Know someone else?</h2>" + inviteForm();
 function bindKnowBox() {
   if ($("#more-parents")) $("#more-parents").addEventListener("click", () => { allParents = true; render(); });
   bindInvite();
@@ -3151,13 +3185,13 @@ function bindKnowBox() {
     $("#found").innerHTML = "";
     const { people } = await api("find_parent", { name: v.name });
     $("#found").innerHTML = people.length ? '<ul class="people block-s">' + people.map((p) => knowRow(p, whyKnow(p) || (p.tie.known ? "" : "No connection to you"))).join("") + "</ul>"
-      : '<p class="sub block-s">Nobody found. Some parents choose not to show up here. You can invite them by email below.</p>';
+      : '<p class="sub block-s">Nobody found. Some parents choose not to show up here. You can invite them by email.</p>';
     if (!people.length) $("#invite [name=name]").value = v.name;
   });
 }
 async function mayKnowPage() {
   const d = await mayKnow();
-  return { title: "Parents you may know", html: parentsHead("/parents/may-know") + '<div class="narrow">' + knowNote() + knowBox(d) + "</div>", bind: bindKnowBox };
+  return { title: "Parents you may know", html: parentsHead("/parents/may-know") + '<div class="split wide-left"><section>' + knowNote() + knowBox(d) + "</section><section>" + knowElse() + "</section></div>", bind: bindKnowBox };
 }
 
 const inviteForm = () => '<form id="invite" class="block-s" novalidate><div class="row">' +

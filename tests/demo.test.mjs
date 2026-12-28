@@ -97,6 +97,7 @@ test("the demo's answers have the shape of the real ones", async () => {
   same("who invited them", k.invited_by[0], l.invited_by[0]);
   const [p, o] = [await real("people"), await fake("people")];
   same("people", p, o);
+  same("a parent one knows", p.known[0], o.known[0]);
   same("someone invited", p.invited[0], o.invited[0]);
 });
 

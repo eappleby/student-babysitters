@@ -216,6 +216,10 @@ Later that day:
   first, and the calendar opens from an icon beside the search.
 * The way back is an arrow before the title on every page (`backTo()`), never the
   name of the page it leads to. A screen reader hears where it goes.
+* A page about one of the member's students opens with `studentHead()`: the arrow,
+  the picture and the name, which opens their page.
+* Why two parents may know each other is said by `whyLine()` rows wherever a parent
+  is listed, an invitation first, with an envelope.
 * A booking has no form for its address, which is given with the request (ADR 62).
 * A booking in a conversation is a small box among the messages when it was asked
   for and when it was answered: a word, the student and the date. The one to
@@ -529,8 +533,9 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
 * `calendar()` in `app.js` is the one month grid, used by the search, the
   sitter's page, its date dialog and the availability page. A day that is
   not free is struck through and, for other parents, cannot be picked.
-* A student's availability page is for certain dates. One date, or a first and a
-  last, is picked on the calendar and set right under it, with no dialog. The
+* A student's availability page is for certain dates: the calendar at the left and
+  its form, always shown, at the right. A date, or a first and a last, is picked on
+  the one or typed in the other, with no dialog. The
   usual week and the longest booking are set in one place, the Hours step.
 * On a phone the search bar is one line until tapped, tiles turn
   sideways, the account button is the picture alone, and the price and
