@@ -188,6 +188,12 @@ Later that day:
 * Say you know a parent, never that you pick one.
 * Email only for what a parent has to act on or asked for. Saying one knows a
   parent, or saying so back, shows on the site alone (ADR 58).
+* Bookings, Messages and Notifications are the same rows, `.thread`: a picture,
+  what it is, and the date at the right. The whole row is the link, with no
+  buttons in it. One not read yet has a teal line at its left, a
+  tint close to white and dark text, and no New mark. A booking to answer is an
+  outlined alert over the messages with an Answer button, never a fill. The
+  number on a tab of Bookings is that tab's part of the number at the top.
 * What is new and is not a booking or a message goes on Notifications (ADR 59),
   as a kind in `sbs_notices()` and in `noticesPage()`. No bars about news on Find
   a sitter or My students.

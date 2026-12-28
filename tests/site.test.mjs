@@ -1175,6 +1175,7 @@ test("a sitter's link lets someone join and see that sitter alone", async () => 
   assert.equal(asked.status, 200);
   const joined = joinedOf(await dana.api("notices"));
   assert.deepEqual(joined.map((c) => [c.name, c.sitters]), [["Nina New", "Leo"]]);
+  assert.deepEqual([(await dana.api("member", { id: joined[0].id })).data.member.joined, (await marcus.api("member", { id: joined[0].id })).data.member.joined], ["Leo", null]);
   assert.equal((await marcus.api("confirm", { id: joined[0].id, yes: true })).status, 404, "only that sitter's parent");
   assert.equal((await dana.api("confirm", { id: joined[0].id, yes: true })).status, 200);
   assert.equal(joinedOf(await dana.api("notices")).length, 0);

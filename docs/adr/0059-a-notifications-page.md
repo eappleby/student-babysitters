@@ -19,6 +19,9 @@ from a link and referrals asked for, and counted them.
   kinds are `says`, `too`, `here`, `joined`, `ask`, `referral`, `grades` and
   `year`. What waits for an answer stays until it has one, and the rest for 30
   days.
+* A line leads to where it is dealt with and has no buttons. Who joined from a
+  link is confirmed or declined on their own page (`sbs_member()` gives
+  `joined`), and a referral is written or refused where it opens.
 * Nothing about a booking or a message is on it. Who joined from a link and
   referrals asked for are there and no longer on Bookings.
 * Find a sitter and My students have no bars.

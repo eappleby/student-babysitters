@@ -147,6 +147,11 @@ function fmtStamp(iso, withTime) {
   const day = MONTHS[d.getMonth()] + " " + d.getDate() + (d.getFullYear() === new Date().getFullYear() ? "" : ", " + d.getFullYear());
   return withTime ? day + ", " + fmtTime(d.getHours() + ":" + d.getMinutes()) : day;
 }
+/** When something was sent: 3 hours ago within a day, and the date after that. */
+function fmtSent(iso, withTime) {
+  const min = Math.floor((Date.now() - new Date(iso)) / 60000);
+  return min < 1 ? "Just now" : min < 60 ? plural(min, "minute", "minutes") + " ago" : min < 1440 ? plural(Math.floor(min / 60), "hour", "hours") + " ago" : fmtStamp(iso, withTime);
+}
 function fmtMonth(iso) {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleString("en-US", { month: "long" }) + " " + d.getFullYear();
@@ -1353,13 +1358,13 @@ function messageDialog(what, parent, called) {
   });
 }
 
-function recommendDialog(s, mine) {
+function recommendDialog(s, mine, asked) {
   dialog({
     title: "Referral for " + s.first_name,
     body: field("How you know " + s.first_name, '<select name="relation">' + options(Object.entries(RELATION), mine ? mine.relation : "hired") + "</select>") +
       field("A few words", '<textarea name="note" maxlength="300">' + esc(mine ? mine.note : "") + "</textarea>", "Optional. Your name is shown with it."),
     submit: "Save",
-    left: mine ? '<button type="button" class="btn danger left" id="unrec">Remove</button>' : "",
+    left: mine ? '<button type="button" class="btn danger left" id="unrec">Remove</button>' : asked ? '<button type="button" class="btn left" id="not-now">No thanks</button>' : "",
     work: async (v) => {
       await api("recommend", { ...v, sitter_id: s.id });
       toast("Referral saved");
@@ -1367,6 +1372,12 @@ function recommendDialog(s, mine) {
       drawNav();
       render();
     },
+  });
+  const no = $("#not-now");
+  if (no) no.addEventListener("click", async () => {
+    try { S.me.unread = (await api("decline_ask", { id: s.id })).unread; } catch (x) { if (!(x instanceof Halt)) toast(x.message); return; }
+    no.closest("dialog").close();
+    drawNav();
   });
   const un = $("#unrec");
   if (un) un.addEventListener("click", async () => {
@@ -1541,7 +1552,7 @@ async function sitterPage(id, then) {
       // Someone asked for a referral arrives with it open.
       if (then === "refer") {
         history.replaceState(null, "", BASE + "/sitters/" + id);
-        if (rec) recommendDialog(s, mineRec);
+        if (rec) recommendDialog(s, mineRec, true);
       }
       bindReport(main);
       for (const b of $$("[data-drop-rec]")) b.addEventListener("click", async () => {
@@ -1623,6 +1634,9 @@ const stateOf = (r) => (r.change === "theirs" && !isOver(r) ? ["sent", "Change a
   : r.status === "sent" && !r.asked ? ["sent", "Needs your answer"] : [r.status, STATUS[r.status]]);
 const markOf = (r) => '<span class="mark ' + stateOf(r)[0] + '">' + stateOf(r)[1] + "</span>";
 
+const unreadSay = (is) => (is ? '<span class="sr"> (unread)</span>' : "");
+/** On a tab, the part of the number at the top that is in it. */
+const badge = (n) => (n ? ' <span class="count">' + n + '<span class="sr"> to look at</span></span>' : "");
 const BOXES = { waiting: "Waiting", upcoming: "Upcoming", past: "Past" };
 const boxOf = (r) => (r.status === "declined" || r.status === "canceled" || isOver(r) ? "past" : r.status === "sent" || r.change === "theirs" ? "waiting" : "upcoming");
 
@@ -1635,8 +1649,10 @@ async function bookingsPage() {
   const hires = requests.some((r) => r.asked);
   const views = [["", "All", ""]].concat(hires ? [["hire", "My babysitters", ""]] : [], [...mine.values()].map((r) => [r.sitter_id, r.sitter, avatar(r, "tiny")]));
   if (!views.some(([k]) => k === S.box.who)) S.box.who = "";
-  const row = (r) => '<li class="thread"><a href="/bookings/' + esc(r.id) + '">' + (r.avatar ? avatar(r, "small") : '<span class="ava small all">' + icon("one") + "</span>") +
-    '<span class="thread-text"><span class="thread-title">' + esc(capital(r.sitter)) + (r.unread ? ' <span class="mark new">New</span>' : "") + "</span>" +
+  // What the number at the top counts: what this member has to answer, and what changed since they looked.
+  const counts = (r) => r.unread || (boxOf(r) === "waiting" && (!r.asked || r.change === "theirs"));
+  const row = (r) => '<li class="thread' + (r.unread ? " unread" : "") + '"><a href="/bookings/' + esc(r.id) + '">' + (r.avatar ? avatar(r, "small") : '<span class="ava small all">' + icon("one") + "</span>") +
+    '<span class="thread-text"><span class="thread-title">' + esc(capital(r.sitter)) + unreadSay(r.unread) + "</span>" +
     (r.day ? '<span class="thread-when">' + esc(fmtSpan(r)) + (r.more ? " and " + r.more + " more" : "") + "</span>" : "") + "</span>" + markOf(r) + "</a></li>";
   const NONE = { waiting: "Nothing is waiting for an answer.", upcoming: "Nothing coming up.", past: "Nothing yet." };
   function draw(focus) {
@@ -1649,7 +1665,7 @@ async function bookingsPage() {
     const fresh = some.find((r) => r.unread);
     const on = S.box.tab === "calendar" ? (dated.length ? "calendar" : "waiting") : S.box.tab && boxes[S.box.tab].length ? S.box.tab : fresh ? boxOf(fresh) : Object.keys(BOXES).find((k) => boxes[k].length) || "waiting";
     $("#boxes").innerHTML = (views.length > 2 ? '<div class="chips">' + views.map(([k, label, face]) => '<button type="button" class="chip" data-view="' + esc(k) + '" aria-pressed="' + (k === S.box.who) + '">' + face + esc(label) + "</button>").join("") + "</div>" : "") +
-      tabs("Bookings", Object.entries(BOXES).map(([k, label]) => [k, label, boxes[k].length ? '<ul class="threads">' + boxes[k].map(row).join("") + "</ul>" : '<p class="empty">' + NONE[k] + "</p>", boxes[k].length])
+      tabs("Bookings", Object.entries(BOXES).map(([k, label]) => [k, label + badge(boxes[k].filter(counts).length), boxes[k].length ? '<ul class="threads">' + boxes[k].map(row).join("") + "</ul>" : '<p class="empty">' + NONE[k] + "</p>"])
         .concat(dated.length ? [["calendar", "Calendar", '<div class="split"><div id="cal" class="cal-wide"></div><ul class="people" id="month"></ul></div>', 0]] : []), on);
     if (dated.length) sitsCalendar($("#cal"), $("#month"), dated);
     bindTabs($("#boxes"), (k) => { S.box.tab = k; });
@@ -1882,33 +1898,25 @@ async function noticesPage() {
   const { notices, unread } = await api("notices");
   S.me.unread = unread;
   drawNav();
-  const link = (href, label) => '<a class="btn" href="' + href + '">' + label + "</a>";
-  // What each kind says, and what can be done about it.
+  // What each kind says after the parent's name, where it leads, and more in small.
   const KIND = {
-    says: (who, n) => [who + " says they know you", knowButton(n.person, n.person.tie), whyKnow(n.person)],
-    too: (who) => [who + " knows you too"],
-    here: (who) => [who + " joined from your invitation"],
-    joined: (who, n) => [who + " joined from " + esc(n.sitter.name) + "'s link", confirmButtons(n.person)],
-    ask: (who, n) => [who + " asked you for a referral for " + esc(n.sitter.name), '<div class="actions"><a class="btn primary" href="/sitters/' + esc(n.sitter.id) + '/refer">Write it</a><button type="button" class="btn" data-not-now="' + esc(n.sitter.id) + '">No thanks<span class="sr"> for ' + esc(n.sitter.name) + "</span></button></div>"],
-    referral: (who, n) => [who + " wrote a referral for " + esc(n.sitter.name), link("/sitters/" + esc(n.sitter.id), "See it")],
-    grades: () => ["Parents with kids in your kids' grades joined", link("/parents/may-know", "See who")],
-    year: () => ["Grades went up on July 1. Are your kids' schools and grades still right?", link("/kids", "Check")],
+    says: (n) => ["says they know you", "", whyKnow(n.person)],
+    too: () => ["knows you too"],
+    here: () => ["joined from your invitation"],
+    joined: (n) => ["joined from " + esc(n.sitter.name) + "'s link"],
+    ask: (n) => ["asked you for a referral for " + esc(n.sitter.name), "/sitters/" + n.sitter.id + "/refer"],
+    referral: (n) => ["wrote a referral for " + esc(n.sitter.name), "/sitters/" + n.sitter.id],
+    grades: () => ["Parents with kids in your kids' grades joined", "/parents/may-know"],
+    year: () => ["Grades went up on July 1. Are your kids' schools and grades still right?", "/kids"],
   };
   const row = (n) => {
-    const [says, act = "", more = ""] = KIND[n.kind](n.person ? '<span class="names">' + person(n.person) + "</span>" : "", n);
-    return "<li><span>" + (n.new ? '<span class="mark new">New</span> ' : "") + says + '<span class="sub block-line">' + more + esc(fmtStamp(n.at)) + "</span></span>" + act + "</li>";
+    const [says, to, more] = KIND[n.kind](n);
+    return '<li class="thread' + (n.new ? " unread" : "") + '"><a href="' + esc(to || "/members/" + n.person.id) + '">' + (n.person ? initialOf(n.person.name) : '<span class="ava small all">' + icon("schoolhouse") + "</span>") +
+      '<span class="thread-text"><span>' + (n.person ? "<strong>" + esc(n.person.name) + "</strong> " : "") + says + unreadSay(n.new) + "</span>" + (more || "") + '</span><span class="sub small thread-at">' + esc(fmtSent(n.at)) + "</span></a></li>";
   };
   return {
     title: "Notifications",
-    html: '<div class="narrow"><div class="head"><h1>Notifications</h1><a href="/emails">Email settings</a></div>' + (notices.length ? '<ul class="people notices">' + notices.map(row).join("") + "</ul>" : '<p class="empty">Nothing yet.</p>') + "</div>",
-    bind() {
-      bindConfirm(notices.filter((n) => n.kind === "joined").map((n) => n.person));
-      for (const b of $$("[data-not-now]")) b.addEventListener("click", async () => {
-        try { S.me.unread = (await api("decline_ask", { id: b.dataset.notNow })).unread; } catch (x) { if (x instanceof Halt) return; toast(x.message); }
-        drawNav();
-        render();
-      });
-    },
+    html: '<div class="head"><h1>Notifications</h1><a href="/emails">Email settings</a></div>' + (notices.length ? '<ul class="threads">' + notices.map(row).join("") + "</ul>" : '<p class="empty">Nothing yet.</p>'),
   };
 }
 
@@ -2132,8 +2140,8 @@ async function messagesPage() {
   const { talks } = await api("talks");
   return {
     title: "Messages",
-    html: '<div class="head"><h1>Messages</h1></div>' + (talks.length ? '<ul class="threads">' + talks.map((t) => '<li class="thread"><a href="/messages/' + esc(t.other.id || t.other.key) + '">' + initialOf(t.other.id ? t.other.name : "?") +
-      '<span class="thread-text"><span class="thread-title">' + esc(capital(t.other.name)) + (t.unread ? ' <span class="mark new">New</span>' : "") + '</span><span class="thread-preview">' + (t.mine ? "You: " : "") + esc(t.preview) + '</span></span><span class="sub small thread-at">' + esc(fmtStamp(t.at)) + "</span></a></li>").join("") + "</ul>"
+    html: '<div class="head"><h1>Messages</h1></div>' + (talks.length ? '<ul class="threads">' + talks.map((t) => '<li class="thread' + (t.unread ? " unread" : "") + '"><a href="/messages/' + esc(t.other.id || t.other.key) + '">' + initialOf(t.other.id ? t.other.name : "?") +
+      '<span class="thread-text"><span class="thread-title">' + esc(capital(t.other.name)) + unreadSay(t.unread) + '</span><span class="thread-preview">' + (t.mine ? "You: " : "") + esc(t.preview) + '</span></span><span class="sub small thread-at">' + esc(fmtSent(t.at)) + "</span></a></li>").join("") + "</ul>"
       : '<p class="empty">No messages yet.</p>'),
   };
 }
@@ -2144,16 +2152,16 @@ async function talkPage(id) {
   S.me.unread = d.unread;
   drawNav();
   const who = theirs(t.other);
-  const row = (b) => '<li><a class="hire" href="/bookings/' + esc(b.id) + '">' + (b.avatar ? avatar(b, "tiny") : "") + "<span><strong>" + esc(capital(b.sitter)) + "</strong><span>" + esc(fmtSpan(b)) + "</span><span>" + esc([b.rate == null ? "" : "$" + Math.round(b.rate * hoursBetween(b.start, b.end)), inWords(b.who, WHO_ONE) || plural(b.kids, "kid", "kids"), b.area].filter(Boolean).join(" \u00b7 ")) + "</span></span></a>" + markOf(b) + "</li>";
-  // What a message was written with: a request, which is a link to it, or a question about a sitter.
-  const about = (a) => (!a || !a.sitter ? "" : '<p class="about-line">' + (a.booking ? '<a href="/bookings/' + esc(a.booking) + '">' + esc(capital(a.sitter) + ", " + fmtSpan(a)) + "</a>" : "About " + esc(a.sitter)) + "</p>");
+  // One this member has to answer is an alert with a button.
+  const due = (b) => stateOf(b)[0] === "sent" && (!b.asked || b.change === "theirs");
+  const row = (b) => '<li' + (due(b) ? ' class="due"><p class="due-say">' + esc(capital(who)) + (b.change === "theirs" ? " asked to change this booking" : " asked to book " + esc(b.sitter)) + "</p>" : ">") + '<a class="hire" href="/bookings/' + esc(b.id) + '">' + (b.avatar ? avatar(b, "tiny") : "") + "<span>" + (due(b) ? "" : "<strong>" + esc(capital(b.sitter)) + "</strong>") + "<span>" + esc(fmtSpan(b)) + "</span><span>" + esc([b.rate == null ? "" : "$" + Math.round(b.rate * hoursBetween(b.start, b.end)), inWords(b.who, WHO_ONE) || plural(b.kids, "kid", "kids"), b.area].filter(Boolean).join(" \u00b7 ")) + "</span></span></a>" + (due(b) ? '<a class="btn primary" href="/bookings/' + esc(b.id) + '">Answer</a>' : markOf(b)) + "</li>";
   return {
     title: "Messages with " + t.other.name,
     html: '<div class="chat"><a class="back" href="/messages">Messages</a><div class="head"><h1 class="names">' + (t.other.id ? person(t.other) : esc(capital(t.other.name))) + "</h1></div>" + (t.other.id ? "" : '<p class="sub">You see their name once they reply.</p>') +
       (t.bookings.length ? '<ul class="people talk-bookings">' + t.bookings.map(row).join("") + "</ul>" : "") +
       (t.unconfirmed ? '<div class="note guest"><p>' + esc(who) + " is new here. Do you know them?</p>" + confirmButtons(t.other) + "</div>" : "") +
-      '<div class="talk" id="talk">' + (t.messages.length ? t.messages.map((m) => about(m.about) +
-        '<p class="msg' + (m.mine ? " mine" : "") + '"><span class="sr">' + (m.mine ? "You" : esc(who)) + ": </span>" + esc(m.body) + "<small>" + (m.signed ? esc(m.signed) + ", " : "") + esc(fmtStamp(m.at, true)) + "</small></p>").join("")
+      '<div class="talk" id="talk">' + (t.messages.length ? t.messages.map((m) =>
+        '<p class="msg' + (m.mine ? " mine" : "") + '"><span class="sr">' + (m.mine ? "You" : esc(who)) + ": </span>" + esc(m.body) + "<small>" + (m.about && !m.about.booking && m.about.sitter ? "About " + esc(m.about.sitter) + ", " : "") + (m.signed ? esc(m.signed) + ", " : "") + esc(fmtSent(m.at, true)) + "</small></p>").join("")
         : '<p class="sub">No messages yet.</p>') + "</div>" +
       (t.blocked ? '<p class="note">You blocked ' + esc(who) + ".</p>" : t.open ? '<form id="say" class="say" novalidate>' + field("Message", '<textarea name="body" maxlength="2000" required></textarea>') +
         '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Send</button></div></form>' : '<p class="sub block">This conversation is closed.</p>') +
@@ -3028,7 +3036,8 @@ async function memberPage(id) {
     title: m.name,
     html: '<div class="head"><div><h1>' + esc(m.name) + '</h1><p class="sub">Joined ' + esc(fmtMonth(m.since)) + "</p>" +
       (m.newcomer && !m.me ? '<ul class="marks"><li class="mark wait">New here</li></ul>' : "") + "</div>" +
-      (m.me ? '<a class="btn" href="/account">Edit your profile</a>' : m.blocked ? "" : '<div class="head-side">' + knowButton(m, m.tie) + '<button type="button" class="btn primary" id="msg">Message ' + esc(first(m.name)) + "</button></div>") + "</div>" +
+      (m.me ? '<a class="btn" href="/account">Edit your profile</a>' : m.blocked ? "" : '<div class="head-side">' + (m.joined ? "" : knowButton(m, m.tie)) + '<button type="button" class="btn primary" id="msg">Message ' + esc(first(m.name)) + "</button></div>") + "</div>" +
+      (m.joined ? '<div class="note guest"><p>' + esc(first(m.name)) + " joined from " + esc(m.joined) + "'s link. Do you know them?</p>" + confirmButtons(m) + "</div>" : "") +
       '<div class="split wide-right"><div><dl class="facts">' + (m.invited_by.length ? "<dt>Invited by</dt><dd class=\"names\">" + persons(m.invited_by) + "</dd>" : "") +
       (m.me || m.known || !tieLines(m.tie, "").length ? "" : "<dt>Connection</dt><dd>" + tieLines(m.tie, "").map(esc).join("<br>") + "</dd>") +
       (m.schools.length ? "<dt>Schools</dt><dd>" + esc(m.schools.map((x) => x.name).join(", ")) + "</dd>" : "") + "</dl>" +
@@ -3037,6 +3046,7 @@ async function memberPage(id) {
     bind() {
       const msg = $("#msg");
       if (msg) msg.addEventListener("click", () => messageDialog({ account_id: m.id }, m));
+      bindConfirm([m]);
       bindBlock(main);
       bindReport(main);
     },

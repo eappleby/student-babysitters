@@ -97,7 +97,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   for (const [to, name] of [["requests", "demo-messages"], ["family", "demo-family"], ["invites", "demo-invites"], ["hired", "demo-hired"], ["account", "demo-account"]]) { await open("/demo/" + to); await check(name); }
   if (!(await page.$('.top-link[aria-label^="Notifications"] .count'))) problems.push(size + ": the bell has no number");
   await open("/demo/notifications");
-  await page.waitForSelector(".notices >> text=knows you too");
+  await page.waitForSelector(".thread >> text=knows you too");
   await check("demo-notifications");
   if (await page.$('.top-link[aria-label^="Notifications"] .count')) problems.push(size + ": the bell keeps its number after the page is opened");
   page.off("request", hear);
@@ -416,9 +416,9 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.keyboard.press("Escape");
   // Leah asked Priya for a referral for Nora.
   await open("/notifications");
-  if (size === "phone" || (await page.$(".notices a.primary"))) {
+  if (size === "phone" || (await page.$(".thread a[href$='/refer']"))) {
     await check("notifications");
-    await page.click(".notices a.primary");
+    await page.click(".thread a[href$='/refer']");
     await page.waitForSelector("dialog[open] textarea");
     await check("refer");
     await page.keyboard.press("Escape");
@@ -650,8 +650,11 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await open("/parents/invitations");
   await check("invites-came");
   await open("/notifications");
+  await page.waitForSelector(".thread.unread");
+  await check("notifications-new");
+  await page.click(".thread a >> text=link");
   await page.waitForSelector("[data-confirm]");
-  await check("notifications-confirm");
+  await check("member-joined");
   await open("/messages");
   await page.click(".thread a:has-text('Sundays')");
   await page.waitForSelector("[data-confirm]");

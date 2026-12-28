@@ -31,6 +31,7 @@
   --teal: #0b7a6e;
   --teal-deep: #075e55;
   --teal-wash: #e2f4f1;
+  --unread: #f7fbfa;
   --bad: #b3261e;
   --bad-wash: #fcebe9;
   --wait: #7a4d00;
@@ -419,7 +420,6 @@ form .actions { margin-top: 20px; }
 .mark.known, .mark.accepted { background: var(--teal-wash); color: var(--teal-deep); }
 .mark.sent, .mark.wait { background: var(--wait-wash); color: var(--wait); }
 .mark.declined, .mark.canceled, .mark.off { background: var(--wash); color: var(--ink-2); }
-.mark.new { background: var(--teal); color: #fff; }
 
 /* A sitter's page. On a phone the price and the request come right under the name. */
 .profile { display: grid; gap: 28px; grid-template-areas: "head" "side" "body"; }
@@ -517,11 +517,14 @@ form .actions { margin-top: 20px; }
 .tabs button:focus-visible, .tabs a:focus-visible { outline-offset: -3px; }
 .tab-n { color: var(--ink-2); font-weight: 400; }
 .pane > .threads { border-top: 0; margin-top: -12px; }
-.thread a { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; padding: 16px 0; color: var(--ink); text-decoration: none; }
+.thread a { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; padding: 16px; color: var(--ink); text-decoration: none; }
 .thread-text { min-width: 0; }
-.thread-text > span { display: block; }
+.thread-text > span:not(.why) { display: block; }
 .thread-when { color: var(--ink-2); }
-.thread a:hover .thread-title { text-decoration: underline; }
+.thread.unread a { background: var(--unread); box-shadow: inset 3px 0 0 var(--teal); }
+.thread.unread .sub, .thread.unread .thread-preview, .thread.unread .thread-when { color: var(--ink); }
+.thread a:hover { background: var(--wash); }
+.thread.unread a:hover { background: #eef6f4; }
 .thread-title { font-weight: 700; font-size: 1.0625rem; }
 .thread-preview { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status { padding: 18px 20px; border-radius: 16px; background: var(--wash); }
@@ -532,11 +535,15 @@ form .actions { margin-top: 20px; }
 .msg { max-width: min(520px, 86%); padding: 10px 14px; border-radius: 16px; background: var(--wash); align-self: flex-start; white-space: pre-line; overflow-wrap: anywhere; }
 .msg.mine { align-self: flex-end; background: var(--teal-wash); }
 .msg small { display: block; color: var(--ink-2); font-size: 0.875rem; margin-top: 4px; }
-.about-line { align-self: center; margin-top: 10px; color: var(--ink-2); font-size: 0.9375rem; text-align: center; }
 .chat { max-width: 720px; margin: 0 auto; }
 .narrow { max-width: 720px; }
 .lists > .block:first-child { margin-top: 0; }
-.talk-bookings { margin-bottom: 24px; }
+/* The bookings with a family, in boxes so none is taken for a message. */
+.people.talk-bookings { margin-bottom: 28px; border-top: 0; }
+.talk-bookings > li { padding: 14px 16px; border: 1px solid var(--edge); border-radius: 16px; }
+.talk-bookings > li + li { margin-top: 10px; }
+.talk-bookings > .due { border: 2px solid var(--teal); }
+.talk-bookings .due-say { flex-basis: 100%; font-weight: 700; }
 .initial { font-size: 1.25rem; font-weight: 700; }
 .say { margin-top: 16px; }
 .say textarea { min-height: 80px; }
@@ -624,7 +631,8 @@ td .btn { padding: 0 14px; }
 }
 @media (max-width: 759px) {
   .thread a { grid-template-columns: 56px minmax(0, 1fr); align-items: start; }
-  .thread .mark:not(.new), .thread-at { grid-column: 2; justify-self: start; }
+  .thread .ava { grid-row: span 2; }
+  .thread .mark, .thread-at { grid-column: 2; justify-self: start; }
   .tabs { gap: 0; }
   .tabs button, .tabs a { padding: 0 9px; }
   .choices:not(.small) .choice-in { flex-direction: row; align-items: center; }
@@ -663,7 +671,7 @@ td .btn { padding: 0 14px; }
 .asked p { padding: 0 40px 20px 0; max-width: 75ch; }
 .hero-card > .ava { width: 88px; margin-bottom: 20px; }
 /* A referral someone was asked for, over their messages */
-.guest .actions, .notices .actions { margin: 0; }
+.guest .actions { margin: 0; }
 .guest { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 20px; }
 .block-line { display: block; }
 .head-side { display: flex; align-items: center; gap: 16px; }
