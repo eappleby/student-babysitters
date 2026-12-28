@@ -354,7 +354,7 @@ const HANDLE = {
     for (const r of all) r.unheard = false;
     return { unread: unread(), talk: { other: parties(all[0]).other, blocked: blocked.has(a.id), open: !blocked.has(a.id) && all.some((r) => ["sent", "accepted", "chat"].includes(r.status)), unconfirmed: false,
       bookings: all.filter((r) => ["sent", "accepted"].includes(r.status) && !isOver(r)).sort((x, y) => x.day.localeCompare(y.day)).map((r) => { const f = faceOf(r);
-        return { id: r.id, sitter: f.sitter, avatar: f.avatar, color: f.color, asked: r.from === ME, day: r.day, start: r.start, end: r.end, status: r.status, who: r.who, kids: r.kids, rate: r.rate, area: "Fairview, NY", change: r.change ? (r.change.by === ME ? "mine" : "theirs") : null }; }),
+        return { id: r.id, sitter: f.sitter, avatar: f.avatar, color: f.color, asked: r.from === ME, series: r.series || null, day: r.day, start: r.start, end: r.end, status: r.status, who: r.who, kids: r.kids, rate: r.rate, area: "Fairview, NY", change: r.change ? (r.change.by === ME ? "mine" : "theirs") : null }; }),
       messages: written(all).map((m) => ({ id: m.id, mine: m.by === ME, body: m.body, at: m.at, signed: "", about: m.opens ? { sitter: faceOf(m.r).sitter, booking: m.r.status === "chat" ? null : m.r.id, day: m.r.day, start: m.r.start, end: m.r.end } : null })) } };
   },
   decide_request(p) { const r = mineRequest(p.id); r.status = p.accept ? "accepted" : "declined"; return {}; },

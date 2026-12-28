@@ -99,6 +99,8 @@ test("sits that repeat are one request, one conversation and one answer", async 
   assert.equal(w.outbox.length, 1, "one email");
   const line = async (b) => (await ok(b, "requests")).requests.filter((r) => r.day >= day);
   assert.deepEqual((await line(dana)).map((r) => [r.id, r.more, r.unread]), [[sent.id, 2, true]]);
+  const over = (await ok(priya, "talk", { id: (await ok(priya, "request", { id: sent.id })).request.other.id })).talk.bookings.filter((b) => b.series);
+  assert.deepEqual([over.length, new Set(over.map((b) => b.series)).size], [3, 1], "all three dates are over the conversation, as one");
   // Someone else is taken on for the third date in the meantime.
   const other = await ok(hannah, "send_request", { sitter_id: leo, day: plus(day, 14), start: "14:00", end: "16:00", who: { school: 1 } });
   await ok(dana, "decide_request", { id: other.id, accept: true });

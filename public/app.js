@@ -148,9 +148,15 @@ function fmtStamp(iso, withTime) {
   return withTime ? day + ", " + fmtTime(d.getHours() + ":" + d.getMinutes()) : day;
 }
 /** When something was sent: 3 hours ago within a day, and the date after that. */
-function fmtSent(iso, withTime) {
+function fmtSent(iso) {
   const min = Math.floor((Date.now() - new Date(iso)) / 60000);
-  return min < 1 ? "Just now" : min < 60 ? plural(min, "minute", "minutes") + " ago" : min < 1440 ? plural(Math.floor(min / 60), "hour", "hours") + " ago" : fmtStamp(iso, withTime);
+  return min < 1 ? "Just now" : min < 60 ? plural(min, "minute", "minutes") + " ago" : min < 1440 ? plural(Math.floor(min / 60), "hour", "hours") + " ago" : fmtStamp(iso);
+}
+/** The day a message was sent: Today, Yesterday, or its date. */
+function fmtSentDay(day) {
+  const y = new Date();
+  y.setDate(y.getDate() - 1);
+  return day === today() ? "Today" : day === ymd(y) ? "Yesterday" : fmtDay(day);
 }
 function fmtMonth(iso) {
   const d = new Date(iso);
@@ -2154,14 +2160,36 @@ async function talkPage(id) {
   const who = theirs(t.other);
   // One this member has to answer is an alert with a button.
   const due = (b) => stateOf(b)[0] === "sent" && (!b.asked || b.change === "theirs");
-  const row = (b) => '<li' + (due(b) ? ' class="due"><p class="due-say">' + esc(capital(who)) + (b.change === "theirs" ? " asked to change this booking" : " asked to book " + esc(b.sitter)) + "</p>" : ">") + '<a class="hire" href="/bookings/' + esc(b.id) + '">' + (b.avatar ? avatar(b, "tiny") : "") + "<span>" + (due(b) ? "" : "<strong>" + esc(capital(b.sitter)) + "</strong>") + "<span>" + esc(fmtSpan(b)) + "</span><span>" + esc([b.rate == null ? "" : "$" + Math.round(b.rate * hoursBetween(b.start, b.end)), inWords(b.who, WHO_ONE) || plural(b.kids, "kid", "kids"), b.area].filter(Boolean).join(" \u00b7 ")) + "</span></span></a>" + (due(b) ? '<a class="btn primary" href="/bookings/' + esc(b.id) + '">Answer</a>' : markOf(b)) + "</li>";
+  const row = (b) => '<li' + (due(b) ? ' class="due">' : ">") + '<a class="hire" href="/bookings/' + esc(b.id) + '">' + (b.avatar ? avatar(b, "tiny") : "") + "<span>" + "<strong>" + (!due(b) ? esc(capital(b.sitter)) : esc(capital(who)) + (b.change === "theirs" ? " asked to change " + esc(b.sitter) + "'s booking" : " asked to book " + esc(b.sitter))) + "</strong>" + "<span>" + esc(fmtSpan(b)) + (b.more ? " and " + b.more + " more" : "") + "</span><span>" + esc([b.rate == null ? "" : "$" + Math.round(b.rate * hoursBetween(b.start, b.end)), plural(b.kids, "kid", "kids")].filter(Boolean).join(" \u00b7 ")) + "</span></span></a>" + (due(b) ? '<a class="btn primary" href="/bookings/' + esc(b.id) + '">Answer</a>' : markOf(b)) + "</li>";
+  // Dates asked for together are one box, what waits for this member comes first, and there are never more than three.
+  const boxes = [];
+  for (const b of t.bookings) {
+    const same = b.series && boxes.find((x) => x.series === b.series && x.status === b.status && x.change === b.change);
+    if (same) same.more += 1;
+    else boxes.push({ ...b, more: 0 });
+  }
+  boxes.sort((a, b) => due(b) - due(a));
+  const shown = boxes.slice(0, Math.max(3, boxes.filter(due).length));
+  // A line with the date before the first message of each day, the time beside each, and which student one is about where that changes.
+  let day = "";
+  let about = "";
+  const said = (m) => {
+    const at = new Date(m.at);
+    const on = ymd(at);
+    const line = on === day ? "" : '<p class="day-line"><span>' + esc(fmtSentDay(on)) + "</span></p>";
+    day = on;
+    const of = m.about && m.about.sitter && m.about.sitter !== about ? m.about.sitter : "";
+    about = of || about;
+    const note = [m.signed && esc(m.signed), of && "About " + esc(of)].filter(Boolean).join(", ");
+    return line + '<div class="said' + (m.mine ? " mine" : "") + '">' + (note ? '<p class="said-of">' + note + "</p>" : "") +
+      '<p class="msg"><span class="sr">' + (m.mine ? "You" : esc(who)) + ": </span>" + esc(m.body) + '</p><p class="said-at">' + esc(fmtTime(at.getHours() + ":" + at.getMinutes())) + "</p></div>";
+  };
   return {
     title: "Messages with " + t.other.name,
     html: '<div class="chat"><a class="back" href="/messages">Messages</a><div class="head"><h1 class="names">' + (t.other.id ? person(t.other) : esc(capital(t.other.name))) + "</h1></div>" + (t.other.id ? "" : '<p class="sub">You see their name once they reply.</p>') +
-      (t.bookings.length ? '<ul class="people talk-bookings">' + t.bookings.map(row).join("") + "</ul>" : "") +
+      (t.bookings.length ? '<ul class="people talk-bookings">' + shown.map(row).join("") + "</ul>" + (boxes.length > shown.length ? '<p class="more-bookings"><a href="/bookings">' + plural(boxes.length - shown.length, "more booking", "more bookings") + "</a></p>" : "") : "") +
       (t.unconfirmed ? '<div class="note guest"><p>' + esc(who) + " is new here. Do you know them?</p>" + confirmButtons(t.other) + "</div>" : "") +
-      '<div class="talk" id="talk">' + (t.messages.length ? t.messages.map((m) =>
-        '<p class="msg' + (m.mine ? " mine" : "") + '"><span class="sr">' + (m.mine ? "You" : esc(who)) + ": </span>" + esc(m.body) + "<small>" + (m.about && !m.about.booking && m.about.sitter ? "About " + esc(m.about.sitter) + ", " : "") + (m.signed ? esc(m.signed) + ", " : "") + esc(fmtSent(m.at, true)) + "</small></p>").join("")
+      '<div class="talk" id="talk">' + (t.messages.length ? t.messages.map(said).join("")
         : '<p class="sub">No messages yet.</p>') + "</div>" +
       (t.blocked ? '<p class="note">You blocked ' + esc(who) + ".</p>" : t.open ? '<form id="say" class="say" novalidate>' + field("Message", '<textarea name="body" maxlength="2000" required></textarea>') +
         '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Send</button></div></form>' : '<p class="sub block">This conversation is closed.</p>') +

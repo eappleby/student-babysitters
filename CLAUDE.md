@@ -192,7 +192,13 @@ Later that day:
   what it is, and the date at the right. The whole row is the link, with no
   buttons in it. One not read yet has a teal line at its left, a
   tint close to white and dark text, and no New mark. A booking to answer is an
-  outlined alert over the messages with an Answer button, never a fill. The
+  outlined alert over the messages with an Answer button, never a fill. Every
+  booking to come with a family is over their messages, dates asked for together
+  as one, those to answer first, three at most and a link to the rest.
+* Messages have a line with the date before each day's first, and the time
+  outside the bubble at its outer side. About Leo is over one that begins to be
+  about another student. A family is one conversation, whichever student it is
+  about. The
   number on a tab of Bookings is that tab's part of the number at the top.
 * What is new and is not a booking or a message goes on Notifications (ADR 59),
   as a kind in `sbs_notices()` and in `noticesPage()`. No bars about news on Find
