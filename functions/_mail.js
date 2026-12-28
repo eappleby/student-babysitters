@@ -137,7 +137,7 @@ function write(env, site, m) {
         sitter + "'s " + (KIN[m.parent_is] || "parent") + ", " + from + ", is asking for referrals to help establish " + (THEIR[m.pronouns] || sitter + "'s") + " babysitting profile. Would you write a few words about " + sitter + "?"], "Write a referral",
       "/sitters/" + encodeURIComponent(String(m.id || "")) + "/refer" + (m.joins ? fill(m) : ""));
     case "request":
-      return mail(subjectFrom + " would like to hire " + about, [m.stranger && "You have no connection to " + from + " yet." + (m.with_adult ? " You would come along the first time." : ""), when], "View the request", thread);
+      return mail(subjectFrom + " would like to hire " + about, [m.stranger && "You have no connection to " + from + " yet." + (m.with_adult ? " You would come along." : ""), when], "View the request", thread);
     case "accepted":
       return mail(about + " can babysit for you", [from + " accepted your request.", when], "See the details", thread);
     case "declined":

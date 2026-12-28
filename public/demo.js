@@ -307,7 +307,7 @@ const HANDLE = {
       if (r.status !== "sent") return;
       for (const x of all) if (x.status === "sent") x.status = "accepted";
       r.seen = false;
-      say(r, s.parent, "Yes, " + s.first_name + " can do it. " + (r.with_adult ? "I will come along this time." : "See you then!"));
+      say(r, s.parent, "Yes, " + s.first_name + " can do it. " + (r.with_adult ? "I will come along." : "See you then!"));
       document.dispatchEvent(new CustomEvent("demo", { detail: r.id }));
     }, 5000);
     return { id: r.id, skipped };

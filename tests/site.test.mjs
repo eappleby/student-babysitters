@@ -624,7 +624,7 @@ test("a family with no connection asks without learning who or when, and by defa
   w.outbox.length = 0;
   const first = (await ask({ start: "08:00", end: "11:00", repeat: 4 })).data;
   assert.equal(first.skipped.length, 0);
-  assert.match(w.outbox.at(-1).html, /no connection to Nina New yet\. You would come along the first time/);
+  assert.match(w.outbox.at(-1).html, /no connection to Nina New yet\. You would come along\./);
   const seen = (await dana.api("request", { id: first.id })).data.request;
   assert.deepEqual([seen.sitter, seen.stranger, seen.with_adult, seen.usual, seen.dates.length, seen.about.hired, seen.about.schools, seen.tie.mutual], ["Leo", true, true, false, 0, 0, [], 0]);
   assert.equal((await b.api("sitter", { id })).data.sitter.my_request, first.id);

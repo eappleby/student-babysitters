@@ -17,7 +17,7 @@ than before. Evan wants it to be safe and also useful.
   parents there are, never who.
 * A family with no connection sees the limited page and may still ask for a
   date. The parent chooses for each student (`sitters.strangers`): they come
-  along the first time, which is the default, the student goes alone, or no
+  along at least the first time, which is the default, the student goes alone, or no
   requests from these families.
 * Such a request is marked `stranger`. The parent answering sees the asker's
   full name, town, shared schools, when they joined and how often they have

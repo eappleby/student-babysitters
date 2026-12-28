@@ -926,8 +926,8 @@ const homeMore = () => {
     '<section class="about"><h2>Questions</h2><div class="asked">' +
     ask("Who are the babysitters?", "Students in 6th through 12th grade. Some watch kids on their own, some help while an adult is home, and some bring a parent along.") +
     ask("Who can join?", "Parents and other adults who are 18 or older.") +
-    ask("My student babysits. What do we do?", "You make the page, set the price and hours, and answer every request. With a family you have no connection to, you can come along the first time. You also get a link to share with families you know.") +
-    ask("What do other parents see about a student?", "Families you know, or have a parent in common with, see a first name, a grade and what you write. Others see only the grade, kind of sitter, price and about how far, with your first name and last initial. There are no photos, and your home address is never shown.") +
+    ask("My student babysits. What do the parents do?", "The parents do everything, except the babysitting, but they can come along for that too. Parents manage the accounts and respond to every request. All communication on Student Babysitters is parent to parent.") +
+    ask("What do other parents see about a student?", "Families the parents know, or know through another family, see the student's first name, schools, calendar, referrals and what the parents wrote. Families with no connection see none of that unless a parent accepts their request. They see only the grade, price, ages, training, about how far away, and the parent's first name and last initial. The student's photo and home address are never shown.") +
     ask("Are babysitters or parents background checked?", "No. You see which families you know, how often a student has sat here, and referrals by name. Talk with the student's parent before you decide.") + "</div></section>";
 };
 
@@ -1302,7 +1302,7 @@ function requestDialog(s, pick) {
   const comes = s.limited && s.strangers === "with_adult" && s.level !== "with_adult";
   const d = dialog({
     title: "Request " + calledAs(s),
-    body: (comes ? '<p class="note before">Their parent comes along the first time.</p>' : "") +
+    body: (comes ? '<p class="note before">Their parent comes along, at least the first time.</p>' : "") +
       (asks ? field("Date", '<input type="date" name="day" required min="' + today() + '" value="' + esc(pick.day) + '">') + '<div class="row">' + field("Start", '<select name="start"><option value=""></option>' + startOptions(pick.start) + "</select>") +
         field("End", '<select name="end"><option value=""></option>' + endOptions(pick.end, pick.start) + "</select>") + '</div><div id="ask-kids" role="group" aria-label="Kids"></div>' : "") +
       '<dl class="bill" id="bill">' + bill() + "</dl>" +
@@ -1431,7 +1431,7 @@ function limitedPage(s) {
   const p = s.parent;
   const facts = [["Kind of sitter", LEVEL[s.level]], ["Price", "$" + s.rate + "/hr" + (s.rate_extra ? " + $" + s.rate_extra + " per additional kid" : "")], ["Ages", agesSay(s.ages)],
     ["Training", s.training.map((k) => TRAINING[k]).join(", ")], ["Bookings", s.sits || ""], ["Distance", s.away == null ? "" : awaySay(s.away)],
-    ["First booking", s.strangers === "with_adult" && s.level !== "with_adult" ? "Their parent comes along" : ""]].filter(([, v]) => v);
+    ["Comes along", s.strangers === "with_adult" && s.level !== "with_adult" ? "Their parent, at least the first time" : ""]].filter(([, v]) => v);
   const ties = tieLines({ ...s.tie, known: false }, p.name).concat(hiredSay(s)).filter(Boolean);
   return {
     title: calledAs(s),
@@ -1965,7 +1965,7 @@ function askerSays(r) {
   const who = first(r.other.name);
   const says = [a.schools.length ? "Also at " + a.schools.join(" and ") : "", a.hired ? plural(a.hired, "booking", "bookings") + " here before" : "No bookings here yet", "Joined " + fmtMonth(a.since)].filter(Boolean);
   return '<p class="block-s">' + esc(says.join(". ")) + ".</p>" + (r.usual === false ? "<p>This is outside " + esc(r.sitter) + "'s usual hours.</p>" : "") +
-    (r.stranger ? "<p>" + (r.with_adult ? "You come along the first time. " : "") + "Message or meet " + esc(who) + " first.</p>" : "");
+    (r.stranger ? "<p>" + (r.with_adult ? "You come along. " : "") + "Message or meet " + esc(who) + " first.</p>" : "");
 }
 
 async function bookingPage(asked) {
@@ -2004,7 +2004,7 @@ async function bookingPage(asked) {
     fact("Price", total ? total + ' <span class="sub">$' + esc(r.rate) + "/hr, " + esc(fmtHours(hours)) + "</span>" : r.rate == null ? "" : "$" + esc(r.rate) + "/hr") +
     fact("Kids", esc(inWords(r.who, WHO_ONE) || plural(r.kids, "kid", "kids"))) +
     fact(map ? "Address" : "Town", map || (r.area ? esc(r.area) + (answer ? ' <span class="sub">The street once you accept</span>' : "") : answer ? "You see it once you accept" : "")) +
-    fact("Comes along", r.with_adult ? (r.asked ? (role ? "Their " + esc(role.slice(r.sitter.length + 3)) : "Their parent") : "You, the first time") : "") +
+    fact("Comes along", r.with_adult ? (r.asked ? (role ? "Their " + esc(role.slice(r.sitter.length + 3)) : "Their parent") : "You") : "") +
     fact("Getting home", r.level ? getsHome(r) : "") +
     fact("Parent at home", r.parent_home ? "Yes" : "No") + fact("Animals", r.pets ? esc(inWords(r.pets, PETS)) || "None" : "") +
     fact(role ? esc(capital(role.slice(r.sitter.length + 3))) : "Parent", '<span class="names">' + person(r.other) + "</span>") +
@@ -2389,7 +2389,7 @@ const STEPS = [
     html: (v) => choices("", choice("radio", "visible_to", "everyone", v.visible_to === "everyone", "everyone", "mint", "Every family nearby", "Without a parent in common, they see only your last initial, the grade, the price and about how far.") +
       choice("radio", "visible_to", "school", v.visible_to === "school", "at_school", "sky", "Families at our schools or groups", S.me.schools.length ? S.me.schools.map((x) => x.name).join(", ") + "" : "You have not added any yet.") +
       choice("radio", "visible_to", "known", v.visible_to === "known", "known", "pink", "Only families we know", "Those you invited or said you know.")) +
-      '<div id="strangers"' + (v.visible_to === "known" ? " hidden" : "") + ">" + picks("When a family with no connection to you asks to book", "strangers", [["with_adult", "I come along the first time"], ["any", "On their own is fine"], ["none", "No requests"]], v.strangers) + '<p class="sub">You answer every request yourself.</p></div>' +
+      '<div id="strangers"' + (v.visible_to === "known" ? " hidden" : "") + ">" + picks("When a family with no connection to you asks to book", "strangers", [["with_adult", "I come along"], ["any", "On their own is fine"], ["none", "No requests"]], v.strangers) + '<p class="sub">You answer every request yourself.</p></div>' +
       (v.draft ? "" : '<label class="check"><input type="checkbox" name="paused"' + (v.paused ? " checked" : "") + "><span>Paused, so other families do not see this page</span></label>"),
     bind: (form) => { for (const y of $$('[name=visible_to]', form)) y.addEventListener("change", () => { $("#strangers").hidden = y.value === "known"; }); } },
 ];

@@ -176,9 +176,12 @@ Later that day:
   such as 1 and up (`agesSay()`). Cut words wherever they are not needed.
 * No period after the homepage's line or "Leo's mom, Dana, answers messages".
 
+* Never word it as if a parent can come along only the first time. They can
+  come along any time.
+* The homepage's questions say the parents and the student, not you.
 * The student's parent is asked whether they know each parent who joins from a link.
 * Safe but also useful (ADR 56): families one degree away see the whole page,
-  and any other may ask, with the student's parent along the first time
+  and any other may ask, with the student's parent along at least the first time
   unless that parent chose otherwise.
 * Anyone may join, from a Join button in the hero, saying whether they need
   a sitter or have a student who babysits.
