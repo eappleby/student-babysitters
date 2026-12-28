@@ -486,7 +486,7 @@ test("the admin pages are the platform admin's alone", async () => {
 
 const join = async (w, email, more = {}) => {
   const b = w.browser();
-  const r = await b.post("/auth/join", { email, role: "family", zip: "11215", ...more });
+  const r = await b.post("/auth/join", { email, role: "family", ...more });
   assert.equal(r.status, 200);
   assert.equal((await b.post("/auth/verify", { email, code: w.otps.get(email).code })).status, 200);
   return b;
@@ -494,11 +494,11 @@ const join = async (w, email, more = {}) => {
 
 test("anyone may join, and sees no students until someone approves them", async () => {
   const w = await makeWorld();
-  const v = w.browser();
-  const schools = (await v.get("/auth/schools?zip=11215")).data.schools;
+  const v = await signedIn(w, "priya@example.com");
+  const schools = (await v.api("schools", { near: "11215" })).data.schools;
   assert.deepEqual(schools.map((s) => s.name), ["Lincoln Middle School", "Maple Street School", "Roosevelt High School", "Harbor Hill School"], "nearest first, none from Buffalo, none pending");
-  assert.deepEqual((await v.get("/auth/schools?zip=14201")).data.schools.map((s) => s.name), ["Lakeside School"]);
-  assert.deepEqual((await v.get("/auth/schools")).data.schools, []);
+  assert.deepEqual((await v.api("schools", { near: "14201" })).data.schools.map((s) => s.name), ["Lakeside School"]);
+  assert.deepEqual((await v.api("schools", { near: "11215", only: "faith" })).data.schools, []);
   // A member finds one by name however far it is, and never one that is pending.
   const finder = await signedIn(w, "dana@example.com");
   const find = async (text) => (await finder.api("schools", { find: text })).data.schools.map((s) => s.name);
@@ -524,9 +524,10 @@ test("anyone may join, and sees no students until someone approves them", async 
   for (const [school, city] of [["PS107", "Brooklyn"], ["Public School 107", "New York"]]) assert.equal((await finder.api("add_school", { school, city, state: "NY", school_zip: "11215" })).data.school.id, ps, "adding it again gives the one there");
   assert.notEqual((await finder.api("add_school", { school: "PS 107", city: "Queens", state: "NY", school_zip: "11427" })).data.school.id, ps, "another town's is another school");
   const maple = schools.find((s) => s.name === "Maple Street School").id;
-  const b = await join(w, "new@example.com", { school_id: maple });
+  const b = await join(w, "new@example.com");
   const me = (await b.get("/auth/me")).data.me;
-  assert.deepEqual([me.by_link, me.role, me.address, me.schools.map((s) => s.name)], [true, "family", "11215", ["Maple Street School"]]);
+  assert.deepEqual([me.by_link, me.role, me.schools], [true, "family", []]);
+  assert.equal((await b.api("save_school", { id: maple })).status, 200);
   await b.api("update_account", { name: "Nina New", home: { street: "1 Elm St", apt: "", city: "Brooklyn", state: "NY", zip: "11215" } });
   assert.deepEqual(w.outbox.filter((m) => m.to === ADMIN_EMAIL && /Nina/.test(m.html)), [], "the admin is not written to about each one");
   const [daily] = (await w.one("select sbs_digests($1, date_trunc('day', now()) + interval '16 hours') d", [[ADMIN_EMAIL]])).d;
@@ -558,14 +559,40 @@ test("an invitation lets in someone who was waiting, and tells them", async () =
   assert.equal(w.outbox.length, n, "once");
 });
 
+test("a group is shown only to the families in it, and is never a kid's school", async () => {
+  const w = await makeWorld();
+  const dana = await signedIn(w, "dana@example.com");
+  const priya = await signedIn(w, "priya@example.com");
+  const admin = await signedIn(w, ADMIN_EMAIL);
+  const add = async (b, school, what) => (await b.api("add_school", { school, what, city: "Brooklyn", state: "NY", school_zip: "11215" })).data;
+  const church = (await add(dana, "Saint Ann", "faith")).school;
+  assert.deepEqual([church.kind, church.pending], ["faith", true]);
+  assert.match(w.outbox.at(-1).html, /Place of worship/);
+  assert.notEqual((await add(dana, "Saint Ann", "school")).school.id, church.id, "its school may have the same name");
+  assert.equal((await add(priya, "St Ann", "faith")).school.id === church.id || (await add(priya, "Saint Ann", "faith")).school.id === church.id, true);
+  assert.equal((await admin.api("admin_decide_school", { id: church.id, approve: true })).status, 200);
+  const near = async (only) => (await dana.api("schools", { near: "11215", ...(only ? { only } : {}) })).data.schools.map((s) => s.id).includes(church.id);
+  assert.deepEqual([await near(), await near("school")], [true, false]);
+  const kid = { name: "Ivy", born: "2018-03", grade: 2, usual: true };
+  assert.equal((await dana.api("save_kids", { ...kid, school_id: church.id })).status >= 400, true);
+  const seenBy = async (b) => (await b.api("member", { id: await accountId(w, "dana@example.com") })).data.member.schools.map((s) => s.id).includes(church.id);
+  assert.equal(await seenBy(priya), true, "both have it");
+  assert.equal((await priya.api("save_school", { id: church.id, remove: true })).status, 200);
+  await w.db.query("select sbs_open_to($1, $2)", [await accountId(w, "priya@example.com"), await accountId(w, "dana@example.com")]).then((x) => assert.equal(x.rows[0].sbs_open_to, true, "they know each other"));
+  assert.equal(await seenBy(priya), false, "and still do not see a group they are not in");
+  assert.equal((await dana.api("save_kids", { ...kid, school_id: (await w.one("select id from schools where name = 'Maple Street School'")).id })).status, 200);
+  const maple = (await admin.api("admin_overview")).data.schools.find((s) => s.name === "Maple Street School");
+  const edit = (what) => admin.api("admin_edit_school", { id: maple.id, name: maple.name, city: maple.city, state: maple.state, school_zip: maple.zip, what });
+  assert.equal((await edit("sports")).data.reason, "kids_school");
+  assert.equal((await edit("school")).status, 200);
+});
+
 test("joining checks what was written and never says who is a member", async () => {
   const w = await makeWorld();
   const b = w.browser();
-  const ask = (body) => b.post("/auth/join", { email: "x@example.com", role: "family", zip: "11215", ...body });
+  const ask = (body) => b.post("/auth/join", { email: "x@example.com", role: "family", ...body });
   assert.equal((await ask({ role: "admin" })).status, 400);
-  assert.equal((await ask({ zip: "1121" })).status, 400);
   assert.equal((await ask({ email: "x" })).status, 400);
-  assert.equal((await ask({ school: "Oak Lane School" })).status, 400);
   assert.equal((await ask({ website: "http://spam" })).status, 200);
   assert.equal(w.outbox.length, 0, "a script gets nothing");
   assert.deepEqual((await ask()).data, (await ask({ email: "dana@example.com" })).data);
@@ -580,7 +607,8 @@ test("joining checks what was written and never says who is a member", async () 
 
 test("a new school is added with its first parent, and approving it approves nobody", async () => {
   const w = await makeWorld();
-  const rae = await join(w, "rae@example.com", { role: "sitter", school: "Oak Lane School", city: "Queens", state: "ny", school_zip: "11427" });
+  const rae = await join(w, "rae@example.com", { role: "sitter" });
+  assert.equal((await rae.api("add_school", { school: "Oak Lane School", city: "Queens", state: "ny", school_zip: "11427" })).status, 200);
   assert.deepEqual((await rae.get("/auth/me")).data.me.schools.map((s) => [s.name, s.pending]), [["Oak Lane School", true]]);
   await rae.api("update_account", { name: "Rae Brooks" });
   assert.ok((await w.one("select sbs_digest(now() - interval '1 hour') d")).d.open.schools >= 1, "the summary counts it");
@@ -1190,7 +1218,7 @@ test("Join and Log in take a Turnstile token made for that form, once", async ()
   Object.assign(w.env, { TURNSTILE_SITE_KEY: "site", TURNSTILE_SECRET_KEY: "secret" });
   assert.equal((await b.get("/auth/me")).data.turnstile, "site");
   const login = (bot) => b.post("/auth/start", { email: "dana@example.com", bot });
-  const joins = (bot) => b.post("/auth/join", { email: "new@example.com", role: "family", zip: "11215", bot });
+  const joins = (bot) => b.post("/auth/join", { email: "new@example.com", role: "family", bot });
   const log = console.error;
   console.error = () => {};
   for (const bad of [undefined, "", "robot", "person-join-1", 7]) assert.equal((await login(bad)).status, 400);
@@ -1241,7 +1269,7 @@ test("an address given and never used is deleted after a week, and may be given 
   const { token } = (await dana.api("sitter_link", { id: await sitterId(w, "Leo") })).data;
   const v = w.browser();
   await v.post("/auth/start", { email: "late@example.com", link: token });
-  await v.post("/auth/join", { email: "gone@example.com", role: "family", zip: "11215" });
+  await v.post("/auth/join", { email: "gone@example.com", role: "family" });
   assert.ok(w.users.has("late@example.com") && w.users.has("gone@example.com"));
   // Eight days on, before the night's work, the link still sends an email.
   await w.db.exec("update link_visits set created_at = now() - interval '8 days' where email = 'late@example.com'; update join_requests set created_at = now() - interval '8 days'");
@@ -1250,7 +1278,7 @@ test("an address given and never used is deleted after a week, and may be given 
   assert.equal(w.outbox.length, n + 1);
   await w.db.exec("update link_visits set created_at = now() - interval '8 days' where email = 'late@example.com'");
   // Someone else joining does not lose track of who has to go.
-  await v.post("/auth/join", { email: "other@example.com", role: "family", zip: "11215" });
+  await v.post("/auth/join", { email: "other@example.com", role: "family" });
   // One that cannot be deleted is tried again.
   const quiet = console.error;
   console.error = () => {};
@@ -1337,7 +1365,6 @@ test("trouble at Supabase is said to be trouble, and signs nobody out", async ()
   assert.equal((await failing("/auth/v1/verify", 500, () => v.post("/auth/verify", { email: "dana@example.com", code }))).status, 503, "not that the code is wrong");
   await failing("/rest/v1/rpc/", 500, async () => {
     assert.equal((await v.get("/auth/link?token=" + token)).status, 503);
-    assert.equal((await v.get("/auth/schools?zip=11215")).status, 503);
     assert.equal((await v.post("/auth/start", { email: "dana@example.com" })).status, 503);
     assert.equal((await v.post("/auth/verify", { email: "dana@example.com", code: "12345678" })).status, 503);
   });

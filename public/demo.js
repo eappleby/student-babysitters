@@ -47,7 +47,7 @@ function addressesLike(text) {
 // About how many miles away each family is.
 const AWAY = { Zoe: 3, Asha: 0, June: 1, Nora: 0, Theo: 2, Eli: 1 };
 const HOME = "24 Cedar Lane, Fairview, NY 10000";
-const school = (name) => ({ id: id("schl", name.replace(/ /g, "").slice(0, 16)), city: "Fairview", name, state: "NY" });
+const school = (name) => ({ id: id("schl", name.replace(/ /g, "").slice(0, 16)), city: "Fairview", name, state: "NY", kind: "school" });
 const ELEMENTARY = school("Fairview Elementary");
 const MIDDLE = school("Cedar Hill Middle School");
 const HIGH = school("Lakeview High School");
@@ -96,7 +96,7 @@ let house = { contact: "Ruth next door, 555 555 0150", wifi: "Cedar Guest", wifi
 const monthsOld = (k, day) => (Number(day.slice(0, 4)) - Number(k.born.slice(0, 4))) * 12 + Number(day.slice(5, 7)) - Number(k.born.slice(5, 7));
 const groupOf = (k, day) => { const m = monthsOld(k, day); return m < 12 ? "infant" : m < 36 ? "toddler" : m < 60 ? "preschool" : m < 96 ? "school" : "older"; };
 const bornAgo = (months) => { const d = new Date(); return ymd(new Date(d.getFullYear(), d.getMonth() - months, 1)).slice(0, 7); };
-const goes = (s) => ({ id: s.id, name: s.name, city: s.city, pending: false });
+const goes = (s) => ({ id: s.id, name: s.name, city: s.city, kind: s.kind, pending: false });
 me.kids.push({ id: id("kidd", "Maya"), name: "Maya", born: bornAgo(163), usual: false, school: goes(MIDDLE), grade: 8 }, { id: id("kidd", "Sam"), name: "Sam", born: bornAgo(88), usual: true, school: goes(ELEMENTARY), grade: 2 }, { id: id("kidd", "Nico"), name: "Nico", born: bornAgo(52), usual: true, school: null, grade: null });
 // The schools Alex is known at: the kids', and any added beside them.
 const others = new Set();

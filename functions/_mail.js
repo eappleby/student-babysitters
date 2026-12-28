@@ -170,7 +170,7 @@ function write(env, site, m) {
       "Read the report", "/admin/reports");
     }
     case "school":
-      return mail(subjectFrom + " would like to add " + school, [[["From", who(site, { id: m.from_id, name: m.from })], ["School", esc(school)], ["Town", name(m.city, 80) + ", " + name(m.state, 2) + " " + name(m.zip, 5)],
+      return mail(subjectFrom + " would like to add " + school, [[["From", who(site, { id: m.from_id, name: m.from })], [{ faith: "Place of worship", sports: "Sports group", other: "Group" }[m.what] || "School", esc(school)], ["Town", name(m.city, 80) + ", " + name(m.state, 2) + " " + name(m.zip, 5)],
         ["Address", '<a href="https://www.google.com/maps/search/?api=1&amp;query=' + encodeURIComponent([school, oneLine(m.city, 80), oneLine(m.state, 2), oneLine(m.zip, 5)].join(" ")) + '" style="color:#0b7a6e">Find it on a map</a>']]], "Approve or decline", "/admin/schools");
     case "digest": {
       const n = m.new || {};

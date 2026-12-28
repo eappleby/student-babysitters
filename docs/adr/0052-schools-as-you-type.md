@@ -2,7 +2,7 @@
 
 Date: 2026-12-27
 
-Status: accepted by Evan
+Status: accepted by Evan. Join no longer asks for a school (ADR 53).
 
 ## Decision
 

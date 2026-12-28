@@ -33,8 +33,9 @@ sends. Nothing else needs to be installed. The data resets when it stops.
 
 ## What it does
 
-* **Joining** is open to any parent: what brings them, a ZIP code, a
-  school and an email. They wait, seeing no students, until a member who
+* **Joining** is open to any parent: what brings them and an email. Then a
+  page each for their name and home, their kids, and the schools and groups
+  families know them from. They wait, seeing no students, until a member who
   knows them invites them, a student's parent confirms them, or the admin
   approves them. That person's name goes on their page.
 * **Names.** Members see each other as Marcus C., with only the schools
@@ -225,7 +226,9 @@ Run `npm run live prune` after a push that fixes something, and
 * **Kids and schools.** First name, birth month and year, school and grade,
   saved once. The ones who usually need a sitter are counted by age in every
   search and request. Grades go up every summer, and a parent is asked to
-  check them. A school a kid leaves is kept under Other schools. The list has
+  check them. A school a kid leaves is kept under Other schools and groups, where a
+  place of worship, a sports league or another group goes too. Other parents see a
+  group only if they are in it. The list has
   the schools within 20 miles of home. Any other on the site is found by name,
   with PS 107 and P.S. 107 taken as the same,
   and one that is not there can be added.
@@ -236,14 +239,13 @@ Run `npm run live prune` after a push that fixes something, and
   about how many miles it is, never the address.
 * **Not saved yet.** A form with a Save button says Unsaved changes beside it,
   and leaving asks whether to save.
-* **Home.** A whole address, in its parts, filled in from what is typed. Kids
-  and schools come after it.
+* **Home.** A whole address, in its parts, filled in from what is typed.
 * **How you know them.** Sitters are listed closest first: families you know,
   sitters parents at your school hired, families they know, a sibling in your kid's grade, then
   the nearest. Each tile says which, or about how many miles away they are. A
   request tells the sitter's parent the same. Parents you know lists parents in
   your kids' grades.
-* **Parents you may know.** After their profile a new member is asked which
+* **Parents you may know.** After those pages a new member is asked which
   parents at their kids' schools and within about a mile they know, by full
   name. A parent can show a last initial instead. It is a tab under Parents
   you know afterwards, beside You know, Know you (parents who say they know

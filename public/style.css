@@ -177,7 +177,10 @@ select { appearance: none; -webkit-appearance: none; padding-right: 40px; backgr
 .error { background: var(--bad-wash); color: var(--bad); border-left: 4px solid var(--bad); padding: 12px 14px; border-radius: 8px; font-weight: 600; margin-top: 16px; }
 .note { background: var(--wash); padding: 12px 14px; border-radius: 12px; margin-top: 12px; }
 .field + .sub, .row + .sub { margin-top: 8px; }
-.sub + .checks, .note + .checks { margin-top: 16px; }
+.sub + .checks, .note + .checks, .suggest ~ .checks .picks + .field { margin-top: 16px; }
+#account .check + #home { margin-top: 24px; }
+.kid-form { max-width: 560px; }
+.people > li.kid-on { display: block; padding: 16px 0; }
 form .actions { margin-top: 20px; }
 .trap { position: absolute; left: -9999px; }
 
@@ -549,7 +552,7 @@ td .btn { padding: 0 14px; }
   .split.wide-right { grid-template-columns: minmax(0, 3fr) minmax(0, 5fr); }
   .sticky { position: sticky; top: 24px; }
   .wizard { grid-template-columns: 240px minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 0 56px; }
-  .wizard > form { grid-column: 2; grid-row: 1 / 3; }
+  .wizard > form, .wizard-body { grid-column: 2; grid-row: 1 / 3; }
   .wizard-drop { margin: 24px 0 0; }
   .wizard-drop .btn { width: 100%; }
   .profile { grid-template-columns: minmax(0, 5fr) minmax(0, 3fr); gap: 28px 64px; grid-template-rows: auto 1fr; grid-template-areas: "head side" "body side"; }

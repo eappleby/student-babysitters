@@ -133,6 +133,7 @@ const SAY = {
   self: "That is your own account.",
   reason: "Say what happened.",
   zip: "That ZIP code was not found.",
+  kids_school: "Kids go there, so it has to be a school.",
   same_school: "There is already a school with that name in that city.",
   school: "Enter the school's name, city, state and ZIP code.",
   range: "Choose a first and a last date within the next year.",

@@ -559,20 +559,23 @@ const suggestAddresses = (input) => typeahead(input, { label: "Addresses", words
 /**
  * A field for a school, with the ones nearby offered as it is typed in. A
  * school that is not listed is added by its city, state and ZIP code, and
- * those are asked for from the start where no school is listed. near is a
+ * those are asked for from the start where no school is listed. With groups it
+ * also takes a church, a league and so on, and asks which it is. near is a
  * promise of the ones nearby, and find looks for any by name. value() gives
  * { id }, { school, city, state, school_zip } or {}, or refuses with a sentence.
  */
-function schoolField(box, { label = "School", hint = "", chosen = null, zip = "", near = Promise.resolve([]), find = null, skip = [], picked: hears = () => {}, adds = null }) {
+function schoolField(box, { label = "School", hint = "", chosen = null, zip = "", near = Promise.resolve([]), find = null, skip = [], groups = false, picked: hears = () => {}, adds = null }) {
   const says = (s) => s.name + ", " + s.city;
   const key = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
   let picked = chosen;
   let list = [];
   let empty = false;
   let adding = false;
-  box.innerHTML = '<label class="field"><span><span class="school-of">' + esc(label) + "</span>" + (hint ? "<small>" + esc(hint) + "</small>" : "") + '</span><input type="text" name="school" maxlength="120" autocomplete="off" value="' + (chosen ? esc(says(chosen)) : "") + '"></label>' +
-    '<button type="button" class="linkish" data-unlisted hidden></button><fieldset class="checks" data-place hidden><legend class="sr">Where the school is</legend>' + schoolPlace() +
-    (adds ? '<div class="actions"><button type="button" class="btn" data-add-school>Add school</button></div>' : "") + "</fieldset>";
+  const thing = groups ? "group" : "school";
+  const unlisted = groups ? "Not listed" : "School not listed";
+  box.innerHTML = '<label class="field"><span>' + esc(label) + (hint ? "<small>" + esc(hint) + "</small>" : "") + '</span><input type="text" name="school" maxlength="120" autocomplete="off" value="' + (chosen ? esc(says(chosen)) : "") + '"></label>' +
+    '<button type="button" class="linkish" data-unlisted hidden></button><fieldset class="checks" data-place hidden><legend class="sr">' + (groups ? "What and where it is" : "Where the school is") + "</legend>" + (groups ? picks("What it is", "what", Object.entries(WHAT), "") : "") + schoolPlace() +
+    (adds ? '<div class="actions"><button type="button" class="btn" data-add-school>Add</button></div>' : "") + "</fieldset>";
   const input = $("[name=school]", box);
   const place = $("[data-place]", box);
   const other = $("[data-unlisted]", box);
@@ -580,14 +583,14 @@ function schoolField(box, { label = "School", hint = "", chosen = null, zip = ""
   const draw = () => {
     place.hidden = !!picked || !(adding || empty);
     other.hidden = !!picked || empty;
-    other.textContent = adding ? "Choose from the list" : "School not listed";
+    other.textContent = adding ? "Choose from the list" : unlisted;
   };
   near.then((some) => {
     list = some.filter((x) => !skip.includes(x.id));
     empty = !list.length;
     draw();
   });
-  typeahead(input, { label: "Schools", words: ["school", "schools"],
+  typeahead(input, { label: groups ? "Schools and groups" : "Schools", words: groups ? ["match", "matches"] : ["school", "schools"],
     find: async (text) => {
       // A school already chosen does not hide the others.
       const typed = picked && text === says(picked) ? "" : text;
@@ -604,24 +607,30 @@ function schoolField(box, { label = "School", hint = "", chosen = null, zip = ""
     if (!school) return {};
     const same = picked ? [picked] : list.filter((x) => [key(x.name), key(says(x))].includes(key(school)));
     if (same.length === 1) return { id: same[0].id };
-    if (place.hidden) throw new Error("Choose the school from the list, or School not listed.");
+    if (place.hidden) throw new Error("Choose the " + thing + " from the list, or " + unlisted + ".");
+    const what = groups ? ($("[name=what]:checked", box) || {}).value : "school";
+    if (!what) throw new Error("Choose what it is.");
     const [city, state, school_zip] = ["city", "state", "school_zip"].map((k) => $("[name=" + k + "]", box).value.trim());
-    if (!city || !state) throw new Error("Enter the school's city and state.");
-    if (!/^\d{5}$/.test(school_zip)) throw new Error("Enter the school's ZIP code.");
-    return { school, city, state, school_zip };
+    if (!city || !state) throw new Error("Enter the " + thing + "'s city and state.");
+    if (!/^\d{5}$/.test(school_zip)) throw new Error("Enter the " + thing + "'s ZIP code.");
+    return { school, what, city, state, school_zip };
   };
-  if (adds) $("[data-add-school]", box).addEventListener("click", () => orToast((async () => { const v = value(); if (!v.id && !v.school) throw new Error("Enter the school's name."); return adds(v); })()));
+  if (adds) $("[data-add-school]", box).addEventListener("click", () => orToast((async () => { const v = value(); if (!v.id && !v.school) throw new Error("Enter its name."); return adds(v); })()));
   return { value };
 }
 
+// What a place families know each other from may be.
+const WHAT = { school: "School", faith: "Place of worship", sports: "Sports", other: "Something else" };
+
 /** The same for a member: their own schools and the ones near them, any by name, and a new one added when it is saved. */
 function mySchoolField(box, zip, opts) {
+  const only = opts.groups ? {} : { only: "school" };
   const near = (async () => {
-    const all = new Map(S.me.schools.map((x) => [x.id, x]));
-    if (zip) for (const x of (await api("schools", { near: zip }).catch(() => ({ schools: [] }))).schools) all.set(x.id, x);
+    const all = new Map(S.me.schools.filter((x) => opts.groups || x.kind === "school").map((x) => [x.id, x]));
+    if (zip) for (const x of (await api("schools", { near: zip, ...only }).catch(() => ({ schools: [] }))).schools) all.set(x.id, x);
     return [...all.values()];
   })();
-  const at = schoolField(box, { ...opts, zip, near, find: async (text) => (await api("schools", { find: text, ...(zip ? { near: zip } : {}) })).schools });
+  const at = schoolField(box, { ...opts, zip, near, find: async (text) => (await api("schools", { find: text, ...only, ...(zip ? { near: zip } : {}) })).schools });
   return { id: async () => idOfSchool(at.value()) };
 }
 /** The id of a school chosen, or of one just added. */
@@ -860,7 +869,7 @@ const loginForm = () => '<form id="start" novalidate>' + field("Email", '<input 
  * token of a shared link, and ask is where the form goes. The page never
  * says whether an address is a member's.
  */
-function signInCard(top, { link, form = loginForm(), ask = (v) => ["/auth/start", { email: v.email, link }], bindForm, action = "login" } = {}) {
+function signInCard(top, { link, form = loginForm(), ask = (v) => ["/auth/start", { email: v.email, link }], action = "login" } = {}) {
   const step = S.signin;
   return {
     html: top + (step
@@ -882,7 +891,6 @@ function signInCard(top, { link, form = loginForm(), ask = (v) => ["/auth/start"
           S.signin = { email: v.email };
           render();
         });
-        if (bindForm) bindForm();
         return;
       }
       $("#again").addEventListener("click", () => { S.signin = null; invited = ""; render(); });
@@ -924,41 +932,17 @@ function logInPage() {
   return { title: "Log in", html: hero(card.html), bind: card.bind };
 }
 
-const SCHOOL_OF = { family: "Your kids' school", sitter: "Your student's school" };
-
 async function joinPage() {
   if (S.signin) { const card = signInCard("<h1>Check your email</h1>"); return { title: "Join", html: hero(card.html), bind: card.bind }; }
   const form = '<form id="start" novalidate>' +
     choices("I am here because", choice("radio", "role", "family", false, "sitter", "mint", "I need a babysitter", "") + choice("radio", "role", "sitter", false, "known", "peach", "My student babysits", ""), "small two") +
-    '<div class="block-s">' + field("ZIP code", '<input type="text" name="zip" inputmode="numeric" autocomplete="postal-code" maxlength="5" required>') +
-    '<div id="school-part" class="field" hidden></div>' +
-    field("Email", '<input type="email" name="email" autocomplete="email" autocapitalize="none" spellcheck="false" required>') + "</div>" +
+    '<div class="block-s">' + field("Email", '<input type="email" name="email" autocomplete="email" autocapitalize="none" spellcheck="false" required>') + "</div>" +
     '<div class="trap" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>' + agree("joining") +
     '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Join</button></div></form>';
-  let schools = null;
   const card = signInCard("<h1>Join</h1>", { form, action: "join",
     ask: (v) => {
       if (!v.role) throw new Error("Choose what brings you here.");
-      if (!/^\d{5}$/.test(v.zip)) throw new Error("Enter a 5 digit ZIP code.");
-      const { school, city, state, school_zip, ...rest } = v;
-      const { id, ...added } = schools ? schools.value() : {};
-      return ["/auth/join", { ...rest, ...added, ...(id ? { school_id: id } : {}) }];
-    },
-    bindForm: () => {
-      const f = $("#start").elements;
-      const called = () => SCHOOL_OF[f.role.value] || "School";
-      for (const x of $$('input[name="role"]')) x.addEventListener("change", () => { if ($(".school-of")) $(".school-of").textContent = called(); });
-      // Schools are the ones near the ZIP code, so they come after it.
-      let asked = "";
-      const near = () => {
-        const zip = f.zip.value.trim();
-        $("#school-part").hidden = !/^\d{5}$/.test(zip);
-        if ($("#school-part").hidden || zip === asked) return;
-        asked = zip;
-        schools = schoolField($("#school-part"), { label: called(), hint: "Optional", zip, near: fetch("/auth/schools?zip=" + zip, { credentials: "same-origin" }).then(async (r) => (r.ok ? (await r.json()).schools : [])).catch(() => []) });
-      };
-      f.zip.addEventListener("input", near);
-      near();
+      return ["/auth/join", v];
     } });
   return { title: "Join", html: hero(card.html), bind: card.bind };
 }
@@ -1024,10 +1008,10 @@ function loginPage() {
 }
 
 const STATES = "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split(" ");
-const schoolFields = (zip = "", is = {}) => field("School name", '<input type="text" name="name" maxlength="120" required value="' + esc(is.name) + '">') + schoolPlace(zip, is);
+const schoolFields = (zip = "", is = {}) => field("Type", '<select name="what">' + options(Object.entries(WHAT), is.kind) + "</select>") + field("Name", '<input type="text" name="name" maxlength="120" required value="' + esc(is.name) + '">') + schoolPlace(zip, is);
 const schoolPlace = (zip = "", is = {}) => field("City", '<input type="text" name="city" maxlength="80" required value="' + esc(is.city) + '">') + '<div class="row">' +
   field("State", '<select name="state" required><option value=""></option>' + options(STATES.map((s) => [s, s]), is.state) + "</select>") +
-  field("School ZIP code", '<input type="text" name="school_zip" inputmode="numeric" maxlength="5" required value="' + esc(zip) + '">') + "</div>";
+  field("ZIP code", '<input type="text" name="school_zip" inputmode="numeric" maxlength="5" required value="' + esc(zip) + '">') + "</div>";
 
 // ---- finding a sitter: where, when and who ----
 
@@ -1191,7 +1175,7 @@ function filtersDialog(schoolList, done) {
       field("Price, at most", '<select name="max">' + options([["", "Any price"], ["12", "$12 an hour"], ["15", "$15 an hour"], ["18", "$18 an hour"], ["20", "$20 an hour"], ["25", "$25 an hour"]], f.max) + "</select>") + "</div>" +
       checks("Training", "training", TRAINING, f.training, "inline") +
       checks("Can help with", "helps", HELPS, f.helps, "inline") +
-      field("Family's school", '<select name="school"><option value="">Any school</option>' + options(schoolList.map((x) => [x.id, x.name]), f.school) + "</select>") +
+      field("Family's school or group", '<select name="school"><option value="">Any</option>' + options(schoolList.map((x) => [x.id, x.name]), f.school) + "</select>") +
       '<label class="check"><input type="checkbox" name="known"' + (f.known ? " checked" : "") + "><span>Families I know</span></label>",
     submit: "Show sitters",
     left: '<button type="button" class="btn left" id="f-clear">Clear all</button>',
@@ -1501,7 +1485,7 @@ async function sitterPage(id, then) {
       (s.helps.length || s.skills || s.schools.length ? '<section class="block"><h2>More</h2><dl class="facts">' +
         (s.helps.length ? '<dt class="by-pills">Can help with</dt><dd><ul class="tags">' + s.helps.map((h) => "<li>" + esc(HELPS[h]) + "</li>").join("") + "</ul></dd>" : "") +
         (s.skills ? "<dt>Skills</dt><dd>" + esc(s.skills) + "</dd>" : "") +
-        (s.schools.length ? "<dt>Family's schools</dt><dd>" + esc(s.schools.map((x) => x.name).join(", ")) + "</dd>" : "") + "</dl></section>" : "") +
+        (s.schools.length ? "<dt>Family's schools and groups</dt><dd>" + esc(s.schools.map((x) => x.name).join(", ")) + "</dd>" : "") + "</dl></section>" : "") +
       (s.mine ? "" : reportButton({ sitter_id: s.id })) + "</div></div>",
     bind() {
       const says = () => {
@@ -1688,32 +1672,43 @@ const GRADES = Array.from({ length: 14 }, (_, i) => [i - 1, gradeName(i - 1)]);
 const schoolLine = (k) => [k.grade === null ? "" : gradeName(k.grade), k.school ? k.school.name : ""].filter(Boolean).join(", ");
 const mayBabysit = (k) => k.grade >= 6 && k.grade <= 12;
 
-/** Adds one of the family's kids, or changes one. babysits when it is to make them a page. Gives done a new one. */
-function kidDialog(kid, zip, done, babysits) {
+/**
+ * A form in the page for one of the family's kids, new or not. babysits when
+ * it is to make them a page. Gives done a new one, and stop leaves it.
+ */
+function kidForm(box, kid, zip, { done, stop = null, babysits = false }) {
   const is = kid || { name: "", born: "", usual: !babysits, school: null, grade: null };
   const now = new Date().getFullYear();
-  const d = dialog({
-    title: kid ? "Edit " + kid.name : babysits ? "Add a student" : "Add a kid",
-    body: field("First name", '<input type="text" name="name" maxlength="40" autocomplete="off" required value="' + esc(is.name) + '">') +
-      '<div class="row">' + field("Birth month", '<select name="month"><option value=""></option>' + options(LONG_MONTHS.map((m, i) => [pad(i + 1), m]), is.born.slice(5)) + "</select>") +
-      field("Birth year", '<select name="year"><option value=""></option>' + options(Array.from({ length: 19 }, (_, i) => [now - i, now - i]), is.born.slice(0, 4)) + "</select>") + "</div>" +
-      '<div id="kid-school" class="field"></div>' +
-      field("Grade", '<select name="grade"><option value="">Not in school</option>' + options(GRADES, is.grade === null ? "" : is.grade) + "</select>") +
-      '<label class="check"><input type="checkbox" name="usual"' + (is.usual ? " checked" : "") + "><span>Usually needs a sitter</span></label>",
-    submit: "Save",
-    work: async (v) => {
-      if (!v.name) throw new Error("Enter a first name.");
-      if (!v.month || !v.year) throw new Error("Choose the month and year.");
-      if ((v.school || babysits) && v.grade === "") throw new Error("Choose a grade.");
-      if (babysits && v.grade < 6) throw new Error("Babysitters are in 6th to 12th grade.");
-      const saved = await api("save_kids", { ...(kid ? { id: kid.id } : {}), name: v.name, born: v.year + "-" + v.month, school_id: await school.id(), grade: v.grade, usual: v.usual });
-      const had = S.me.kids.map((k) => k.id);
-      keepKids(saved);
-      toast("Saved");
-      done(saved.kids.find((k) => !had.includes(k.id)));
-    },
+  box.innerHTML = '<form class="panel kid-form" novalidate><h3>' + (kid ? "Edit " + esc(kid.name) : babysits ? "Add a student" : "Add a kid") + '</h3><div class="block-s">' +
+    field("First name", '<input type="text" name="name" maxlength="40" autocomplete="off" required value="' + esc(is.name) + '">') +
+    '<div class="row">' + field("Birth month", '<select name="month"><option value=""></option>' + options(LONG_MONTHS.map((m, i) => [pad(i + 1), m]), is.born.slice(5)) + "</select>") +
+    field("Birth year", '<select name="year"><option value=""></option>' + options(Array.from({ length: 19 }, (_, i) => [now - i, now - i]), is.born.slice(0, 4)) + "</select>") + "</div>" +
+    '<div id="kid-school" class="field"></div>' +
+    field("Grade", '<select name="grade"><option value="">Not in school</option>' + options(GRADES, is.grade === null ? "" : is.grade) + "</select>") +
+    '<label class="check"><input type="checkbox" name="usual"' + (is.usual ? " checked" : "") + "><span>Usually needs a sitter</span></label></div>" +
+    '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button type="submit" class="btn">' + (kid ? "Save" : "Add") + "</button>" + (stop ? '<button type="button" class="linkish" id="kid-stop">Cancel</button>' : "") + "</div></form>";
+  const form = $("form", box);
+  const school = mySchoolField($("#kid-school", form), zip, { chosen: is.school });
+  const usual = form.elements.usual;
+  let told = !!kid;
+  usual.addEventListener("change", () => { told = true; });
+  // Someone old enough to babysit seldom needs a sitter.
+  form.elements.grade.addEventListener("change", (e) => { if (!told) usual.checked = !babysits && !(e.target.value !== "" && e.target.value >= 6); });
+  onSubmit(form, async (v) => {
+    if (!v.name) throw new Error("Enter a first name.");
+    if (!v.month || !v.year) throw new Error("Choose the month and year.");
+    if ((v.school || babysits) && v.grade === "") throw new Error("Choose a grade.");
+    if (babysits && v.grade < 6) throw new Error("Babysitters are in 6th to 12th grade.");
+    const saved = await api("save_kids", { ...(kid ? { id: kid.id } : {}), name: v.name, born: v.year + "-" + v.month, school_id: await school.id(), grade: v.grade, usual: v.usual });
+    const had = S.me.kids.map((k) => k.id);
+    keepKids(saved);
+    toast("Saved");
+    form.clean();
+    done(saved.kids.find((k) => !had.includes(k.id)));
   });
-  const school = mySchoolField($("#kid-school", d), zip, { chosen: is.school });
+  watch(form, false);
+  if (stop) $("#kid-stop", form).addEventListener("click", () => { form.clean(); stop(); });
+  return form;
 }
 function keepKids(d) {
   S.me.kids = d.kids;
@@ -1722,54 +1717,70 @@ function keepKids(d) {
 }
 
 /**
- * The family's kids in a box, to add, change and remove. zip gives the ZIP
- * code schools are looked for near. Without one, first says what to do. Gives
- * back what draws it again.
+ * The family's kids in a box, to add, change and remove, one form at a time.
+ * Without any, the form is there from the start.
  */
-function kidsBox(box, zip, first, changed = () => {}) {
-  const says = schoolLine;
+function kidsBox(box, changed = () => {}) {
   // Where a kid's page as a babysitter is, or where to make one.
-  const page = (k) => (!S.me.welcomed ? "" : k.sitter ? '<a href="/family">Babysitter page<span class="sr"> of ' + esc(k.name) + "</span></a>" : mayBabysit(k) ? '<a href="/family/new?kid=' + esc(k.id) + '">Add as a babysitter<span class="sr">, ' + esc(k.name) + "</span></a>" : "");
-  const draw = () => {
+  const page = (k) => (S.joining ? "" : k.sitter ? '<a href="/family">Babysitter page<span class="sr"> of ' + esc(k.name) + "</span></a>" : mayBabysit(k) ? '<a href="/family/new?kid=' + esc(k.id) + '">Add as a babysitter<span class="sr">, ' + esc(k.name) + "</span></a>" : "");
+  // on is the kid being changed, or "new".
+  const draw = (on = S.me.kids.length ? "" : "new") => {
     const kids = S.me.kids;
-    box.innerHTML = (kids.length ? '<ul class="people">' + kids.map((k) => "<li><span><strong>" + esc(k.name) + "</strong>, " + esc(ageOf(k)) + (says(k) ? '<span class="sub block-line">' + esc(says(k)) + "</span>" : "") +
-      '</span><span class="kid-does">' + page(k) + '<button type="button" class="linkish" data-kid="' + esc(k.id) + '">Edit<span class="sr"> ' + esc(k.name) + '</span></button><button type="button" class="linkish" data-drop-kid="' + esc(k.id) + '">Remove<span class="sr"> ' + esc(k.name) + "</span></button></span></li>").join("") + "</ul>" : "") +
-      (!zip() ? '<p class="note">' + first + "</p>" : kids.length < 8 ? '<div class="actions block-s"><button type="button" class="btn" id="add-kid">Add a kid</button></div>' : "");
-    const done = () => { draw(); changed(); };
-    if ($("#add-kid", box)) $("#add-kid", box).addEventListener("click", () => kidDialog(null, zip(), done));
-    for (const b of $$("[data-kid]", box)) b.addEventListener("click", () => kidDialog(S.me.kids.find((k) => k.id === b.dataset.kid), zip(), done));
+    box.innerHTML = (kids.length ? '<ul class="people">' + kids.map((k) => (k.id === on ? '<li class="kid-on" id="kid-form"></li>' : "<li><span><strong>" + esc(k.name) + "</strong>, " + esc(ageOf(k)) + (schoolLine(k) ? '<span class="sub block-line">' + esc(schoolLine(k)) + "</span>" : "") +
+      '</span><span class="kid-does">' + page(k) + '<button type="button" class="linkish" data-kid="' + esc(k.id) + '">Edit<span class="sr"> ' + esc(k.name) + '</span></button><button type="button" class="linkish" data-drop-kid="' + esc(k.id) + '">Remove<span class="sr"> ' + esc(k.name) + "</span></button></span></li>")).join("") + "</ul>" : "") +
+      (on === "new" ? (S.me.home ? '<div class="block-s" id="kid-form"></div>' : '<p class="note"><a href="/account">Add your home address</a> first, to see the schools near you.</p>') : !on && kids.length < 8 ? '<div class="actions block-s"><button type="button" class="btn" id="add-kid">' + (S.joining ? "Add another kid" : "Add a kid") + "</button></div>" : "");
+    const turn = async (to) => { if (await mayLeave()) { draw(to); if ($("[name=name]", box)) $("[name=name]", box).focus(); } };
+    if ($("#kid-form", box)) kidForm($("#kid-form", box), kids.find((k) => k.id === on), myZip(), { done: () => { draw(""); changed(); }, stop: kids.length ? () => draw("") : null });
+    if ($("#add-kid", box)) $("#add-kid", box).addEventListener("click", () => turn("new"));
+    for (const b of $$("[data-kid]", box)) b.addEventListener("click", () => turn(b.dataset.kid));
     for (const b of $$("[data-drop-kid]", box)) b.addEventListener("click", async () => {
+      if (!(await mayLeave())) return;
       const kid = S.me.kids.find((k) => k.id === b.dataset.dropKid);
       if (!(await confirmFirst("Remove " + kid.name + "?", "", "Remove"))) return;
       await orToast(api("save_kids", { id: kid.id, remove: true }).then(keepKids));
-      done();
+      draw();
+      changed();
     });
   };
   draw();
-  return draw;
 }
 
-/** The kids, where they go to school, and the schools they used to go to. */
+/** The other schools and groups a family is known at, and a field to add one. Gives back what adds one still in the field. */
+function groupsBox(box) {
+  box.innerHTML = '<ul class="people" id="other-schools"></ul><div class="block-s" id="add-school"></div>';
+  let at = null;
+  const save = async (what) => { S.me.schools = (await api("save_school", what)).schools; draw(); };
+  // One just added to the site is the family's already.
+  const adds = async (id) => (S.me.schools.some((x) => x.id === id) ? draw() : save({ id }));
+  const draw = () => {
+    const err = $(".wizard-body > .error");
+    if (err) err.hidden = true;
+    const others = S.me.schools.filter((x) => !x.by_kid);
+    $("#other-schools").hidden = !others.length;
+    $("#other-schools").innerHTML = others.map((x) => "<li><span>" + esc(x.name) + '<span class="sub">, ' + esc(x.city) + "</span>" + (x.pending ? ' <span class="mark wait">Pending</span>' : "") + '</span><button type="button" class="linkish" data-drop-school="' + esc(x.id) + '">Remove<span class="sr"> ' + esc(x.name) + "</span></button></li>").join("");
+    for (const b of $$("[data-drop-school]")) b.addEventListener("click", () => orToast(save({ id: b.dataset.dropSchool, remove: true })));
+    at = mySchoolField($("#add-school"), myZip(), { label: "Add a school or group", groups: true, skip: S.me.schools.map((x) => x.id), picked: (x) => orToast(save({ id: x.id })), adds: async (v) => adds(await idOfSchool(v)) });
+  };
+  draw();
+  return async () => { const id = await at.id(); if (id) await adds(id); };
+}
+
+// What is said of kids and of groups, joining and later.
+const KIDS_SAY = "Other parents do not see a kid's name unless you list them as a babysitter or book a sitter for them.";
+const GROUPS_SAY = "Schools your kids used to go to, a place of worship, a soccer league. Other parents see a group only if they are in it too.";
+
+/** The kids, where they go to school, and where else families know them. */
 function kidsPage() {
   return {
     title: "Kids and schools",
     html: section("Settings", "/kids") + '<div class="narrow">' +
       (S.me.new_year && S.me.kids.some((k) => k.grade !== null) ? '<div class="note" id="new-year"><p>Every grade went up by one on July 1. Are the schools and grades still right?</p><div class="actions block-s"><button type="button" class="btn" id="year-ok">Yes, they are right</button></div></div>' : "") +
-      '<section class="block"><h2>Kids</h2><p class="sub">Grades go up on July 1.</p><div id="kids" class="block-s"></div></section>' +
-      '<section class="block"><h2>Other schools</h2><p class="sub">Schools your kids used to go to, where families may still know you.</p><ul class="people block-s" id="other-schools"></ul>' +
-      '<div class="block-s" id="add-school"' + (S.me.home ? "" : " hidden") + ">" + '</div></section></div>',
+      '<section class="block"><h2>Kids</h2><p class="sub">' + KIDS_SAY + ' Grades go up on July 1.</p><div id="kids" class="block-s"></div></section>' +
+      (S.me.home ? '<section class="block"><h2>Other schools and groups</h2><p class="sub">' + GROUPS_SAY + '</p><div id="groups" class="block-s"></div></section>' : "") + "</div>",
     bind() {
-      const draw = () => {
-        const others = S.me.schools.filter((x) => !x.by_kid);
-        $("#other-schools").hidden = !others.length;
-        $("#other-schools").innerHTML = others.map((x) => "<li><span>" + esc(x.name) + '<span class="sub">, ' + esc(x.city) + "</span>" + (x.pending ? ' <span class="mark wait">Pending</span>' : "") + '</span><button type="button" class="linkish" data-drop-school="' + esc(x.id) + '">Remove<span class="sr"> ' + esc(x.name) + "</span></button></li>").join("");
-        for (const b of $$("[data-drop-school]")) b.addEventListener("click", () => orToast(save({ id: b.dataset.dropSchool, remove: true })));
-        mySchoolField($("#add-school"), myZip(), { label: "Add a school", skip: S.me.schools.map((x) => x.id), picked: (x) => orToast(save({ id: x.id })),
-          adds: async (v) => { const id = await idOfSchool(v); return S.me.schools.some((x) => x.id === id) ? draw() : save({ id }); } });
-      };
-      const save = async (what) => { S.me.schools = (await api("save_school", what)).schools; draw(); };
-      kidsBox($("#kids"), myZip, '<a href="/account">Add your home address</a> first, to see the schools near you.', draw);
-      draw();
+      const groups = () => S.me.home && groupsBox($("#groups"));
+      kidsBox($("#kids"), groups);
+      groups();
       if ($("#year-ok")) $("#year-ok").addEventListener("click", () => orToast(api("save_kids", { checked: true }).then((d) => { keepKids(d); S.me.new_year = false; $("#new-year").remove(); })));
     },
   };
@@ -2083,14 +2094,6 @@ async function talkPage(id) {
 
 // ---- my students ----
 
-// What Welcome says to someone who wants a sitter, to a student's parent,
-// and to someone here for something else, such as a referral.
-const WELCOME = {
-  family: { h1: "Find a babysitter", first: "First, about you.", go: "Continue" },
-  sitter: { h1: "Add your student", first: "First, about you, their parent. Your student's page is next.", kids: "Include the one who babysits.", go: "Continue to your student" },
-  "": { h1: "Welcome", first: "", go: "Continue" },
-};
-
 function accountForm(welcome) {
   const me = S.me;
   const home = me.home || { street: "", apt: "", city: "", state: "", zip: me.zip };
@@ -2098,30 +2101,22 @@ function accountForm(welcome) {
   const free = welcome && /refer$/.test(me.start || "");
   // Someone invited has not said why they came. Someone who opened a student's link wants a sitter.
   let role = me.role || (welcome && me.start && !/refer$/.test(me.start) ? "family" : "");
-  const says = () => WELCOME[role];
   const asks = welcome && !me.role && !me.start;
-  const words = () => {
-    const w = says();
-    if (welcome) { $("#welcome-h").textContent = w.h1; $("#welcome-p").textContent = w.first; $("#go").textContent = w.go; }
-    if (welcome) $("#kids-note").textContent = w.kids || "";
-  };
   return {
-    html: (welcome ? '<div class="head"><div><h1 id="welcome-h"></h1><p class="lead" id="welcome-p"></p></div></div><p class="sub block-s">Signed in as ' + esc(me.login || me.email) + '. <button type="button" class="linkish" id="not-me">Not you?</button></p>' : "") + '<form id="account" novalidate>' +
-      (asks ? picks("I am here because", "role", [["family", "I need a babysitter"], ["sitter", "My student babysits"]], "") : "") + '<div class="split"><div>' +
+    html: '<form id="account" novalidate>' + (welcome ? (me.start ? "" : '<p class="sub">Step 1 of ' + WELCOME.length + "</p>") + '<h1>About you</h1><p class="sub">Signed in as ' + esc(me.login || me.email) + '. <button type="button" class="linkish" id="not-me">Not you?</button></p>' : "") +
+      (asks ? picks("I am here because", "role", [["family", "I need a babysitter"], ["sitter", "My student babysits"]], "") : "") + (welcome ? '<div class="block-s">' : '<div class="split"><div>') +
       field("Your name", '<input type="text" name="name" maxlength="80" autocomplete="name" required value="' + esc(me.name) + '">') +
       field("Phone", '<input type="tel" name="phone" maxlength="30" autocomplete="tel" value="' + esc(me.phone) + '">') +
-      '<div class="field"><span>Email</span><p>' + esc(me.login) + "</p></div>" +
-      '<label class="check"><input type="checkbox" name="initial_only"' + (me.initial_only ? " checked" : "") + "><span>Show other parents only my last initial<small>Until you know each other or have a booking.</small></span></label></div>" +
-      '<div><div id="home">' + field("Home address", '<input type="text" name="street" maxlength="100" autocomplete="address-line1" value="' + esc(home.street) + '">', free ? "Optional" : "") +
+      (welcome ? "" : '<div class="field"><span>Email</span><p>' + esc(me.login) + "</p></div>") +
+      '<label class="check"><input type="checkbox" name="initial_only"' + (me.initial_only ? " checked" : "") + "><span>Show other parents only my first name and last initial<small>Until you know each other or have a booking.</small></span></label>" + (welcome ? "" : "</div><div>") +
+      '<div id="home">' + field("Home address", '<input type="text" name="street" maxlength="100" autocomplete="address-line1" value="' + esc(home.street) + '">', free ? "Optional" : "") +
       '<div class="row">' + field("Apt or suite", '<input type="text" name="apt" maxlength="20" autocomplete="address-line2" value="' + esc(home.apt) + '">') +
       field("City", '<input type="text" name="city" maxlength="60" autocomplete="address-level2" value="' + esc(home.city) + '">') + '</div><div class="row">' +
       field("State", '<select name="state" autocomplete="address-level1"><option value=""></option>' + options(STATES.map((s) => [s, s]), home.state) + "</select>") +
       field("ZIP code", '<input type="text" name="zip" inputmode="numeric" maxlength="5" autocomplete="postal-code" value="' + esc(home.zip) + '">') + "</div></div>" +
-      (welcome ? '<section class="block-s"><h2>Your kids</h2><p class="sub" id="kids-note"></p><div id="kids" class="block-s"></div></section>' : "") +
-      "</div></div>" + (welcome ? agree("continuing") : "") +
-      '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit" id="go">Save</button></div></form>',
+      (welcome ? "</div>" + agree("continuing") : "</div></div>") +
+      '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions' + (welcome ? " wizard-foot" : "") + '"><button class="btn primary" type="submit" id="go">' + (welcome ? "Continue" : "Save") + "</button></div></form>",
     bind() {
-      words();
       const f = $("#account").elements;
       const typed = () => Object.fromEntries(["street", "apt", "city", "state", "zip"].map((k) => [k, f[k].value.trim()]));
       const whole = (h) => h.street && h.city && h.state && /^\d{5}$/.test(h.zip);
@@ -2133,14 +2128,7 @@ function accountForm(welcome) {
       };
       f.street.addEventListener("input", (e) => { if (e.detail === "taken") { spread(); f[f.zip.value ? "apt" : "zip"].focus(); } });
       f.street.addEventListener("change", spread);
-      if (welcome) {
-        const zip = () => { const h = typed(); return whole(h) ? h.zip : ""; };
-        const draw = kidsBox($("#kids"), zip, "Enter your home address first, to see the schools near you.");
-        let had = zip();
-        const look = () => { if (zip() !== had) { had = zip(); draw(); } };
-        for (const e of ["input", "change"]) $("#home").addEventListener(e, look);
-      }
-      for (const x of $$('#account input[name="role"]')) x.addEventListener("change", () => { role = x.value; words(); });
+      for (const x of $$('#account input[name="role"]')) x.addEventListener("change", () => { role = x.value; });
       if ($("#not-me")) $("#not-me").addEventListener("click", signOut);
       onSubmit($("#account"), async (v) => {
         if (asks && !v.role) throw new Error("Choose what brings you here.");
@@ -2154,14 +2142,8 @@ function accountForm(welcome) {
         // The next search and request start from the address just saved.
         S.q.where = "";
         S.me.called = S.me.name;
-        // A new member looks for people they know next.
         if (welcome) {
-          const to = takeAfter() || start;
-          if (to) return go(to, true);
-          if (S.me.role === "sitter") return go("/family/new", true);
-          if (S.me.by_link) return go("/sitters", true);
-          S.fresh = true;
-          return go("/parents/may-know", true);
+          return start ? go(takeAfter() || start, true) : go("/welcome/kids");
         }
         toast("Saved");
         drawNav();
@@ -2245,17 +2227,13 @@ const STEPS = [
     bind: () => {
       const box = $("#who-sits");
       if (!box) return;
-      const draw = (chosen) => {
-        const could = S.me.kids.filter((k) => mayBabysit(k) && !k.sitter);
-        const on = chosen || (could.length === 1 ? could[0].id : "");
-        box.innerHTML = (could.length ? '<fieldset class="checks"><legend>Student</legend>' + could.map((k) => '<label class="check"><input type="radio" name="kid_id" value="' + esc(k.id) + '"' + (k.id === on ? " checked" : "") + "><span>" + esc(k.name) + "<small>" + esc(schoolLine(k)) + "</small></span></label>").join("") + "</fieldset>" : "") +
-          (myZip() ? '<div class="actions' + (could.length ? " block-s" : "") + '"><button type="button" class="btn" id="new-student">' + (could.length ? "Add another student" : "Add your student") + "</button></div>" : '<p class="note"><a href="/account">Add your home address</a> first, to see the schools near you.</p>');
-        if ($("#new-student")) $("#new-student").addEventListener("click", () => kidDialog(null, myZip(), (k) => draw(k && k.id), true));
-      };
-      draw(new URLSearchParams(location.search).get("kid"));
+      const could = S.me.kids.filter((k) => mayBabysit(k) && !k.sitter);
+      const asked = new URLSearchParams(location.search).get("kid");
+      const on = could.some((k) => k.id === asked) ? asked : could.length === 1 ? could[0].id : "";
+      box.innerHTML = '<fieldset class="checks"><legend>Student</legend>' + could.map((k) => '<label class="check"><input type="radio" name="kid_id" value="' + esc(k.id) + '"' + (k.id === on ? " checked" : "") + "><span>" + esc(k.name) + "<small>" + esc(schoolLine(k)) + "</small></span></label>").join("") + '</fieldset><p class="block-s"><a href="/family/new?kid=new">Someone else</a></p>';
     },
     ask: (f) => {
-      if ($("#who-sits") && !f.kid_id) throw new Error("Choose the student, or add them.");
+      if ($("#who-sits") && !f.kid_id) throw new Error("Choose the student.");
       if (!f.parent_is) throw new Error("Choose what you are to them.");
       return f;
     } },
@@ -2354,7 +2332,7 @@ const STEPS = [
         '<span class="ava bg-' + k + '"></span><span class="sr">' + l + "</span></label>").join("") + "</fieldset>" },
   { key: "seen", label: "Who sees it", title: (n) => "Who can see " + n + "'s page?",
     html: (v) => choices("", choice("radio", "visible_to", "everyone", v.visible_to === "everyone", "everyone", "mint", "Every member", "Any parent someone here has approved.") +
-      choice("radio", "visible_to", "school", v.visible_to === "school", "at_school", "sky", "Parents at our school and parents we know", S.me.schools.length ? S.me.schools.map((x) => x.name).join(", ") : "Your family has no school yet.") +
+      choice("radio", "visible_to", "school", v.visible_to === "school", "at_school", "sky", "Parents at our schools or groups, and parents we know", S.me.schools.length ? S.me.schools.map((x) => x.name).join(", ") : "You have not added any yet.") +
       choice("radio", "visible_to", "known", v.visible_to === "known", "known", "pink", "Only parents we know", "Parents you invited or said you know.")) +
       (v.draft ? "" : '<label class="check"><input type="checkbox" name="paused"' + (v.paused ? " checked" : "") + "><span>Paused, so other families do not see this page</span></label>") },
 ];
@@ -2371,12 +2349,39 @@ async function dropSitter(s) {
   go("/family", true);
 }
 
+/** The first step for a student who is not one of the family's kids yet. */
+function newStudentPage() {
+  return {
+    title: "Add a student",
+    html: '<a class="back" href="/family">My students</a><div class="wizard">' + stepList(STEPS.map((x, i) => ({ label: x.label, off: i > 0 })), 0) + '<div class="wizard-body"><p class="sub">Step 1 of ' + STEPS.length + "</p><h1>Who is babysitting?</h1>" +
+      (S.me.home ? '<div class="block-s" id="new-student"></div>' : '<p class="note block-s"><a href="/account">Add your home address</a> first, to see the schools near you.</p>') + "</div></div>",
+    bind() {
+      if ($("#new-student")) kidForm($("#new-student"), null, myZip(), { babysits: true, done: (k) => go("/family/new?kid=" + k.id, true) });
+    },
+  };
+}
+
+/**
+ * The numbered steps beside a form. Each of list is { label, done, off },
+ * and its button has its place in data-to.
+ */
+const stepList = (list, on) => '<nav class="wizard-steps" aria-label="Steps"><ol class="steps">' + list.map((x, i) => '<li><button type="button" data-to="' + i + '"' + (i === on ? ' aria-current="step"' : "") + (x.off ? " disabled" : "") + ">" +
+  '<span class="step-dot' + (x.done ? " done" : "") + '">' + (x.done ? icon("check") : i + 1) + "</span><span>" + x.label + (x.done && x.says ? '<span class="sr">, done</span>' : "") + "</span></button></li>").join("") + "</ol></nav>";
+
+/** On a phone the steps are in a row wider than the screen. */
+function showStep() {
+  const here = $('[aria-current="step"]');
+  here.closest("ol").scrollLeft = here.offsetLeft - 20;
+}
+
 async function sitterFormPage(id, key) {
   let v = NEW_SITTER;
   if (id) {
     v = (await api("family")).sitters.find((x) => x.id === id);
     if (!v) return notFound();
   }
+  // A student who is not one of the family's kids yet is added first, in a form of their own.
+  if (!id && (new URLSearchParams(location.search).get("kid") === "new" || !S.me.kids.some((k) => mayBabysit(k) && !k.sitter))) return newStudentPage();
   // A draft's kind is not known until it is chosen.
   if (id && v.draft && !v.steps.includes("kind")) v.level = "";
   const at = Math.max(0, STEPS.findIndex((x) => x.key === key));
@@ -2386,11 +2391,10 @@ async function sitterFormPage(id, key) {
   const link = (i) => "/family/" + id + "/edit/" + STEPS[i].key;
   const todo = STEPS.filter((x) => x !== step && !v.steps.includes(x.key));
   const saved = (x) => v.steps.includes(x.key);
-  const steps = '<ol class="steps">' + STEPS.map((x, i) => '<li><button type="button" data-to="' + i + '"' + (x === step ? ' aria-current="step"' : "") + (i > (id ? reach(v) : 0) ? " disabled" : "") + ">" +
-    '<span class="step-dot' + (saved(x) ? " done" : "") + '">' + (saved(x) ? icon("check") : i + 1) + "</span><span>" + x.label + (saved(x) && v.draft ? '<span class="sr">, done</span>' : "") + "</span></button></li>").join("") + "</ol>";
+  const steps = stepList(STEPS.map((x, i) => ({ label: x.label, done: saved(x), says: v.draft, off: i > (id ? reach(v) : 0) })), at);
   return {
     title: v.draft ? "Add a student" : "Edit " + v.first_name,
-    html: '<a class="back" href="/family">My students</a><div class="wizard"><nav class="wizard-steps" aria-label="Steps">' + steps + "</nav>" + (v.draft ? "" : '<div class="wizard-drop"><button type="button" class="btn danger" id="drop">Remove ' + esc(v.first_name) + "'s page</button></div>") +
+    html: '<a class="back" href="/family">My students</a><div class="wizard">' + steps + (v.draft ? "" : '<div class="wizard-drop"><button type="button" class="btn danger" id="drop">Remove ' + esc(v.first_name) + "'s page</button></div>") +
       '<form id="step" novalidate>' + (v.draft ? '<p class="sub">Step ' + (at + 1) + " of " + STEPS.length + "</p>" : "") + "<h1>" + esc(step.title(v.first_name)) + '</h1><div class="block-s">' + step.html(v) + "</div>" +
       (last && v.draft && todo.length ? '<div class="note block"><strong>Not filled in yet</strong><div class="actions">' + todo.map((x) => '<button type="button" class="btn" data-to="' + STEPS.indexOf(x) + '">' + x.label + "</button>").join("") + "</div></div>" : "") +
       '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions wizard-foot">' +
@@ -2427,8 +2431,7 @@ async function sitterFormPage(id, key) {
       });
       const skip = $("#skip");
       if (skip) skip.addEventListener("click", async () => { if (await mayLeave()) go(link(at + 1)); });
-      const here = $('[aria-current="step"]');
-      if (here && here.scrollIntoView) here.closest("ol").scrollLeft = here.offsetLeft - 20;
+      showStep();
 
       if (step.bind) step.bind(form);
       const says = $("#price-says");
@@ -2702,10 +2705,57 @@ async function availabilityPage(id) {
   };
 }
 
-async function welcomePage() {
-  if (S.me.welcomed) return go("/sitters", true);
+// A new member's own steps. Everything after them starts from what is said here.
+const WELCOME = [["/welcome", "About you"], ["/welcome/kids", "Kids"], ["/welcome/groups", "Schools and groups"]];
+
+/** One of those steps in the frame a student's steps have. */
+function welcomeStep(at, body) {
+  const steps = stepList(WELCOME.map(([, label], i) => ({ label, done: i < at, says: true, off: i > at })), at);
+  return { title: WELCOME[at][1], html: '<div class="wizard">' + steps + body.html + "</div>", bind() {
+    body.bind();
+    showStep();
+    for (const b of $$("[data-to]")) b.addEventListener("click", async () => { if (await mayLeave()) go(WELCOME[b.dataset.to][0]); });
+  } };
+}
+
+function welcomePage() {
+  if (S.me.welcomed && !S.joining) return go("/sitters", true);
   const acct = accountForm(true);
-  return { title: "Welcome", html: acct.html, bind: acct.bind };
+  // Someone who came by a student's link, or to write a referral, has this one step.
+  if (S.me.start) return { title: "About you", html: '<div class="narrow">' + acct.html + "</div>", bind: acct.bind };
+  return welcomeStep(0, acct);
+}
+
+/** The step after About you: a heading, what it is for, a box, and Continue, which first keeps what is still in a form. */
+const afterAbout = (at, title, says, inner, bind, next) => welcomeStep(at, {
+  html: '<div class="wizard-body"><p class="sub">Step ' + (at + 1) + " of " + WELCOME.length + "</p><h1>" + title + '</h1><p class="block-s">' + says + "</p>" + inner +
+    '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions wizard-foot"><button type="button" class="btn" data-to="' + (at - 1) + '">Back</button><button type="button" class="btn primary" id="next">Continue</button></div></div>',
+  bind() {
+    const keep = bind();
+    $("#next").addEventListener("click", async () => { if (await keep()) next(); });
+  },
+});
+
+function welcomeKidsPage() {
+  S.joining = true;
+  return afterAbout(1, "Your kids", "Add all of them, whether or not they babysit. Their schools and grades help you find families you may know. " + KIDS_SAY, '<div id="kids" class="block-s"></div>',
+    () => { kidsBox($("#kids")); return async () => !unsaved() || unsaved().send(); }, () => go("/welcome/groups"));
+}
+
+function welcomeGroupsPage() {
+  S.joining = true;
+  return afterAbout(2, "Where else do families know you?", "This also helps you find families you may know. " + GROUPS_SAY, '<div id="groups" class="block-s"></div>',
+    () => { const add = groupsBox($("#groups")); return async () => { try { await add(); return true; } catch (x) { if (!(x instanceof Halt)) showError($(".wizard-body > .error"), x); return false; } }; },
+    () => {
+      S.joining = false;
+      const to = takeAfter();
+      if (to) return go(to, true);
+      if (S.me.role === "sitter") return go("/family/new", true);
+      if (S.me.by_link) return go("/sitters", true);
+      // A new member looks for people they know next.
+      S.fresh = true;
+      return go("/parents/may-know", true);
+    });
 }
 
 // ---- people ----
@@ -2902,13 +2952,13 @@ async function adminPage(tab) {
     '<div class="actions">' + button("Approve all", "at " + x.name, 'data-group="' + esc(x.id) + '"', " primary") + "</div></div>").join("") + "</section>" : "";
   const waitlist = together + waiting;
   const by = (q) => (q.by ? '<span class="names">' + person(q.by) + "</span>" : "");
-  const schools = adminTable("schools", ["School", "City", "State", "ZIP code", "Families", "Added by", "Status"], d.school_requests.map((q) => ({
-      cells: [esc(q.school), esc(q.city), esc(q.state), esc(q.zip), esc(q.families), by(q), ['<span class="mark wait">Pending</span>', "0"]],
+  const schools = adminTable("schools", ["Name", "Type", "City", "State", "ZIP code", "Families", "Added by", "Status"], d.school_requests.map((q) => ({
+      cells: [esc(q.school), WHAT[q.kind], esc(q.city), esc(q.state), esc(q.zip), esc(q.families), by(q), ['<span class="mark wait">Pending</span>', "0"]],
       does: button("Approve", q.school, 'data-school="' + esc(q.id) + '" data-ok="1"', " primary") + button("Decline", q.school, 'data-school="' + esc(q.id) + '"') + button("Edit", q.school, 'data-edit-school="' + esc(q.id) + '"'), is: { status: "pending", state: q.state } }))
       .concat(d.schools.map((x) => ({
-        cells: [esc(x.name), esc(x.city), esc(x.state), esc(x.zip), esc(x.families), by(x), ["Listed", "1"]],
+        cells: [esc(x.name), WHAT[x.kind], esc(x.city), esc(x.state), esc(x.zip), esc(x.families), by(x), ["Listed", "1"]],
         does: button("Edit", x.name, 'data-edit-school="' + esc(x.id) + '"'), is: { status: "listed", state: x.state } }))),
-    { top: '<button type="button" class="btn" id="new-school">Add a school</button>', order: [[6, "asc"], [0, "asc"]], none: "No schools yet.", filters: [["status", "Status", [["pending", "Pending"], ["listed", "Listed"]]], ["state", "State", uniq(d.schools.concat(d.school_requests).map((x) => x.state))]] });
+    { top: '<button type="button" class="btn" id="new-school">Add a school or group</button>', order: [[7, "asc"], [0, "asc"]], none: "No schools yet.", filters: [["status", "Status", [["pending", "Pending"], ["listed", "Listed"]]], ["state", "State", uniq(d.schools.concat(d.school_requests).map((x) => x.state))]] });
   const STANDS = { active: "Active", waiting: "Waiting", suspended: "Suspended" };
   const stands = (p) => (p.status === "suspended" ? "suspended" : p.waiting ? "waiting" : "active");
   const people = adminTable("people", ["Name", "Email", "Invited or approved by", "Sitters", "Joined", "Last here", "Status"], d.people.map((p) => ({
@@ -2974,9 +3024,9 @@ async function adminPage(tab) {
         });
       });
       $("#new-school").addEventListener("click", () => dialog({
-        title: "Add a school",
+        title: "Add a school or group",
         body: schoolFields(),
-        submit: "Add school",
+        submit: "Add",
         work: async (v) => { await api("admin_add_school", v); toast("Added"); render(); },
       }));
       // Last, so that every row's buttons work on whichever page of the table it lands.
@@ -3068,7 +3118,7 @@ const ROUTES = [
   [/^\/requests$/, () => go("/bookings", true)], [new RegExp("^/requests/" + ID + "$"), (id) => go("/bookings/" + id, true)],
   [/^\/family$/, familyPage], [/^\/family\/new$/, () => sitterFormPage()], [new RegExp("^/family/" + ID + "$"), availabilityPage],
   [new RegExp("^/family/" + ID + "/edit/([a-z]+)$"), sitterFormPage], [/^\/hired$/, () => { S.box.tab = "calendar"; return go("/bookings", true); }], [new RegExp("^/hired/" + ID + "$"), hiredPage], [/^\/welcome$/, welcomePage],
-  [/^\/saved$/, savedPage], [/^\/house$/, housePage], [/^\/notifications$/, mailPage], [/^\/kids$/, kidsPage], [/^\/account$/, accountPage], [/^\/parents$/, parentsPage], [/^\/parents\/know-you$/, knowYouPage], [/^\/parents\/may-know$/, mayKnowPage], [/^\/parents\/grades$/, () => go("/parents/may-know", true)], [/^\/parents\/invitations$/, invitationsPage],
+  [/^\/welcome\/kids$/, welcomeKidsPage], [/^\/welcome\/groups$/, welcomeGroupsPage], [/^\/saved$/, savedPage], [/^\/house$/, housePage], [/^\/notifications$/, mailPage], [/^\/kids$/, kidsPage], [/^\/account$/, accountPage], [/^\/parents$/, parentsPage], [/^\/parents\/know-you$/, knowYouPage], [/^\/parents\/may-know$/, mayKnowPage], [/^\/parents\/grades$/, () => go("/parents/may-know", true)], [/^\/parents\/invitations$/, invitationsPage],
   [/^\/classmates$/, () => go("/parents/may-know", true)], [/^\/(?:invites|people)$/, () => go("/parents/invitations", true)],
   [new RegExp("^/members/" + ID + "$"), memberPage], [/^\/admin(?:\/([a-z]+))?$/, adminPage],
 ];
@@ -3079,6 +3129,7 @@ async function render(firstLoad) {
   if (location.pathname !== signinAt) { S.signin = null; signinAt = location.pathname; }
   const mine = ++turn;
   const path = here();
+  if (!path.startsWith("/welcome")) S.joining = false;
   drawNav();
   let view;
   try {
@@ -3097,7 +3148,7 @@ async function render(firstLoad) {
       }
     } else if (S.me.agreed === false) view = partnerPage();
     else if (!S.me.welcomed && path !== "/welcome") {
-      if (!["/", "/login", "/join"].includes(path)) keepAfter(path);
+      if (!["/", "/login", "/join"].includes(path) && !path.startsWith("/welcome/")) keepAfter(path);
       return go("/welcome", true);
     }
     else if (["/", "/login", "/join"].includes(path)) return go("/sitters", true);

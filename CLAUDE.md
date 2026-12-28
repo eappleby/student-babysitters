@@ -176,16 +176,17 @@ Later that day:
 
 * The student's parent confirms each parent who joins from a link.
 * Anyone may join, from a Join button in the hero, saying whether they need
-  a sitter or have a student who babysits, with a ZIP code and a school.
+  a sitter or have a student who babysits.
   They wait until someone who knows them invites or confirms them, or the
   admin approves them. Schools have no leads (ADR 44). A Log in button at the top right, which says the same thing to
   every address.
 
 * Turnstile on Join and Log in, the two forms that send an email or write
   a row before anyone signs in.
-* Welcome speaks to the one reading it, a family or a student's parent.
-  Schools are offered by distance from the ZIP code, under the address. One
-  that is not listed can be added, and is theirs at once, marked pending.
+* After joining: About you, Kids (all of them, babysitting or not), then
+  Schools and groups, such as a church or a soccer league. One form style
+  throughout, and no pop-ups to add a kid (ADR 53). A school or group that is
+  not listed can be added, and is theirs at once, marked pending.
 
 * A privacy policy and terms, with On The Vine Media, LLC as the company,
   clear that the site is for parents and other adults 18 and over
@@ -199,7 +200,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 52.
+See ADR 8 to ADR 53.
 
 ## Architecture
 
@@ -219,8 +220,7 @@ See ADR 8 to ADR 52.
   `identify()` reads the `sbs_at` and `sbs_rt` HttpOnly cookies and asks
   Supabase Auth, `whoIs()` turns the proved email into an account through
   `sbs_session()`, kept for 30 seconds.
-* `functions/auth/[[route]].js`: `start`, `join` and `schools` (the Join
-  page), `verify`, `logout`, `me`, `link` (the first name and avatar behind
+* `functions/auth/[[route]].js`: `start`, `join`, `verify`, `logout`, `me`, `link` (the first name and avatar behind
   a shared link),
   `avatar` (the member's own Gravatar, fetched here so the browser never
   calls Gravatar). `/auth/me` answers
@@ -312,7 +312,10 @@ has a case for each rule. Add a case with any new rule.
   for `sbs_school_named()`, which adds one. A `pending`
   one is in nobody's list, is shown only to those
   who have it (`sbs_own_schools()`, not `sbs_family_schools()`), until the admin approves it. `sbs_admin_edit_school()` corrects
-  either kind. See ADR 17.
+  either kind. See ADR 17. `schools.kind` tells a school from a group, and
+  `sbs_family_schools(p_me, id)` gives a group only to someone in it.
+  `WELCOME` in `app.js` is the steps after joining, and `S.joining` is on
+  while they last. See ADR 53.
 * An approved member may send 100 invitations a day. Only the admin sees who
   waits.
 * Whether a name is whole is `sbs_full_name()`: to an approved member, unless
@@ -401,7 +404,7 @@ has a case for each rule. Add a case with any new rule.
 * Daily limits: 100 invitations, 20 referral requests, 50 new addresses
   from one link, 10 new requests, 200 messages, 10 reports,
   30 address lookups and 300 address suggestions per account, and 5 new schools
-  a day. An account has 5 schools at most, and 3 new ones in 30 days.
+  a day. An account has 8 schools and groups at most, and 3 new ones in 30 days.
 * Admin actions leave a row in `audit_log`.
 
 ## The grade

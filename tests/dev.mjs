@@ -24,6 +24,8 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=
 
 // Addresses are looked up for real, so any one can be typed. OFFLINE=1 keeps to the sample ones.
 const w = await makeWorld({ origin, live: !process.env.OFFLINE, initials: false });
+// Two groups to pick from, beside the sample schools.
+await w.db.exec("insert into schools (kind, name, city, state, zip, lat, lng) values ('sports', 'Prospect Soccer League', 'Brooklyn', 'NY', '11215', 40.66, -73.98), ('faith', 'Garfield Community Church', 'Brooklyn', 'NY', '11215', 40.67, -73.98)");
 // This key may be tried here, from the shell or from .env. Nothing else in that file is used.
 const vars = await readFile(path.join(ROOT, ".env"), "utf8").catch(() => "");
 for (const key of ["GEOAPIFY_KEY"]) {

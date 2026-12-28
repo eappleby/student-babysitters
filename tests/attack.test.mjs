@@ -274,7 +274,7 @@ test("a request from another site or an old deployment is turned away", async ()
 
 test("what is kept of a sign-in or a search does not last, and no key is in the repo", async () => {
   const w = await makeWorld();
-  await w.db.exec("insert into audit_log (actor_id, action, created_at) values ('x', 'sign_in', now() - interval '91 days'), ('x', 'admin_approve', now() - interval '400 days'); insert into join_requests (email, role, zip, created_at) values ('gone@example.com', 'family', '11215', now() - interval '8 days')");
+  await w.db.exec("insert into audit_log (actor_id, action, created_at) values ('x', 'sign_in', now() - interval '91 days'), ('x', 'admin_approve', now() - interval '400 days'); insert into join_requests (email, role, created_at) values ('gone@example.com', 'family', now() - interval '8 days')");
   await w.db.exec("select sbs_daily()");
   assert.deepEqual((await w.db.query("select action from audit_log where actor_id = 'x'")).rows.map((r) => r.action), ["admin_approve"], "what the admin did stays");
   assert.equal((await w.one("select count(*)::int n from join_requests")).n, 0);
@@ -315,7 +315,7 @@ test("the order of a list says nothing about a name held back", async () => {
 test("typing someone's address on a link of one's own shows nothing of them", async () => {
   const { w, dana, sitter } = await scene("dana");
   const v = w.browser();
-  await v.post("/auth/join", { email: "vic@example.com", role: "family", zip: "11215" });
+  await v.post("/auth/join", { email: "vic@example.com", role: "family" });
   await v.post("/auth/verify", { email: "vic@example.com", code: w.otps.get("vic@example.com").code });
   await v.api("update_account", { name: "Victoria Secretname" });
   const { token } = (await dana.api("sitter_link", { id: await sitter("Leo") })).data;
