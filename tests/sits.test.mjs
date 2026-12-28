@@ -318,7 +318,7 @@ test("a block stops referral requests too, and the blocked parent is not told", 
   await w.db.query("delete from referral_asks");
   w.outbox.length = 0;
   await ok(priya, "ask_referral", { id: kai.id, name: "Dana", email: "dana@example.com" });
-  assert.deepEqual([w.outbox.length, (await ok(dana, "requests")).asks], [0, []]);
+  assert.deepEqual([w.outbox.length, (await ok(dana, "notices")).notices.filter((n) => n.kind === "ask")], [0, []]);
   assert.equal((await ok(priya, "talk", { id: d })).talk.open, false);
 });
 
@@ -552,9 +552,15 @@ test("families are connected by what both of them say, or by a grade, seen from 
   assert.equal((await tie(leah, "priya")).known, false);
   // Leah is told, and says it back from there.
   assert.deepEqual((await ok(leah, "classmates")).says.map((x) => [x.id, x.name]), [[id.priya, "Priya Shah"]]);
-  assert.equal((await ok(leah, "sitters")).says, 1);
+  const news = async (who) => (await ok(who, "notices")).notices.filter((n) => ["says", "too"].includes(n.kind)).map((n) => [n.kind, n.person.name, n.new]);
+  assert.ok((await ok(leah, "sitters")).unread.notices >= 1);
+  assert.deepEqual(await news(leah), [["says", "Priya Shah", true]]);
+  assert.equal((await ok(leah, "sitters")).unread.notices, 0, "once she has looked");
   await know(leah, "priya");
   assert.deepEqual((await ok(leah, "classmates")).says, []);
+  // And Priya sees that, the same way.
+  assert.deepEqual(await news(priya), [["too", "Leah Kim", true]]);
+  assert.deepEqual(await news(priya), [["too", "Leah Kim", false]]);
 
   // Parents at the reader's own school who know a family are counted, and never named.
   await know(hannah, "dana");
@@ -743,6 +749,30 @@ test("a tile counts the parents at your school who hired a sitter, each once, af
   assert.ok(!Object.keys(await says()).includes("id"));
   await ok(dana, "block", { id: await id("hannah"), on: true });
   assert.equal(await says(), null);
+});
+
+test("notifications are what is neither a booking nor a message, each for the parent it concerns", async () => {
+  const { w, priya, ok } = await scene();
+  const id = async (n) => (await w.one("select id from accounts where email = $1", [n + "@example.com"])).id;
+  await ok(priya, "notices");
+  const kinds = async () => (await ok(priya, "notices")).notices.filter((n) => n.new).map((n) => n.kind).sort();
+  assert.deepEqual(await kinds(), []);
+  // Someone she invited signs up, with a kid in the grade of hers.
+  await ok(priya, "invite", { email: "ivy@example.com", name: "Ivy" });
+  await w.db.exec("insert into accounts (email, name, welcomed_at, created_at) values ('ivy@example.com', 'Ivy Invited', now(), now())");
+  await w.db.query("update invitations set account_id = $1, accepted_at = now() where email = 'ivy@example.com'", [await id("ivy")]);
+  assert.deepEqual(await kinds(), ["here"]);
+  // Another parent in a grade of her kids' joins.
+  await w.db.exec("insert into accounts (email, name, welcomed_at, created_at) values ('gil@example.com', 'Gil Grade', now(), now())");
+  await w.db.query("insert into account_schools (account_id, school_id) select $1, school_id from account_schools where account_id = $2 limit 1", [await id("gil"), await id("priya")]);
+  await w.db.query("update account_schools set class_years = array[sbs_school_year() + 6] where account_id = $1 or (account_id = $2 and school_id in (select school_id from account_schools where account_id = $1))", [await id("gil"), await id("priya")]);
+  assert.deepEqual(await kinds(), ["grades"]);
+  // A new school year, and somebody blocked is not there.
+  await w.db.query("insert into connections (account_id, other_id) values ($1, $2)", [await id("gil"), await id("priya")]);
+  await w.db.query("insert into blocks (account_id, other_id) values ($1, $2)", [await id("priya"), await id("gil")]);
+  assert.equal((await ok(priya, "notices")).notices.some((n) => n.person && n.person.name === "Gil Grade"), false);
+  await w.db.query("update accounts set kids = jsonb_build_array(jsonb_build_object('id', 'kidd_0000000000000000', 'name', 'Ada', 'class_year', sbs_school_year() + 6, 'year', 2000)) where id = $1", [await id("priya")]);
+  assert.equal((await ok(priya, "notices")).notices.filter((n) => n.kind === "year").length, 1);
 });
 
 test("a parent who says they know you comes with where you may know them from", async () => {

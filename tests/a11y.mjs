@@ -95,6 +95,11 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await check("demo-move");
   await page.click("dialog [data-close]");
   for (const [to, name] of [["requests", "demo-messages"], ["family", "demo-family"], ["invites", "demo-invites"], ["hired", "demo-hired"], ["account", "demo-account"]]) { await open("/demo/" + to); await check(name); }
+  if (!(await page.$('.top-link[aria-label^="Notifications"] .count'))) problems.push(size + ": the bell has no number");
+  await open("/demo/notifications");
+  await page.waitForSelector(".notices >> text=knows you too");
+  await check("demo-notifications");
+  if (await page.$('.top-link[aria-label^="Notifications"] .count')) problems.push(size + ": the bell keeps its number after the page is opened");
   page.off("request", hear);
   for (const url of reached) problems.push(size + " demo: reached the site: " + url);
   await open("/no/such/page");
@@ -197,14 +202,19 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.waitForSelector("[data-drop-school]");
   await check("welcome-group-added");
   await page.click("#next");
-  // Then their student's own steps, in the same list, with a way back at every one.
+  // Which parents they know, and then their student's own steps, in the same list, with a way back at every one.
+  await page.waitForURL("**/welcome/parents");
+  await page.waitForSelector("#find");
+  if (await page.innerText("#next") !== "Continue") problems.push(size + ": signing up says it is finished with a student left");
+  await check("welcome-parents");
+  await page.click("#next");
   await page.waitForURL("**/welcome/student?kid=*");
   await page.waitForSelector("h1 >> text=About Kit");
   await check("sitter-first");
   if (await page.$(".back")) problems.push(size + ": a link leads out of signing up");
   await page.click("#step .wizard-foot [data-to]");
-  await page.waitForURL("**/welcome/groups");
-  await page.waitForSelector("#add-school [data-unlisted]:not([hidden])");
+  await page.waitForURL("**/welcome/parents");
+  await page.waitForSelector("#find");
   await page.click("#next");
   await page.waitForSelector("h1 >> text=About Kit");
   await page.check('#step input[name=parent_is][value="mom"]');
@@ -229,6 +239,8 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.waitForURL("**/welcome/groups");
   await page.waitForSelector("#add-school [data-unlisted]:not([hidden])");
   await page.click("#next");
+  await page.waitForSelector("#find");
+  await page.click("#next");
   await page.waitForSelector("h1 >> text=About Bea");
   // With two, the list names both, and what the parent is to one is taken for the other.
   await page.click('.steps [data-to="/welcome/kids"]');
@@ -238,6 +250,8 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click("#next");
   await page.waitForURL("**/welcome/groups");
   await page.waitForSelector("#add-school [data-unlisted]:not([hidden])");
+  await page.click("#next");
+  await page.waitForSelector("#find");
   await page.click("#next");
   await page.waitForSelector("#step .sub >> text=Bea is next");
   await check("sitter-first-of-two");
@@ -308,14 +322,15 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await page.click("#next");
     // Then they are asked which parents near them they know, by whole name.
     await page.waitForSelector("[data-know]");
-    if (await page.textContent("h1") !== "Which parents do you know?") problems.push(size + ": a new member is not asked who they know");
+    if (await page.textContent("h1") !== "Which parents do you know?" || !(await page.$(".steps"))) problems.push(size + ": a new member is not asked who they know as a step");
+    if (await page.innerText("#next") !== "Finish") problems.push(size + ": the last step does not say Finish");
     await check("welcome-may-know");
     await page.click("[data-know] >> nth=0");
     await page.waitForSelector('[data-know][aria-pressed="true"]');
     // Taken back, so nobody's page changes for the second size.
     await page.click("[data-know] >> nth=0");
     await page.waitForSelector('[data-know][aria-pressed="true"]', { state: "detached" });
-    await page.click(".head a.btn.primary");
+    await page.click("#next");
     await page.waitForSelector(".tile");
   }
 
@@ -400,10 +415,10 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await check("sitter-recommend");
   await page.keyboard.press("Escape");
   // Leah asked Priya for a referral for Nora.
-  await open("/bookings");
-  if (size === "phone" || (await page.$(".asks"))) {
-    await check("requests-asked");
-    await page.click(".asks a.primary");
+  await open("/notifications");
+  if (size === "phone" || (await page.$(".notices a.primary"))) {
+    await check("notifications");
+    await page.click(".notices a.primary");
     await page.waitForSelector("dialog[open] textarea");
     await check("refer");
     await page.keyboard.press("Escape");
@@ -634,9 +649,9 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await as("dana@example.com");
   await open("/parents/invitations");
   await check("invites-came");
-  await open("/bookings");
+  await open("/notifications");
   await page.waitForSelector("[data-confirm]");
-  await check("requests-confirm");
+  await check("notifications-confirm");
   await open("/messages");
   await page.click(".thread a:has-text('Sundays')");
   await page.waitForSelector("[data-confirm]");
@@ -692,21 +707,21 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click("[data-change]");
   await page.waitForSelector("[data-change]", { state: "detached" });
   await as("priya@example.com");
-  await open("/notifications");
-  await check("notifications");
+  await open("/emails");
+  await check("emails");
   await page.click("[data-all]");
   await page.waitForSelector("[data-all='1']");
-  await check("notifications-off");
+  await check("emails-off");
   await page.click("[data-all]");
   await page.waitForSelector("[data-all='']");
   await open("/unsubscribe/mail_0000000000000000");
   await check("unsubscribe");
 
   await as("evan@example.com");
-  await open("/notifications");
+  await open("/emails");
   await page.click("[data-mail=weekly]");
   await page.waitForSelector("[data-mail=weekly]:not([disabled])");
-  await check("notifications-admin");
+  await check("emails-admin");
   await open("/admin");
   await check("admin");
   for (const k of ["schools", "people", "reports"]) {

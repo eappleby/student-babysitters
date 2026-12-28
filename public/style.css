@@ -74,7 +74,7 @@ main:focus-visible { outline: none; }
 .brand svg { fill: var(--teal); flex: none; }
 .brand span { white-space: nowrap; }
 
-/* The top: two round links and the member's own menu. */
+/* The top: three round links and the member's own menu. */
 .nav { display: flex; align-items: center; gap: 4px; }
 .icon { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .top-link { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 50%; color: var(--ink); }
@@ -410,7 +410,6 @@ form .actions { margin-top: 20px; }
 .know { min-width: 172px; white-space: nowrap; }
 .when { font-weight: 400; }
 .tie-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 8px; }
-.to-know { margin-top: 20px; }
 .check small { display: block; color: var(--ink-2); font-weight: 400; }
 .tile-foot { grid-column: 1 / -1; align-self: end; position: relative; z-index: 1; margin-top: 18px; display: flex; gap: 8px; }
 .tile-foot .btn { flex: 1 1 auto; min-width: 0; padding: 0 8px; }
@@ -535,7 +534,6 @@ form .actions { margin-top: 20px; }
 .msg small { display: block; color: var(--ink-2); font-size: 0.875rem; margin-top: 4px; }
 .about-line { align-self: center; margin-top: 10px; color: var(--ink-2); font-size: 0.9375rem; text-align: center; }
 .chat { max-width: 720px; margin: 0 auto; }
-.narrow-only { display: none !important; }
 .narrow { max-width: 720px; }
 .lists > .block:first-child { margin-top: 0; }
 .talk-bookings { margin-bottom: 24px; }
@@ -583,11 +581,13 @@ td .btn { padding: 0 14px; }
   h1 { font-size: 1.5rem; }
   main { padding-top: 20px; }
   .top-in { min-height: 56px; }
-  .wide-only { display: none !important; }
-  .brand { font-size: 1.0625rem; }
-  .menu { margin-left: 2px; }
-  .narrow-only { display: flex !important; }
-  .top-in { gap: 8px; }
+  .brand { font-size: 1rem; gap: 6px; }
+  /* The name is on two lines, for three links and the menu beside it. */
+  .brand span { white-space: normal; width: min-content; line-height: 1.1; }
+  .menu { margin-left: 0; }
+  .top-in { gap: 4px; }
+  .nav { gap: 0; }
+  .top-link { width: 44px; }
   .me { width: 48px; padding: 0; border: 0; justify-content: center; }
   .me .icon { display: none; }
   .face { width: 40px; height: 40px; }
@@ -663,12 +663,7 @@ td .btn { padding: 0 14px; }
 .asked p { padding: 0 40px 20px 0; max-width: 75ch; }
 .hero-card > .ava { width: 88px; margin-bottom: 20px; }
 /* A referral someone was asked for, over their messages */
-.asks { margin-bottom: 28px; }
-.asks li { display: flex; align-items: flex-start; gap: 16px; padding: 20px; border-radius: 20px; background: var(--wait-wash); }
-.asks li + li { margin-top: 12px; }
-.asks h2 { font-size: 1.0625rem; }
-.guest .actions { margin: 0; }
-.asks .actions { margin-top: 12px; }
+.guest .actions, .notices .actions { margin: 0; }
 .guest { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 20px; }
 .block-line { display: block; }
 .head-side { display: flex; align-items: center; gap: 16px; }

@@ -68,8 +68,10 @@ const ME = people.Alex;
 const KNOWN = new Set([people.Priya.id, people.Hannah.id]);
 // How many parents at Alex's schools know each family, and the grades their kids are in at each school.
 const PARENTS = { Priya: [ELEMENTARY, 12], Leah: [MIDDLE, 10], Marcus: [MIDDLE, 6] };
-// Who says they know Alex.
+// Who says they know Alex, whether Alex has looked, and who said so after Alex did.
 const SAYS = ["Tomas"];
+const TOO = ["Hannah"];
+let looked = false;
 const GRADES = { Alex: { [ELEMENTARY.id]: [2], [MIDDLE.id]: [8] }, Priya: { [ELEMENTARY.id]: [2] }, Hannah: { [ELEMENTARY.id]: [1] }, Tomas: { [MIDDLE.id]: [7, 8] }, Wei: { [MIDDLE.id]: [8] }, Marcus: { [MIDDLE.id]: [6] } };
 const keyOf = (a) => Object.keys(people).find((k) => people[k] === a);
 // Parents known to both Alex and them.
@@ -225,7 +227,7 @@ requests[0].unheard = true;
 const isOver = (r) => r.day < dayFrom(0);
 const other = (r) => (r.from === ME ? r.to : r.from);
 const needs = (r) => !isOver(r) && ((r.to === ME && r.status === "sent") || (r.change && r.change.by !== ME));
-const unread = () => ({ bookings: new Set(requests.filter((r) => r.status !== "chat" && (!talk(r).seen || needs(r))).map((r) => talk(r))).size, messages: new Set(requests.filter((r) => r.unheard).map(other)).size });
+const unread = () => ({ notices: looked ? 0 : notices().length, bookings: new Set(requests.filter((r) => r.status !== "chat" && (!talk(r).seen || needs(r))).map((r) => talk(r))).size, messages: new Set(requests.filter((r) => r.unheard).map(other)).size });
 /** Every message in these requests, with the request each was written on. */
 const written = (some) => some.flatMap((r) => r.messages.map((m, i) => ({ ...m, r, opens: i === 0 }))).sort(byNew).reverse();
 /** The requests in one conversation: with a parent, or about a student whose parent is not named yet. */
@@ -240,6 +242,11 @@ function say(r, by, body) {
   r.unheard = by !== ME;
 }
 
+/** What is on Alex's Notifications page. */
+const notices = () => {
+  const line = (kind, a, days, sitter = null) => ({ kind, at: ago(days), new: !looked, person: { ...personOf(a), tie: tieOf(a), ...whyOf(a) }, sitter });
+  return [...saying().map((a) => line("says", a, 1)), ...TOO.map((k) => line("too", people[k], 3))];
+};
 const RANK = ["class", "school", ""];
 const mayKnow = (a) => ({ ...personOf(a), second: "", tie: tieOf(a), common: IN_COMMON[keyOf(a)] || 0, ...whyOf(a) });
 const notHere = () => { throw new No("Nothing is sent from the demo. Join to use this."); };
@@ -255,7 +262,7 @@ const HANDLE = {
       if (hours !== null && hours > s.max_hours) return false;
       return !p.day || !!free(s, p.day, p.start, p.end);
     });
-    return { kids, hours, to_know: 0, says: saying().length, sitters: rows.map((s) => {
+    return { kids, hours, unread: unread(), sitters: rows.map((s) => {
       const price = s.rate + s.rate_extra * (kids - 1);
       return { ...shown(s), away: s.parent === ME ? null : AWAY[s.first_name] ?? 1, free: p.day && sees(s) ? free(s, p.day, p.start, p.end) : null, price, total: hours === null ? null : Math.round(price * hours) };
     }) };
@@ -273,7 +280,7 @@ const HANDLE = {
       recommendations: [...s.recs].sort(byNew).map((r) => ({ id: r.id, author: personOf(r.author), relation: r.relation, note: r.note, at: r.at, mine: r.author === ME })) } };
   },
   save(p) { find(p.sitter_id); saved[p.on ? "add" : "delete"](p.sitter_id); return { saved: !!p.on }; },
-  requests: () => ({ asks: [], joined: [], requests: lines().filter((r) => r.status !== "chat").map((r) => ({ id: r.id, ...faceOf(r), ...parties(r), day: r.day, start: r.start, end: r.end, status: r.status, more: r.more,
+  requests: () => ({ requests: lines().filter((r) => r.status !== "chat").map((r) => ({ id: r.id, ...faceOf(r), ...parties(r), day: r.day, start: r.start, end: r.end, status: r.status, more: r.more,
     change: r.change ? (r.change.by === ME ? "mine" : "theirs") : null, unread: !talk(r).seen })) }),
   request(p) {
     const r = mineRequest(p.id);
@@ -468,6 +475,7 @@ const HANDLE = {
   },
   schools: (p) => ({ schools: copy([MIDDLE, ELEMENTARY, HIGH].filter((s) => !p.find || p.find.toLowerCase().split(/\s+/).every((w) => (s.name + " " + s.city).toLowerCase().includes(w)))) }),
   suggest: (p) => ({ suggestions: addressesLike(String(p.text || "")), from: "demo" }),
+  notices: () => { const list = notices(); looked = true; return { notices: list, unread: unread() }; },
   classmates: () => {
     const row = (a) => ({ ...personOf(a), second: "", tie: tieOf(a) });
     return { says: saying().map((a) => ({ ...row(a), ...whyOf(a) })), people: Object.values(people).filter((a) => a !== ME && !blocked.has(a.id) && !saying().includes(a) && tieOf(a).class.length).map(row) };
@@ -485,7 +493,7 @@ const HANDLE = {
     me[list] = me[list].filter((k) => k !== p.key).concat(!!p.on === (list === "digest") ? p.key : []);
     return { mail_off: copy(me.mail_off), digest: copy(me.digest) };
   },
-  know(p) { KNOWN[p.on ? "add" : "delete"](p.id); return {}; },
+  know(p) { KNOWN[p.on ? "add" : "delete"](p.id); return { unread: unread() }; },
   drop_referral(p) { for (const s of sitters) if (s.parent === ME) s.recs = s.recs.filter((r) => r.id !== p.id); return {}; },
 };
 

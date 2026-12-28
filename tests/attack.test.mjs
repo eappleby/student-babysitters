@@ -11,6 +11,9 @@ import { retired } from "../functions/_middleware.js";
 import { sameOrigin } from "../functions/_auth.js";
 import { letter } from "../functions/_mail.js";
 
+/** Who is on a Notifications page for having joined from a link, and what else is there. */
+const joinedOf = (r) => r.data.notices.filter((n) => n.kind === "joined").map((n) => ({ ...n.person, sitters: n.sitter.name }));
+
 const at = (n) => { const d = new Date(Date.now() + n * 864e5); while (d.getDay() !== 6) d.setDate(d.getDate() + 1); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
 async function scene(...names) {
   const w = await makeWorld();
@@ -244,7 +247,7 @@ test("every action refuses a stranger, and one member cannot act on another's th
   const leo = await sitter("Leo");
   const sit = (await w.one("select id from requests where from_id = $1 and to_id = $2 and status = 'accepted' and day > current_date", [await id("priya"), await id("dana")])).id;
   const before = JSON.stringify([(await dana.api("family")).data, (await w.db.query("select * from requests where id = $1", [sit])).rows, (await w.one("select email, status, name from accounts where id = $1", [await id("dana")]))]);
-  for (const a of actions.filter((x) => !["block", "know", "delete_account", "update_account", "sitters", "suggest", "schools", "requests", "talks", "house", "save_house", "save_kids", "save_school", "classmates", "may_know", "find_parent", "mail", "save_mail", "people", "family", "sits", "sitter", "member", "save", "recommend", "message_parent", "report", "invite", "add_school", "add_partner"].includes(x))) {
+  for (const a of actions.filter((x) => !["block", "know", "delete_account", "update_account", "sitters", "suggest", "schools", "requests", "talks", "house", "save_house", "save_kids", "save_school", "classmates", "may_know", "notices", "find_parent", "mail", "save_mail", "people", "family", "sits", "sitter", "member", "save", "recommend", "message_parent", "report", "invite", "add_school", "add_partner"].includes(x))) {
     for (const target of [leo, sit, danaId]) {
       const r = await tomas.api(a, { id: target, sitter_id: a === "send_request" ? "sitr_0000000000000000" : target, accept: true, yes: true, body: "x", day: at(40), start: "12:00", end: "14:00", hours: {}, mode: "off", hire_again: "true", first_name: "X", grade: 9, rate: 1, _by: "dana@example.com" });
       assert.ok(r.status >= 400 || ["unrecommend", "decline_ask"].includes(a), a + " on " + target.slice(0, 4) + " answered " + r.status);
@@ -321,10 +324,10 @@ test("typing someone's address on a link of one's own shows nothing of them", as
   await v.post("/auth/verify", { email: "vic@example.com", code: w.otps.get("vic@example.com").code });
   await v.api("update_account", { name: "Victoria Secretname" });
   const { token } = (await dana.api("sitter_link", { id: await sitter("Leo") })).data;
-  const before = (await dana.api("requests")).data.joined.length;
+  const before = joinedOf(await dana.api("notices")).length;
   await w.browser().post("/auth/start", { email: "vic@example.com", link: token });
   await v.get("/auth/me");
-  assert.equal((await dana.api("requests")).data.joined.length, before);
+  assert.equal(joinedOf(await dana.api("notices")).length, before);
 });
 
 test("a second parent's address opens nothing until they say it is them", async () => {

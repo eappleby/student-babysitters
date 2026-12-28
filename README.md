@@ -89,11 +89,11 @@ sends. Nothing else needs to be installed. The data resets when it stops.
 * **Referrals.** Parents write one under their own name, and a sitter's
   parent can ask people they know, or anyone by email. After the
   day, the parent who hired says privately whether they would hire again.
-* **Saving.** A heart keeps a sitter on the member's Saved page. Nobody
+* **Saving.** A heart keeps a sitter on My saved sitters, in the account menu. Nobody
   else is told.
 * **Invitations.** Invite by email, see who has joined and how many
   invitations are left today.
-* **The top** is a heart for Saved, Bookings and Messages with the number new, and the
+* **The top** is Bookings, Messages and Notifications with the number new, and the
   member's picture, from Gravatar when they have one, which opens their
   menu.
 * **Schools** are offered as they are typed, the ones nearby first. One that is
@@ -249,7 +249,15 @@ Run `npm run live prune` after a push that fixes something, and
   the nearest. Each tile says which, or about how many miles away they are. A
   request tells the sitter's parent the same. Parents you know lists parents in
   your kids' grades.
-* **Parents you may know.** After those pages a new member is asked which
+* **Saying you know a parent** sends no email. The other parent sees it under
+  Notifications.
+* **Notifications**, the bell at the top, is what is new that is not a booking or
+  a message: who says they know you and who knows you too, who joined from your
+  invitation or your student's link, referrals asked for and written, parents
+  who joined with kids in your kids' grades, and a new school year. The number
+  is how many are new since the page was last opened. Which emails to get is
+  Emails, under Settings.
+* **Parents you may know.** The last of the parent's own steps in signing up asks which
   parents at their schools or known to parents they know they know, by full
   name. Any other can be found by a whole name, or invited by email. A parent can show a last initial instead, and is then not found. It is a tab under Parents
   you know afterwards, beside You know, Know you (parents who say they know
@@ -271,7 +279,7 @@ Run `npm run live prune` after a push that fixes something, and
 * **Changing a booking.** The other parent accepts the new date or time by
   the time the email gives, or the booking is canceled. The scheduler calls
   `/tasks/lapse` every 10 minutes, all day, for the ones nobody answered.
-* **Notifications.** Each member chooses their emails under Settings. The
+* **Emails.** Each member chooses theirs under Settings. The
   admin also chooses daily, weekly and monthly summaries, and which single
   emails to get. Summaries go out with the reminders.
 * **Unsubscribing.** Every email has a link that stops them, with no sign-in.
@@ -377,4 +385,4 @@ By the OWASP Top 10:
 * The yearly fee for families who hire
 * Changing an email address
 * Limiting a sitter to certain streets. Distance and ZIP codes are built.
-* Notifications on a phone. Email and the numbers on Bookings and Messages are what there is
+* Notifications on a phone. Email and the numbers at the top are what there is

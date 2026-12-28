@@ -185,6 +185,16 @@ Later that day:
   unless that parent chose otherwise.
 * People have to be able to recognize the parents they know, so those are listed
   by full name, never by living near. No name on a short page.
+* Say you know a parent, never that you pick one.
+* Email only for what a parent has to act on or asked for. Saying one knows a
+  parent, or saying so back, shows on the site alone (ADR 58).
+* What is new and is not a booking or a message goes on Notifications (ADR 59),
+  as a kind in `sbs_notices()` and in `noticesPage()`. No bars about news on Find
+  a sitter or My students.
+* An email says what the site is, who it is from and why it came, in words a
+  person would use. It never opens with Do you know them?
+* Which parents they know is a step of signing up, the last of the parent's own.
+  The last step of all says Finish.
 * Anyone may join, from a Join button in the hero, saying whether they need
   a sitter or have a student who babysits.
   There is no waitlist (ADR 55): what a family sees of another goes by who
@@ -213,7 +223,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 57.
+See ADR 8 to ADR 59.
 
 ## Architecture
 
@@ -441,7 +451,7 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   room. The search bar has three parts, Where, When and Who, each opening
   a panel under it. Done, or leaving a panel with something changed, searches.
   Then a row of filter chips, then tiles.
-* The top is the name, a heart for Saved, a calendar for Bookings, a speech bubble for Messages
+* The top is the name, a calendar for Bookings, a speech bubble for Messages, a bell for Notifications
   with the number new, and the member's picture, which opens their menu.
   `drawNav()` builds it. While the menu is open `main` is inert. There is
   no bar along the bottom of a phone any more. See ADR 8.

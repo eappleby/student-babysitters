@@ -94,13 +94,12 @@ export function letter(env, site, m, token) {
   const link = (path, label) => '<a href="' + esc(site + path) + '" style="color:#55636f">' + label + "</a>";
   const member = !promotes(m) && !["partner", "signin"].includes(m.kind);
   const foot = [promotes(m) && (esc(oneLine(m.from, 80)) || "A parent") + " asked us to send you this promotional email.",
-    [(member || !token) && link("/notifications", "Email settings"), token && link("/unsubscribe/" + encodeURIComponent(token), "Unsubscribe")].filter(Boolean).join(" &nbsp; "),
+    [(member || !token) && link("/emails", "Email settings"), token && link("/unsubscribe/" + encodeURIComponent(token), "Unsubscribe")].filter(Boolean).join(" &nbsp; "),
     ["On The Vine Media, LLC", esc(oneLine(env.MAIL_ADDRESS, 200))].filter(Boolean).join(", ")].filter(Boolean);
   l.html = l.html.replace(FOOT, () => '<tr><td style="padding:20px 28px 0;font-size:14px;line-height:22px;color:#55636f">' + foot.map((f) => '<p style="margin:0 0 4px">' + f + "</p>").join("") + "</td></tr>");
   return l;
 }
 
-const nth = (n) => n + (n === 1 ? "st" : n === 2 ? "nd" : n === 3 ? "rd" : "th");
 function write(env, site, m) {
   const name = (s, n) => esc(oneLine(s, n));
   const from = name(m.from, 80) || "A parent";
@@ -108,6 +107,7 @@ function write(env, site, m) {
   const to = m.admins ? m.only || superadmins(env) : [String(m.to || "")].filter(Boolean);
   const subjectFrom = oneLine(m.from, 80) || "A parent";
   const about = oneLine(m.sitter, 40);
+  const given = from === "A parent" ? "them" : from.split(" ")[0];
   const school = oneLine(m.school, 120);
   const thread = "/bookings/" + encodeURIComponent(String(m.id || ""));
   const when = [["Date", dateOf(m) + (m.more > 0 ? ", and " + m.more + " more " + (m.more === 1 ? "date" : "dates") : "")], ["Time", timeOf(m)]];
@@ -119,27 +119,20 @@ function write(env, site, m) {
   const mail = (subject, body, label, path, { title, ...more } = {}) => ({ to, subject: cap(subject), html: page(site, cap(title || esc(subject)), body.map(cap), label, path, more) });
   switch (m.kind) {
     case "invite":
-      return mail(subjectFrom + " invited you to Student Babysitters", ["Parents find student babysitters here through parents they know."], "Sign in", "/login" + fill(m));
+      return mail(subjectFrom + " invited you to Student Babysitters", [from + " is on Student Babysitters, where parents find babysitters through other parents they know, and invited you to join.", "The babysitters are middle and high school students. Their parents make their pages, answer every request and write every message. You can look for a babysitter, or list a student of your own."], "Join", "/login" + fill(m));
     case "partner":
       return mail(subjectFrom + " added you on Student Babysitters", ["You are the second parent on their family's account, so you can find sitters and answer messages together.", "Sign in within 14 days."], "Sign in", "/login" + fill(m));
     case "signin":
       return mail("Sign in to Student Babysitters", ["Your code is:", '<span style="display:inline-block;background:#e2f4f1;color:#075e55;border-radius:10px;padding:14px 20px;font-size:30px;line-height:36px;font-weight:700;letter-spacing:6px">' + esc(m.code) + "</span>", "Or click this button:"],
         "Sign in", "/login?token_hash=" + encodeURIComponent(m.hash), { under: "If you did not ask to sign in, you can ignore this email." });
     case "joined":
-      return mail("Do you know " + subjectFrom + "?", [from + " signed up from the link you shared for " + sitter + ".", "If you know them, confirm them so they can hire " + sitter + ". If not, decline."], "Confirm or decline", "/bookings");
-    case "says": {
-      // Where the reader may know them from.
-      const at = name(m.at, 120);
-      const where = m.why === "class" ? "They also have " + (m.grade === 8 || m.grade === 11 ? "an " : "a ") + (m.grade > 0 ? nth(m.grade) + " grader" : "kid") + " at " + at + "." : m.why === "school" ? "They are also at " + at + "." : "";
-      return m.back ? mail(subjectFrom + " knows you too", [from + " said they know you." + (m.sitters ? " You can now see and book their babysitter" + (m.sitters > 1 ? "s" : "") + "." : "")], m.sitters ? "See their page" : "Open Student Babysitters", m.sitters ? "/members/" + encodeURIComponent(m.from_id) : "/parents")
-        : mail("Do you know " + subjectFrom + "?", [[from + " says they know you.", where].filter(Boolean).join(" "), m.opens ? "If you know them, say so, and they will see your students' pages." : "If you know them, say so."], "Answer", "/parents/know-you");
-    }
+      return mail(subjectFrom + " joined from " + about + "'s link", ["You shared a link to " + sitter + "'s page. " + from + " used it to join Student Babysitters, so they can see the page and ask to book " + sitter + ".", "If you know " + given + ", confirm it. If you do not, decline, and they will no longer see the page."], "Confirm or decline", "/notifications");
     case "referral":
       return mail(subjectFrom + " would like a referral for " + about, [sitter + " would like to use " + at(site, "/", "Student Babysitters") + " to find families to babysit for.",
         sitter + "'s " + (KIN[m.parent_is] || "parent") + ", " + from + ", is asking for referrals to help establish " + (THEIR[m.pronouns] || sitter + "'s") + " babysitting profile. Would you write a few words about " + sitter + "?"], "Write a referral",
       "/sitters/" + encodeURIComponent(String(m.id || "")) + "/refer" + (m.joins ? fill(m) : ""));
     case "request":
-      return mail(subjectFrom + " would like to hire " + about, [m.stranger && "You have no connection to " + from + " yet." + (m.with_adult ? " You would come along." : ""), when], "View the request", thread);
+      return mail(subjectFrom + " would like to hire " + about, [m.stranger && from + " is a parent on Student Babysitters. You have no connection to them yet." + (m.with_adult ? " You would come along if you accept." : ""), when], "View the request", thread);
     case "accepted":
       return mail(about + " can babysit for you", [from + " accepted your request.", when], "See the details", thread);
     case "declined":
@@ -162,7 +155,7 @@ function write(env, site, m) {
     case "left":
       return mail(about + "'s booking is canceled", [from + " deleted their account.", [["Date", dateOf(m)], ["Time", timeOf(m)]], m.repeats && "Any later date you had planned is canceled too."], "Open Bookings", "/bookings");
     case "message":
-      return mail(subjectFrom + " sent a message" + (sitter ? " about " + about : ""), [], "Read the message", "/messages/" + encodeURIComponent(String(m.from_id || "")), { title: from + " sent you a message" + (sitter ? " about " + sitter : "") });
+      return mail(subjectFrom + " sent a message" + (sitter ? " about " + about : ""), ["We do not put messages in emails. You can read it and reply on Student Babysitters."], "Read the message", "/messages/" + encodeURIComponent(String(m.from_id || "")), { title: from + " sent you a message" + (sitter ? " about " + sitter : "") });
     case "claims":
       return mail(subjectFrom + " is new and has added several schools", [[["From", who(site, { id: m.from_id, name: m.from })], ["Schools and groups", (m.schools || []).map((x) => name(x, 120)).join("<br>")]], "They can see the names of parents there. If it looks wrong, suspend their account."], "Open Admin", "/admin/people");
     case "looks":
@@ -239,7 +232,7 @@ export async function deliver(env, request, m) {
 }
 
 // The emails a member may turn off, by the name each has under Notifications.
-const TURNED_OFF_BY = { says: "links", request: "requests", accepted: "requests", declined: "requests", changed: "requests", message: "messages", remind: "reminders", after: "after", referral: "referrals", joined: "links" };
+const TURNED_OFF_BY = { request: "requests", accepted: "requests", declined: "requests", changed: "requests", message: "messages", remind: "reminders", after: "after", referral: "referrals", joined: "links" };
 
 /** Sends several, each to the second parent on the account too when there is one. Either may have turned off that kind. */
 export async function deliverAll(env, request, mail) {
