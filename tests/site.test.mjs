@@ -608,7 +608,7 @@ test("a parent says who babysits, and changing their mind takes away only a page
   assert.equal(Number((await w.one("select count(*) n from sitters where id = $1", [again])).n), 0);
 });
 
-test("a family with no connection asks without learning who or when, and by default a parent comes along", async () => {
+test("a family with no connection asks without learning who or when, and a parent comes along", async () => {
   const w = await makeWorld();
   const id = await sitterId(w, "Leo");
   const danaId = await accountId(w, "dana@example.com");
@@ -617,12 +617,11 @@ test("a family with no connection asks without learning who or when, and by defa
   await b.api("update_account", { name: "Nina New", home: { street: "1 Elm St", apt: "", city: "Brooklyn", state: "NY", zip: "11215" } });
   const day = saturday();
   const ask = (more = {}) => b.api("send_request", { sitter_id: id, day, start: "18:00", end: "21:00", who: { school: 1 }, note: "We moved here in May.", ...more });
-  const setting = async (strangers) => assert.equal((await dana.api("save_sitter", { id, strangers })).status, 200);
   const all = async (rid) => JSON.stringify([(await b.api("request", { id: rid })).data, (await b.api("requests")).data, (await b.api("talk", { id })).data, (await b.api("talks")).data, (await b.api("sitters")).data, (await b.api("sitter", { id })).data, w.outbox.filter((m) => m.to === "new@example.com")]);
-  await setting("none");
+  // Only families we know closes the page, and with it the asking.
+  await dana.api("save_sitter", { id, visible_to: "known" });
   assert.equal((await ask()).status, 404);
-  await setting("nonsense");
-  assert.equal((await dana.api("family")).data.sitters.find((s) => s.id === id).strangers, "with_adult");
+  await dana.api("save_sitter", { id, visible_to: "everyone" });
   // Leo starts at 10 that day. She is not told, and Dana is.
   assert.equal((await ask({ start: "08:00", end: "15:00" })).data.reason, "too_long");
   w.outbox.length = 0;

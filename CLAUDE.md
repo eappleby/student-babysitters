@@ -268,7 +268,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 64.
+See ADR 8 to ADR 66.
 
 ## Architecture
 
@@ -408,9 +408,9 @@ has a case for each rule. Add a case with any new rule.
   them. Anything new about a sitter goes in `sbs_card()` and stays out of
   `sbs_brief()`. Every function that touches a
   sitter goes through it.
-* A family that gets only the limited page may still ask, unless
-  `sitters.strangers` is `none` (ADR 56). The request has `stranger`, and
-  `with_adult` when the parent comes along. Until it is accepted the asker is
+* A family that gets only the limited page may still ask (ADR 56). The request
+  has `stranger` and `with_adult`, since a parent comes along. There is no setting
+  for it: who may ask is who sees the page (ADR 65). Until it is accepted the asker is
   told the student as `sbs_called()` has it, the 10th grader, in every
   answer and email, and never that a time is taken.
 * **A parent's name and a student who babysits are kept apart** (ADR 57).
@@ -532,8 +532,9 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
 * `sitsCalendar()` draws the calendar on Bookings and on a sitter's `/hired/ID`.
   `calendar()` takes `from`, `faces` and `onMonth` for it. See ADR 32.
 * A sitter's page opens with a small avatar, the name, Save and one line under it
-  with the sits and referrals, as Airbnb has. Then About, rows with icons, ages as
-  colored tiles, training as tags, the calendar, referrals and More. No tiles of numbers. Beside it a card stays in
+  with the sits and referrals, as Airbnb has. Then About, training as tags over a box
+  of rows with icons, ages as colored tiles, More in a box, the calendar, and
+  referrals last. No tiles of numbers. Referrals the parent removed are counted there. Beside it a card stays in
   view with the price, date, start, end, kids and Request. Do not bring
   back a large avatar: Evan found it gave nothing for the room it took.
 * `calendar()` in `app.js` is the one month grid, used by the search, the

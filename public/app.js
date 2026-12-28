@@ -1335,7 +1335,7 @@ function requestDialog(s, pick) {
     return (asks ? "" : line("Date", fmtDate(pick.day)) + line("Time", fmtHoursOf(pick.start, pick.end)) + line("Kids", inWords(pick.who, WHO_ONE)) + (s.level === "helper" ? line("Parent at home", "Yes") : "")) +
       line("Price", "$" + price + "/hr" + (hours ? ", " + fmtHours(hours) : "")) + (hours ? line("Total", "$" + Math.round(price * hours), "sum") : "");
   };
-  const comes = s.limited && s.strangers === "with_adult" && s.level !== "with_adult";
+  const comes = s.limited && s.level !== "with_adult";
   const d = dialog({
     title: "Request " + calledAs(s),
     body: (comes ? '<p class="note before">Their parent comes along, at least the first time.</p>' : "") +
@@ -1472,12 +1472,12 @@ const trained = (name, on) => esc(name) + (on ? '<span class="when">, ' + MONTHS
 function limitedPage(s) {
   const facts = [["Kind of sitter", LEVEL[s.level]], ["Price", "$" + s.rate + "/hr" + (s.rate_extra ? " + $" + s.rate_extra + " per additional kid" : "")], ["Ages", agesSay(s.ages)],
     ["Training", s.training.map((k) => TRAINING[k]).join(", ")], ["Bookings", s.sits || ""], ["Distance", s.away == null ? "" : awaySay(s.away)],
-    ["Comes along", s.strangers === "with_adult" && s.level !== "with_adult" ? "Their parent, at least the first time" : ""]].filter(([, v]) => v);
+    ["Comes along", s.level !== "with_adult" ? "Their parent, at least the first time" : ""]].filter(([, v]) => v);
   return {
     title: calledAs(s),
     html: '<div class="narrow"><div class="who">' + backTo("/sitters" + queryString(S.q), "Find a sitter") + avatar(s, "small") + "<div><h1>" + esc(calledAs(s)) + "</h1></div></div>" +
       '<dl class="facts block">' + facts.concat(s.hired_at ? [["Connection", hiredSay(s)]] : []).map(([k, v]) => "<dt>" + k + "</dt><dd>" + esc(v) + "</dd>").join("") + "</dl>" +
-      '<div class="actions block">' + (s.my_request ? '<a class="btn primary" href="/bookings/' + esc(s.my_request) + '">Open your request</a>' : s.strangers === "none" ? "" : '<button type="button" class="btn primary" id="ask">Request</button>') + '<button type="button" class="btn" id="msg">Message their parent</button></div>' +
+      '<div class="actions block">' + (s.my_request ? '<a class="btn primary" href="/bookings/' + esc(s.my_request) + '">Open your request</a>' : '<button type="button" class="btn primary" id="ask">Request</button>') + '<button type="button" class="btn" id="msg">Message their parent</button></div>' +
       '<p class="sub block">Families you know show you the whole page. <a href="/parents/may-know">Add parents you know</a></p>' + reportButton({ sitter_id: s.id }) + "</div>",
     bind() {
       if ($("#ask")) $("#ask").addEventListener("click", () => requestDialog(s));
@@ -1531,6 +1531,8 @@ async function sitterPage(id, then) {
       (s.my_request ? '<a class="btn" href="/bookings/' + esc(s.my_request) + '">Open your request</a>' : "") +
       '<button type="button" class="btn" id="msg">Message ' + esc(parentOf(s.first_name, s.parent_is)) + "</button>" +
       '<p class="sub small center">' + esc(parentOf(s.first_name, s.parent_is)) + ", " + esc(who) + ", answers messages" + "</p>";
+  const trainings = s.training.map((k) => trained(TRAINING[k], s.training_on[k])).concat(s.training_other.map((x) => trained(x.name, x.on)));
+  const more = [["Can help with", esc(capital(s.helps.map((h) => HELPS[h].toLowerCase()).join(", ")))], ["Skills", esc(s.skills)], ["Family's schools and groups", s.schools.map((x) => esc(x.name)).join("<br>")]].filter(([, v]) => v);
   // How much others have asked for them, in one line under the name. The referrals are further down.
   const record = [s.sits ? plural(s.sits, "sit", "sits") : "", s.recommendations.length ? '<button type="button" class="linkish" id="to-refs">' + plural(s.recommendations.length, "referral", "referrals") + "</button>" : ""].filter(Boolean).join(DOT);
   return {
@@ -1540,7 +1542,8 @@ async function sitterPage(id, then) {
       marks(s) + "</div>" +
       '<div class="profile-side"><div class="sticky"><div class="book">' + book + "</div></div></div>" +
       '<div class="profile-body">' + (s.about ? '<section class="block"><h2>About ' + esc(s.first_name) + '</h2><p class="prose block-s">' + esc(s.about) + "</p></section>" : "") +
-      '<ul class="rows block">' +
+      (trainings.length ? '<ul class="tags block" aria-label="Training">' + trainings.map((x) => "<li>" + icon("check") + "<span>" + x + "</span></li>").join("") + "</ul>" : "") +
+      '<ul class="rows boxed ' + (trainings.length ? "block-s" : "block") + '">' +
       (s.level === "sitter" ? row("one", "Up to " + plural(s.max_kids, "kid", "kids") + " at once", "")
         : row(LEVEL_ICON[s.level], esc(LEVEL[s.level]), LEVEL_SAYS[s.level] + "Up to " + plural(s.max_kids, "kid", "kids") + " at once")) +
       row("clock", "Up to " + fmtHours(s.max_hours) + " at a time", getsHome(s)) +
@@ -1551,20 +1554,15 @@ async function sitterPage(id, then) {
       "</ul>" +
       (s.ages.length ? '<section class="block"><h2>Ages</h2><ul class="ages">' + Object.keys(WHO).filter((k) => s.ages.includes(k)).map((k) =>
         '<li class="age-' + k + '">' + pic(k) + "<strong>" + WHO[k][0] + "</strong><span>" + WHO[k][1] + "</span></li>").join("") + "</ul></section>" : "") +
-      (s.training.length || s.training_other.length ? '<section class="block"><h2>Training</h2><ul class="tags">' + s.training.map((t) => trained(TRAINING[t], s.training_on[t])).concat(s.training_other.map((t) => trained(t.name, t.on)))
-        .map((t) => "<li>" + icon("check") + "<span>" + t + "</span></li>").join("") +
-        "</ul></section>" : "") +
+      (more.length ? '<section class="block"><h2>More</h2><dl class="boxed table">' + more.map(([k, v]) => "<div><dt>" + k + "</dt><dd>" + v + "</dd></div>").join("") + "</dl></section>" : "") +
       '<section class="block"><h2>When ' + esc(s.first_name) + ' is free</h2><div id="cal"></div></section>' +
       '<section class="block" id="refs"><h2 tabindex="-1">Referrals</h2>' +
       (s.recommendations.length ? "<ul>" + s.recommendations.map((r) => '<li class="rec"><p><span class="names">' + person(r.author) + "</span>, " +
         esc(relationSays(r.relation, s.first_name)) + "</p>" + (r.note ? "<p>" + esc(r.note) + "</p>" : "") + '<p class="sub small">' + esc(fmtStamp(r.at)) + "</p>" + (s.mine ? '<button type="button" class="linkish" data-drop-rec="' + esc(r.id) + '">Remove<span class="sr"> the referral from ' + esc(r.author.name) + "</span></button>" : "") + "</li>").join("") + "</ul>"
         : '<p class="sub">Nobody yet.</p>') +
+      (s.dropped ? '<p class="sub small block-s">' + plural(s.dropped, "referral", "referrals") + " removed by " + esc(parentOf(s.first_name, s.parent_is)) + "</p>" : "") +
       (s.mine ? (s.draft || !isShown(s) ? "" : '<p class="block"><button type="button" class="btn" id="ask-ref">Ask for a referral</button></p>')
         : s.may_refer ? '<p class="block"><button type="button" class="btn" id="rec">' + (mineRec ? "Change your referral" : "Write a referral") + "</button></p>" : "") + "</section>" +
-      (s.helps.length || s.skills || s.schools.length ? '<section class="block"><h2>More</h2><dl class="facts">' +
-        (s.helps.length ? '<dt class="by-pills">Can help with</dt><dd><ul class="tags">' + s.helps.map((h) => "<li>" + esc(HELPS[h]) + "</li>").join("") + "</ul></dd>" : "") +
-        (s.skills ? "<dt>Skills</dt><dd>" + esc(s.skills) + "</dd>" : "") +
-        (s.schools.length ? "<dt>Family's schools and groups</dt><dd>" + esc(s.schools.map((x) => x.name).join(", ")) + "</dd>" : "") + "</dl></section>" : "") +
       (s.mine ? "" : reportButton({ sitter_id: s.id })) + "</div></div>",
     bind() {
       const cal = calendar($("#cal"), { picked: pick.day, months: 4, state, onPick: (day) => setDay(day, true) });
@@ -1582,7 +1580,7 @@ async function sitterPage(id, then) {
       }
       bindReport(main);
       for (const b of $$("[data-drop-rec]")) b.addEventListener("click", async () => {
-        if (!(await confirmFirst("Remove this referral?", "They will not be able to write another for " + s.first_name + ".", "Remove"))) return;
+        if (!(await confirmFirst("Remove this referral?", "They will not be able to write another for " + s.first_name + ". This page will say that a referral was removed, not whose.", "Remove"))) return;
         await orToast(api("drop_referral", { id: b.dataset.dropRec }));
         render();
       });
@@ -2475,7 +2473,7 @@ const otherRow = (t, i) => '<div class="other">' + field("Name", '<input type="t
   '<button type="button" class="round" data-drop-other aria-label="Remove ' + (esc(t.name) || "this training") + '">' + icon("minus") + "</button></div>";
 
 const NEW_SITTER = { first_name: "", parent_is: "", pronouns: "", avatar: "bear", color: "sky", grade: "", level: "", rate: null, rate_extra: 0, travel_miles: 1, zips: [],
-  ages: [], max_kids: 2, training: [], training_on: {}, training_other: [], helps: [], skills: "", needs_ride: false, about: "", paused: false, visible_to: "everyone", strangers: "with_adult", hours: {}, max_hours: 4, draft: true, steps: [] };
+  ages: [], max_kids: 2, training: [], training_on: {}, training_other: [], helps: [], skills: "", needs_ride: false, about: "", paused: false, visible_to: "everyone", hours: {}, max_hours: 4, draft: true, steps: [] };
 
 // Each step: its name in the list, its question, its fields, and what it
 // gives back to be saved. ask() may refuse with a sentence.
@@ -2595,10 +2593,7 @@ const STEPS = [
   { key: "seen", label: "Who sees it", title: (n) => "Who can see " + n + "'s page?",
     html: (v) => choices("", choice("radio", "visible_to", "everyone", v.visible_to === "everyone", "everyone", "mint", "Every family nearby", "Without a parent in common, they see only the grade, the price and about how far, and no names.") +
       choice("radio", "visible_to", "school", v.visible_to === "school", "at_school", "sky", "Families at our schools or groups", S.me.schools.length ? S.me.schools.map((x) => x.name).join(", ") + "" : "You have not added any yet.") +
-      choice("radio", "visible_to", "known", v.visible_to === "known", "known", "pink", "Only families we know", "Those you invited or said you know.")) +
-      '<div id="strangers"' + (v.visible_to === "known" ? " hidden" : "") + ">" + picks("When a family with no connection to you asks to book", "strangers", [["with_adult", "I come along"], ["any", "On their own is fine"], ["none", "No requests"]], v.strangers) + '<p class="sub">You answer every request yourself.</p></div>' +
-      (v.draft ? "" : '<label class="check"><input type="checkbox" name="paused"' + (v.paused ? " checked" : "") + "><span>Paused, so other families do not see this page</span></label>"),
-    bind: (form) => { for (const y of $$('[name=visible_to]', form)) y.addEventListener("change", () => { $("#strangers").hidden = y.value === "known"; }); } },
+      choice("radio", "visible_to", "known", v.visible_to === "known", "known", "pink", "Only families we know", "Those you invited or said you know.")) },
 ];
 // The steps a page cannot go without. The rest may be skipped and filled in later.
 const NEEDED = ["name", "kind", "kids", "price"];
@@ -2606,8 +2601,29 @@ const NEEDED = ["name", "kind", "kids", "price"];
 const reach = (s) => { const i = STEPS.findIndex((x) => NEEDED.includes(x.key) && !s.steps.includes(x.key)); return !s.draft || i < 0 ? STEPS.length - 1 : i; };
 const nextStep = (s) => (STEPS.find((x) => !s.steps.includes(x.key)) || STEPS[STEPS.length - 1]).key;
 
+/** Hides a student from other families for a while, or shows them again. Nothing else about them changes. */
+async function setPaused(s, on) {
+  try { await api("save_sitter", { id: s.id, paused: on }); } catch (x) { if (!(x instanceof Halt)) toast(x.message); return; }
+  toast(s.first_name + (on ? " is paused" : " can be seen again"));
+  render();
+}
+async function pauseSitter(s, on) {
+  if (!(await mayLeave())) return;
+  if (on && !(await confirmFirst("Pause " + s.first_name + "'s account?", "Other families do not see " + s.first_name + " until you turn it back on. Bookings already made stay.", "Pause"))) return;
+  await setPaused(s, on);
+}
+/** Asks before a student is taken off the site. Pausing is offered too, for one who may be back. */
 async function dropSitter(s) {
-  if (!(await confirmFirst("Remove " + s.first_name + "'s page?", "Any booking coming up is canceled, and the other parent is told.", "Remove"))) return;
+  let then = "";
+  await new Promise((done) => {
+    const may = !s.draft && !s.paused;
+    const d = dialog({ title: "Remove " + s.first_name + "'s account?", body: "<p>Any booking coming up is canceled, and the other parent is told." + (may ? " You can pause it instead, and turn it back on later." : "") + "</p>", submit: "Remove",
+      left: may ? '<button type="button" class="btn left" id="pause-instead">Pause instead</button>' : "", work: async () => { then = "drop"; } });
+    if (may) $("#pause-instead", d).addEventListener("click", () => { then = "pause"; d.close(); });
+    d.addEventListener("close", done);
+  });
+  if (then === "pause") return setPaused(s, true);
+  if (then !== "drop") return;
   try { await api("remove_sitter", { id: s.id }); } catch (x) { if (!(x instanceof Halt)) toast(x.message); return; }
   await loadMe();
   go("/family", true);
@@ -2685,7 +2701,7 @@ async function sitterFormPage(id, key) {
   const count = joining ? v.first_name + ", step " : "Step ";
   return {
     title: v.draft ? "Add a student" : v.first_name + " Edit",
-    html: (joining ? "" : studentHead(v, v.draft ? "" : "Edit")) + '<div class="wizard">' + stepList(list) + (v.draft ? "" : '<div class="wizard-drop"><button type="button" class="btn danger" id="drop">Remove ' + esc(v.first_name) + "'s page</button></div>") +
+    html: (joining ? "" : studentHead(v, v.draft ? "" : "Edit", v.paused ? '<span class="mark off">Paused</span>' : "")) + '<div class="wizard">' + stepList(list) + (v.draft ? "" : '<div class="wizard-drop"><button type="button" class="btn" id="pause">' + (v.paused ? "Resume " : "Pause ") + esc(v.first_name) + '\'s account</button><button type="button" class="linkish" id="drop">Remove ' + esc(v.first_name) + "'s account</button></div>") +
       '<form id="step" novalidate>' + (v.draft ? '<p class="sub">' + esc(count + (at + 1) + " of " + STEPS.length + (next ? ". " + next.kid.name + " is next." : "")) + "</p>" : "") + (joining ? "<h1>" : "<h2>") + esc(step.title(v.first_name)) + (joining ? "</h1>" : "</h2>") + '<div class="block-s">' + step.html(v) + "</div>" +
       (last && v.draft && todo.length ? '<div class="note block"><strong>Not filled in yet</strong><div class="actions">' + todo.map((x) => '<button type="button" class="btn" data-to="' + link(STEPS.indexOf(x)) + '">' + x.label + "</button>").join("") + "</div></div>" : "") +
       '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions wizard-foot">' +
@@ -2750,6 +2766,7 @@ async function sitterFormPage(id, key) {
       });
       const drop = $("#drop");
       if (drop) drop.addEventListener("click", () => dropSitter(v));
+      if ($("#pause")) $("#pause").addEventListener("click", () => pauseSitter(v, !v.paused));
       watch(form, !v.draft);
     },
   };

@@ -2,7 +2,7 @@
 
 Date: 2026-12-28
 
-Status: accepted by Evan. What the asker is told of the parent is changed by ADR 57. Changes who sees a whole page and who may ask in ADR 55.
+Status: accepted by Evan. What the asker is told of the parent is changed by ADR 57. ADR 65 takes away the parent's choice of who may ask. Changes who sees a whole page and who may ask in ADR 55.
 
 ## Context
 

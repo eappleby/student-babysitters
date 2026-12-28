@@ -598,6 +598,14 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click(".tile-foot a >> text=Edit");
   await page.waitForSelector("#step");
   await check("family-edit-sitter");
+  await page.click("#drop");
+  await page.waitForSelector("#pause-instead");
+  await check("sitter-remove");
+  await page.click("#pause-instead");
+  await page.waitForSelector("#pause >> text=Resume");
+  await check("sitter-paused");
+  await page.click("#pause");
+  await page.waitForSelector("#pause >> text=Pause");
   await open("/family");
   await page.click(".tile-foot a >> text=Availability");
   await page.waitForSelector("#cal .day");

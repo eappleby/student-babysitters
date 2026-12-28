@@ -142,7 +142,10 @@ test("a parent takes unkind words off their student's page for good, and nobody 
   await post();
   const rec = (await w.one("select id from recommendations where note = 'Unkind'")).id;
   assert.equal((await hannah.api("drop_referral", { id: rec })).status, 404);
+  const dropped = async () => (await hannah.api("sitter", { id: leo })).data.sitter.dropped;
+  assert.equal(await dropped(), 0);
   assert.equal((await dana.api("drop_referral", { id: rec })).status, 200);
+  assert.equal(await dropped(), 1, "his page says that one was, not whose");
   assert.equal((await post()).status, 404);
   assert.equal((await w.one("select count(*)::int n from recommendations where note = 'Unkind'")).n, 0);
 });

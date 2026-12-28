@@ -179,8 +179,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 40px; backgr
 .sub + .checks, .note + .checks, .find-parent { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: end; }
 .find-parent .field { flex: 1 1 220px; margin: 0; }
 .find-parent .error { flex-basis: 100%; margin: 0; }
-#ask-kids, #strangers .sub { margin-top: 12px; }
-#strangers { margin-top: 28px; }
+#ask-kids { margin-top: 12px; }
 #ask-kids + .bill { margin-top: 20px; }
 .suggest ~ .checks .picks + .field, .kid-form .field + .picks { margin-top: 16px; }
 #account .check + #home { margin-top: 24px; }
@@ -345,6 +344,8 @@ form .actions { margin-top: 20px; }
 .suggest + .field, .suggest + .row, .linkish + .checks, .suggest ~ .checks .actions, .block-s + .check { margin-top: 16px; }
 .row:has(.money) { align-items: end; }
 #pets { margin-top: 12px; }
+.wizard-drop { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.wizard-drop .linkish { font-size: 0.875rem; }
 .wizard-foot { margin-top: 32px; padding-top: 20px; border-top: 1px solid var(--line); }
 .wizard-foot .primary { margin-left: auto; min-width: 140px; }
 .choices { border: 0; padding: 0; margin: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); }
@@ -471,6 +472,12 @@ a.chip { color: var(--ink); text-decoration: none; }
 .rows strong .names { display: inline; }
 .rows span { color: var(--ink-2); }
 .rows + .prose { margin-top: 24px; }
+/* Facts in a box, a line between one and the next. */
+.boxed { padding: 4px 20px; border: 1px solid var(--line); border-radius: 20px; }
+.boxed > :last-child { border-bottom: 0; }
+.table > div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 4px 20px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.table dt { color: var(--ink-2); }
+.table dd { font-weight: 600; }
 .book { border: 1px solid var(--line); border-radius: 20px; padding: 24px; box-shadow: 0 6px 24px rgb(34 48 60 / 0.1); }
 .price strong { font-size: 1.5rem; }
 .price span { color: var(--ink-2); }
@@ -506,7 +513,6 @@ a.chip { color: var(--ink); text-decoration: none; }
 .facts { display: grid; grid-template-columns: minmax(96px, max-content) 1fr; gap: 10px 20px; }
 .facts dt { color: var(--ink-2); }
 .facts dd { font-weight: 600; }
-.facts .by-pills { line-height: 24px; padding-top: 8px; }
 .max { text-align: right; font-weight: 600; }
 .prose { white-space: pre-line; max-width: 68ch; }
 .rec { padding: 14px 0; border-bottom: 1px solid var(--line); }
