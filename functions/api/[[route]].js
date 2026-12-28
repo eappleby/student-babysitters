@@ -54,7 +54,6 @@ const ACTIONS = new Map(Object.entries({
   report: "sbs_report",
   change_request: "sbs_change_request",
   answer_change: "sbs_answer_change",
-  set_sit: "sbs_set_sit",
   house: "sbs_house",
   save_house: "sbs_save_house",
   save_kids: "sbs_save_kids",
@@ -200,7 +199,7 @@ export async function onRequest(context) {
     Object.assign(body, place);
   }
   // The other parent is shown the town of a sit before they answer. It comes from the address, never from the page.
-  if (action === "send_request" || action === "set_sit") {
+  if (action === "send_request") {
     const at = typeof body.address === "string" ? body.address.trim().slice(0, 200) : "";
     body.area = at ? await areaOf(env, who.accountId, at) : "";
   }

@@ -439,9 +439,15 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await check("messages");
   await open("/bookings");
   await check("bookings");
+  if (!!(await page.$("#cal")) !== (size !== "phone")) problems.push(size + ": the calendar should be beside the list on a wide screen alone");
   await page.click(".thread a:has(.word.accepted) >> nth=0");
   await page.waitForSelector(".facts");
   await check("booking-accepted");
+  const opened = page.url();
+  await page.click(".pane-back");
+  await page.waitForFunction(() => location.pathname === "/bookings");
+  await open(new URL(opened).pathname);
+  await page.waitForSelector(".facts");
   await page.click(".btn >> text=Message");
   await page.waitForSelector("#talk .msg");
   await check("talk");
@@ -684,7 +690,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click("[data-view] >> text=Leo");
   if (await page.$(".thread-title >> text=Leo")) problems.push(size + ": Leo's own bookings still name Leo instead of who hires him");
   await check("requests-filtered");
-  await page.click(".find");
+  await page.click("button.find");
   await page.fill(".pane-find", "nobody at all");
   await page.waitForSelector(".pane-found >> text=Nothing found");
   await page.fill(".pane-find", "pri");

@@ -194,12 +194,13 @@ Later that day:
   parent, or saying so back, shows on the site alone (ADR 58).
 * Bookings, Messages and Notifications are `panes()` (ADR 60), as on Airbnb: a
   list at the left, `paneRow()`, and what the open line is about at the right,
-  each with its own address. On a phone they are two pages. With none open a wide
-  screen opens the first. A line is one link with no buttons in it, gray when
-  open, with a teal dot when not read. No tinted lines.
+  each with its own address. On a phone they are two pages, with an arrow back. With
+  none open a wide screen opens the first message or notification. A line is one link with no buttons in it, gray when
+  open, with a teal dot and a faint teal behind it when not read, never darker.
 * Bookings of a member's own student and of sitters they hire have to look
   different in one list. The first is the hiring parent's initial with the
-  student in the corner (`bookingFace()`), and her name. The second is the sitter.
+  student in the corner (`bookingFace()`), and her name. A booking of one's own
+  student has that double icon wherever it is shown, calendar days too. The second is the sitter.
   How it stands is one word after the name (`wordOf()`), Waiting or Accepted, and
   nothing once it is done. No pills and no headings in the list: what waits comes
   first, then what is ahead, then what is over.
@@ -210,8 +211,10 @@ Later that day:
 * The details of a booking go in the order Evan set: sitter, parent, phone, date,
   time, price, kids, location, getting home, parent at home, animals. The price
   is the total alone, and kids are a count with ages: 1 (5-7 years old).
-* What a pane has beside its list, like the calendar, is a quiet link at the foot
-  of the left pane, never a button among the ones over the list.
+* Beside the list of bookings is their calendar. A booking takes its place, with
+  an arrow in its bar (`paneBack()`) that leads back. On a phone the list comes
+  first, and the calendar opens from an icon beside the search.
+* A booking has no form for its address, which is given with the request (ADR 62).
 * A booking in a conversation is a small box among the messages when it was asked
   for and when it was answered: a word, the student and the date. The one to
   answer is last, with an Answer button. Boxes are white with a line around them,
@@ -253,7 +256,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 61.
+See ADR 8 to ADR 62.
 
 ## Architecture
 

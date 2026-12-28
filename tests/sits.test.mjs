@@ -122,15 +122,13 @@ test("sits that repeat are one request, one conversation and one answer", async 
 test("where a sit is and what the sitter needs to know are shown once it is accepted, and not for long", async () => {
   const { w, dana, priya, marcus, leo, ok, no } = await scene();
   const day = saturday();
-  const { id } = await ok(priya, "send_request", { sitter_id: leo, day, start: "12:00", end: "15:00", who: { school: 1 }, address: "288 12th St" });
-  await ok(priya, "set_sit", { id, address: "288 12th St, bell 2" });
+  const { id } = await ok(priya, "send_request", { sitter_id: leo, day, start: "12:00", end: "15:00", who: { school: 1 }, address: "288 12th St, bell 2" });
   const house = { contact: "Ana 555 0101\nGrandma 555 0102", wifi: "Guest", wifi_password: "pan cakes", health: "Peanuts", routine: "", other: "" };
   await ok(priya, "save_house", house);
   assert.deepEqual((await ok(priya, "house")).house, house);
   assert.deepEqual((await ok(marcus, "house")).house, Object.fromEntries(Object.keys(house).map((k) => [k, ""])), "each family has its own");
   const sit = async (b) => (await ok(b, "request", { id })).request.sit;
   assert.equal(await sit(dana), null, "not before it is accepted");
-  await no(dana, "set_sit", { id, address: "x" }, "not_found");
   await no(marcus, "request", { id }, "not_found");
   await ok(dana, "decide_request", { id, accept: true });
   assert.deepEqual(await sit(dana), { address: "288 12th St, bell 2", house: { ...house, kids: "" } });
@@ -374,13 +372,8 @@ test("a sitter's page removed or an account suspended calls off what is ahead an
   assert.equal((await ok(priya, "request", { id: next })).request.status, "canceled");
 });
 
-test("an address is for its own date, and two parents changing house info keep both changes", async () => {
-  const { dana, priya, leo, ok } = await scene();
-  const { id } = await ok(priya, "send_request", { sitter_id: leo, day: saturday(), start: "12:00", end: "15:00", who: { school: 1 }, repeat: "2" });
-  const second = (await ok(priya, "request", { id })).request.dates[1].id;
-  await ok(priya, "set_sit", { id: second, address: "2 Elm St" });
-  await ok(priya, "set_sit", { id, address: "1 Elm St" });
-  assert.equal((await ok(priya, "request", { id: second })).request.sit.address, "2 Elm St");
+test("two parents changing house info keep both changes", async () => {
+  const { dana, ok } = await scene();
   await ok(dana, "save_house", { health: "Peanuts" });
   await ok(dana, "save_house", { wifi: "Guest" });
   const { house } = await ok(dana, "house");
@@ -505,8 +498,7 @@ test("the sitter's parent sees the town before answering, and nothing of the str
   const answers = JSON.stringify([await dana.api("request", { id: one }), await dana.api("requests"), await dana.api("talks"), w.outbox]);
   assert.doesNotMatch(answers, /288|12th|Apt 2/);
   await no(marcus, "request", { id: one }, "not_found");
-  await ok(priya, "set_sit", { id: one, address: "300 Sterling Pl, Queens, NY 11238" });
-  assert.equal(await shown(one), "Queens, NY 11238");
+  assert.equal(await shown(await ask("300 Sterling Pl, Queens, NY 11238", 3)), "Queens, NY 11238");
   await ok(dana, "block", { id: (await priya.get("/auth/me")).data.me.id, on: true });
   assert.equal((await ok(dana, "request", { id: one })).request.area, "");
 });
@@ -529,7 +521,6 @@ test("kids are saved once, counted by age on the day, and named only once a sit 
   const seen = async (b) => (await ok(b, "request", { id })).request;
   assert.deepEqual([(await seen(dana)).who, (await seen(dana)).kids], [{ school: 1 }, 1]);
   assert.doesNotMatch(JSON.stringify([await dana.api("request", { id }), await dana.api("talks"), w.outbox]), /Sam/, "no name before it is accepted, nor in an email");
-  await ok(priya, "set_sit", { id, address: "288 12th St" });
   await ok(dana, "decide_request", { id, accept: true });
   assert.equal((await seen(dana)).sit.house.kids, "Sam, 5", "the one of the age asked for, and how old");
   assert.doesNotMatch(JSON.stringify(await seen(dana)), new RegExp("Nico|" + sam.born + "|" + sam.id));
@@ -679,8 +670,8 @@ test("a family that hires sees about how far the ride home is, and nobody else d
   const { id: here } = await ok(priya, "send_request", { ...ask, address: home });
   assert.equal((await ok(priya, "request", { id: here })).request.ride, 2);
   assert.equal((await ok(dana, "request", { id: here })).request.ride, null);
-  await ok(priya, "set_sit", { id: here, address: "1 Elm St" });
-  assert.equal((await ok(priya, "request", { id: here })).request.ride, null, "a sit somewhere else is not measured");
+  const { id: there } = await ok(priya, "send_request", { ...ask, day: plus(saturday(), 7), address: "1 Elm St" });
+  assert.equal((await ok(priya, "request", { id: there })).request.ride, null, "a sit somewhere else is not measured");
 });
 
 test("every tile can say about how far away the sitter is, and a new page is seen by every member", async () => {

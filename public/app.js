@@ -97,6 +97,7 @@ const ICON = {
   minus: '<path d="M6 12h12"/>',
   plus: '<path d="M6 12h12M12 6v12"/>',
   left: '<path d="m14.5 6-6 6 6 6"/>',
+  back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
   right: '<path d="m9.5 6 6 6-6 6"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   heart: '<path d="M12 20.5s-7.5-4.4-7.5-10A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.9c0 5.6-7.5 10-7.5 10z"/>',
@@ -1661,8 +1662,10 @@ const isWide = () => WIDE.matches;
 WIDE.addEventListener("change", () => { if ($(".panes")) render(); });
 /** A line of the list. The whole of it is a link. */
 const paneRow = ({ href, on, unread, face, text, at }) => '<li class="thread' + (unread ? " unread" : "") + '"><a href="' + esc(href) + '"' + (on ? ' aria-current="page"' : "") + ">" + face + '<span class="thread-text">' + (at ? '<span class="small thread-at">' + esc(fmtSent(at)) + "</span>" : "") + text + unreadSay(unread) + "</span></a></li>";
+/** The arrow in the bar over what is open. On a wide screen only a booking has one, back to the calendar. */
+const paneBack = (href, says, wide) => '<a class="pane-back' + (wide ? "" : " phone-only") + '" href="' + href + '" aria-label="' + says + '">' + icon("back") + "</a>";
 /** find is { says, run }: what the search box says, and what gives the list, as HTML, for what was typed. */
-function panes(name, { view, list, more = "", foot = "", find, empty, bind }) {
+function panes(name, { view, list, more = "", find, empty, bind }) {
   const h = view ? "h2" : "h1";
   const top = '<div class="head pane-head"><' + h + ' class="pane-name">' + name + "</" + h + ">" + more;
   const head = top + "</div>";
@@ -1672,7 +1675,7 @@ function panes(name, { view, list, more = "", foot = "", find, empty, bind }) {
     title: view ? view.title : name,
     paned: true,
     html: '<div class="panes' + (view ? " open" : "") + '"><section class="pane-list" aria-label="' + name + '">' + (find && list ? top + '<input type="search" class="pane-find" maxlength="80" autocomplete="off" placeholder="' + find.says + '" aria-label="' + find.says + '">' + glass() + "</div>" : head) +
-      '<div class="pane-rows">' + (list || '<p class="empty">' + empty + "</p>") + '</div><div class="pane-found" hidden></div><p class="sr" role="status"></p>' + (foot ? '<div class="pane-foot">' + foot + "</div>" : "") + '</section><div class="pane-main">' + (view ? view.html : "") + "</div></div>",
+      '<div class="pane-rows">' + (list || '<p class="empty">' + empty + "</p>") + '</div><div class="pane-found" hidden></div><p class="sr" role="status"></p>' + '</section><div class="pane-main">' + (view ? view.html : "") + "</div></div>",
     bind() {
       if (bind) bind();
       if (view && view.bind) view.bind();
@@ -1688,7 +1691,7 @@ function panes(name, { view, list, more = "", foot = "", find, empty, bind }) {
 }
 /** The search over a list. It opens from the magnifying glass, lists what matches as it is typed, and stays open while what it found is read. */
 function bindFind(name, { says, run }, box) {
-  const [head, input, button, rows, found, status] = [".pane-head", ".pane-find", ".find", ".pane-rows", ".pane-found", "[role=status]"].map((x) => $(x, box));
+  const [head, input, button, rows, found, status] = [".pane-head", ".pane-find", "button.find", ".pane-rows", ".pane-found", "[role=status]"].map((x) => $(x, box));
   let asked = 0;
   let timer;
   const draw = async (typed) => {
@@ -1743,8 +1746,9 @@ const boxOf = (r) => (r.status === "declined" || r.status === "canceled" || isOv
 
 // Every sit asked for, sorted by what it needs. A member who both
 // hires and has sitters, or has several sitters, can look at one at a time.
-/** Bookings, or one of them, or with "calendar" all of them by date, beside the list. */
+/** Bookings beside their calendar, or one of them in its place. On a phone the calendar is a page of its own, at /bookings/calendar. */
 async function bookingsPage(id) {
+  if (id === "calendar" && isWide()) return go("/bookings", true);
   const view = id && id !== "calendar" ? await bookingPage(id) : null;
   if (id && id !== "calendar" && !view) return null;
   const [{ requests }, { sits }] = await Promise.all([api("requests"), api("sits")]);
@@ -1753,8 +1757,6 @@ async function bookingsPage(id) {
   const hires = requests.some((r) => r.asked);
   const views = [["", "All", ""]].concat(hires ? [["hire", "My babysitters", ""]] : [], [...mine.values()].map((r) => [r.sitter_id, r.sitter, avatar(r, "tiny")]));
   if (!views.some(([k]) => k === S.who)) S.who = "";
-  // With one student chosen, or the only one there is, each line says who hires them.
-  const one = () => S.who ? S.who !== "hire" : !hires && mine.size === 1;
   const seen = (r) => !S.who || (S.who === "hire" ? r.asked : !r.asked && r.sitter_id === S.who);
   // What the number at the top counts: what this member has to answer, and what changed since they looked.
   const counts = (r) => r.unread || (boxOf(r) === "waiting" && (!r.asked || r.change === "theirs"));
@@ -1763,8 +1765,6 @@ async function bookingsPage(id) {
     const of = (k) => some.filter((r) => boxOf(r) === k);
     return of("waiting").concat(of("upcoming").sort((a, b) => (a.day + a.start).localeCompare(b.day + b.start)), of("past").sort((a, b) => b.day.localeCompare(a.day)));
   };
-  const first = inOrder(requests.filter(seen))[0];
-  if (!id && first && isWide()) return go("/bookings/" + first.id, true);
   // Dates asked for together are one line, whichever of them is open.
   const open = view && ((requests.find((r) => r.id === view.id) || requests.find((r) => view.dates.includes(r.id)) || {}).id);
   const row = (r) => paneRow({ href: "/bookings/" + r.id, on: r.id === open, unread: r.unread || (counts(r) ? "needs your answer" : false), face: bookingFace(r),
@@ -1773,15 +1773,19 @@ async function bookingsPage(id) {
   const list = () => (views.length > 2 ? '<div class="chips">' + views.map(([k, label, pic]) => '<button type="button" class="chip" data-view="' + esc(k) + '" aria-pressed="' + (k === S.who) + '">' + pic + esc(label) + "</button>").join("") + "</div>" : "") + listOf(requests.filter(seen));
   // A search goes through all of them, by the names, the date in words and how it stands.
   const words = (r) => [r.sitter, r.other.name, dateOf(r.day).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" }), stateOf(r)[1]].join(" ");
-  const dated = sits.filter(seen);
-  const cal = id !== "calendar" ? null : { title: "Calendar", html: '<a class="back" href="/bookings">Bookings</a><div class="pane-top"><h1>Calendar</h1></div>' + (dated.length ? '<div id="cal" class="cal-wide"></div><ul class="people block" id="month"></ul>' : '<p class="empty">Nothing booked yet.</p>'),
-    bind() { if (dated.length) sitsCalendar($("#cal"), $("#month"), dated, one()); } };
-  return panes("Bookings", { view: view || cal, find: { says: "Search past bookings", run: (text) => listOf(requests.filter((r) => hasWords(words(r), text))) }, foot: sits.length ? '<a href="/bookings/calendar"' + (cal ? ' aria-current="page"' : "") + ">" + icon("bookings") + "Calendar</a>" : "",
+  const cal = view || !requests.length || !(id || isWide()) ? null : { title: "Bookings", html: '<div class="pane-top">' + paneBack("/bookings", "Back to bookings") + '<h1>Calendar</h1></div><div id="booked"></div>', bind: () => drawCal() };
+  const drawCal = () => {
+    const dated = sits.filter(seen);
+    $("#booked").innerHTML = dated.length ? '<div id="cal" class="cal-wide"></div><ul class="people block" id="month"></ul>' : '<p class="empty">Nothing booked yet.</p>';
+    if (dated.length) sitsCalendar($("#cal"), $("#month"), dated);
+  };
+  return panes("Bookings", { view: view || cal, find: { says: "Search past bookings", run: (text) => listOf(requests.filter((r) => hasWords(words(r), text))) },
+    more: requests.length ? '<a class="find phone-only" href="/bookings/calendar" aria-label="Calendar">' + icon("bookings") + "</a>" : "",
     list: requests.length ? '<div id="boxes">' + list() + "</div>" : "", empty: 'Nothing yet. <a href="/sitters">Find a sitter</a>',
     bind() {
       const draw = (focus) => {
         $("#boxes").innerHTML = list();
-        for (const b of $$("[data-view]")) b.addEventListener("click", () => { S.who = b.dataset.view; if (cal) render(); else draw(S.who); });
+        for (const b of $$("[data-view]")) b.addEventListener("click", () => { S.who = b.dataset.view; if (cal) drawCal(); draw(S.who); });
         if (focus !== undefined) $('[data-view="' + focus + '"]').focus();
       };
       if (requests.length) draw();
@@ -2022,9 +2026,9 @@ async function noticesPage(open) {
 
 /** What one notification is about, and what can be done about it. */
 async function noticeView(n, says) {
-  const back = '<a class="back" href="/notifications">Notifications</a>';
+  const back = paneBack("/notifications", "Back to notifications");
   const lead = '<p class="sub">' + (n.person ? esc(n.person.name) + " " : "") + esc(says) + (/\?$/.test(says) ? "" : ". " + esc(fmtSent(n.at))) + "</p>";
-  const page = (title, body, bind) => ({ title, html: back + '<div class="pane-top"><h1>' + esc(title) + "</h1></div>" + body, bind });
+  const page = (title, body, bind) => ({ title, html: '<div class="pane-top">' + back + "<h1>" + esc(title) + "</h1></div>" + body, bind });
   if (n.kind === "ask") return page("Referral for " + n.sitter.name, lead + '<div class="actions block-s"><a class="btn primary" href="/sitters/' + esc(n.sitter.id) + '/refer">Write it</a><button type="button" class="btn" id="not-now">No thanks</button></div>', () => {
     $("#not-now").addEventListener("click", async () => {
       try { await api("decline_ask", { id: n.sitter.id }); } catch (x) { if (!(x instanceof Halt)) toast(x.message); return; }
@@ -2185,9 +2189,7 @@ async function bookingPage(asked) {
   const editing = r.sit && r.asked && !over && (r.status === "sent" || booked);
   const knows = !r.sit ? "" : Object.entries(SIT_INFO).map(([k, [label]]) => fact(label, r.sit.house[k] ? '<span class="prose">' + esc(r.sit.house[k]) + "</span>" : "")).join("");
   const sit = !r.sit || (r.asked && !editing) ? "" : (knows ? "<h2>What " + esc(r.sitter) + ' needs to know</h2><dl class="facts block-s">' + knows + "</dl>" : over ? "" : "<h2>What " + esc(r.sitter) + ' needs to know</h2><p class="sub block-s">' + (r.asked ? "Emergency contacts, wifi and bedtime." : esc(who) + " has not added anything yet.") + "</p>") +
-    (editing ? '<div class="actions block-s"><a class="btn" href="/house">' + (knows ? "Change" : "Add") + ' house info</a></div><form id="sit" class="block" novalidate>' +
-      field("Address for this booking", '<input type="text" name="address" maxlength="200" autocomplete="street-address" value="' + esc(r.sit.address) + '">') +
-      '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Save</button></div></form><p class="sub small block-s">' + esc(capital(who)) + " sees all of this from when they accept until the day after the booking.</p>"
+    (editing ? '<div class="actions block-s"><a class="btn" href="/house">' + (knows ? "Change" : "Add") + ' house info</a></div><p class="sub small block-s">' + esc(capital(who)) + " sees this and the address from when they accept until the day after the booking.</p>"
       : knows && booked ? '<div class="actions block-s"><button type="button" class="btn" id="share-sit">Share with ' + esc(r.sitter) + "</button></div>" : "");
   const rates = booked && r.asked && (over || !r.day || r.day <= today());
   // An email's Yes or No arrives with that answer picked, for the parent to save.
@@ -2204,7 +2206,7 @@ async function bookingPage(asked) {
   return {
     id: r.id, dates: r.dates.map((x) => x.id),
     title: says,
-    html: '<a class="back" href="/bookings">Bookings</a><div class="pane-top">' + bookingFace(r) + '<div><h1 class="names">' + (r.asked ? (r.sitter_id ? '<a href="/sitters/' + esc(r.sitter_id) + '">' + esc(capital(r.sitter)) + "</a>" : esc(capital(r.sitter))) : (r.other.id ? person(r.other) : esc(capital(r.other.name))) + ' <span class="for">for ' + esc(r.sitter) + "</span>") + '</h1><p class="sub">' + whenOf(r) + wordOf(r) + "</p></div></div>" +
+    html: '<div class="pane-top">' + paneBack("/bookings", isWide() ? "Back to the calendar" : "Back to bookings", true) + bookingFace(r) + '<div><h1 class="names">' + (r.asked ? (r.sitter_id ? '<a href="/sitters/' + esc(r.sitter_id) + '">' + esc(capital(r.sitter)) + "</a>" : esc(capital(r.sitter))) : (r.other.id ? person(r.other) : esc(capital(r.other.name))) + ' <span class="for">for ' + esc(r.sitter) + "</span>") + '</h1><p class="sub">' + whenOf(r) + wordOf(r) + "</p></div></div>" +
       act + (beside ? '<div class="split block"><section>' + details + "</section><div>" + beside + "</div></div>" : '<section class="block">' + details + "</section>") + reportButton({ request_id: r.id, account_id: r.other.id }) + (r.other.id ? blockButton(r.other, r.blocked) : ""),
     bind() {
       for (const b of $$("[data-do]")) {
@@ -2234,8 +2236,6 @@ async function bookingPage(asked) {
       });
       if ($("#move")) $("#move").addEventListener("click", () => moveDialog(r, who));
       if ($("#ics")) $("#ics").addEventListener("click", () => toCalendar(r, ahead.length > 1 ? ahead : [r]));
-      if ($("#sit")) onSubmit($("#sit"), async (v) => { await api("set_sit", { id, ...v }); toast("Saved"); render(); });
-      if ($("#sit")) watch($("#sit"));
       // The student is the one who needs it, and has no account.
       if ($("#share-sit")) $("#share-sit").addEventListener("click", async () => {
         const text = [fmtSpan(r), r.sit.address, phoneLine(r, who)].concat(Object.entries(SIT_INFO).filter(([k]) => r.sit.house[k]).map(([k, [label]]) => label + ": " + r.sit.house[k])).filter(Boolean).join("\n");
@@ -2263,7 +2263,7 @@ async function bookingPage(asked) {
 
 // ---- messages ----
 
-const initialOf = (name, size = "small") => '<span class="ava ' + size + ' all" aria-hidden="true"><span class="initial">' + esc(String(name || "?").trim().charAt(0).toUpperCase()) + "</span></span>";
+const initialOf = (name) => '<span class="ava small all" aria-hidden="true"><span class="initial">' + esc(String(name || "?").trim().charAt(0).toUpperCase()) + "</span></span>";
 
 /** Conversations, one line for each family, with one of them open beside the list. */
 async function messagesPage(id) {
@@ -2307,7 +2307,7 @@ async function talkPage(id) {
     else if (!last || boxes.get(key) !== last) put(last ? last.at : b.at, b.change ? "Change asked" : "Needs your answer", b, key, true);
   }
   let day = "";
-  const box = (x) => '<div class="event' + (x.act ? " due" : "") + '"><a class="event-in" href="/bookings/' + esc(x.b.id) + '"><span><small>' + x.label + "</small><strong>" + esc(capital(x.b.sitter)) + "</strong><span>" + whenOf(x.b) + (x.more ? " and " + x.more + " more" : "") + "</span></span>" + (x.b.avatar ? avatar(x.b, "tiny") : "") + "</a>" +
+  const box = (x) => '<div class="event' + (x.act ? " due" : "") + '"><a class="event-in" href="/bookings/' + esc(x.b.id) + '"><span><small>' + x.label + "</small><strong>" + esc(capital(x.b.sitter)) + "</strong><span>" + whenOf(x.b) + (x.more ? " and " + x.more + " more" : "") + "</span></span>" + (x.b.avatar ? bookingFace({ ...x.b, other: t.other }) : "") + "</a>" +
     (x.act ? '<a class="btn primary" href="/bookings/' + esc(x.b.id) + '">Answer</a>' : "") + "</div>";
   const said = (m, at) => '<div class="said' + (m.mine ? " mine" : "") + '"><p class="said-by"><strong>' + esc(m.signed || (m.mine ? "You" : capital(who))) + "</strong> " + esc(fmtTime(at.getHours() + ":" + at.getMinutes())) +
     (m.about && !m.about.booking && m.about.sitter ? ", about " + esc(m.about.sitter) : "") + '</p><p class="msg">' + esc(m.body) + "</p></div>";
@@ -2322,7 +2322,7 @@ async function talkPage(id) {
   return {
     id: t.other.id || t.other.key,
     title: "Messages with " + t.other.name,
-    html: '<div class="chat"><a class="back" href="/messages">Messages</a><div class="pane-top">' + initialOf(t.other.id ? t.other.name : "?") + '<div><h1 class="names">' + (t.other.id ? person(t.other) : esc(capital(t.other.name))) + "</h1>" + (t.other.id ? "" : '<p class="sub small">You see their name once they reply.</p>') + "</div></div>" +
+    html: '<div class="chat"><div class="pane-top">' + paneBack("/messages", "Back to messages") + initialOf(t.other.id ? t.other.name : "?") + '<div><h1 class="names">' + (t.other.id ? person(t.other) : esc(capital(t.other.name))) + "</h1>" + (t.other.id ? "" : '<p class="sub small">You see their name once they reply.</p>') + "</div></div>" +
       '<div class="talk" id="talk" tabindex="0" role="region" aria-label="Messages">' + (lines.length ? lines.map(line).join("") : '<p class="sub">No messages yet.</p>') +
       (t.unconfirmed ? '<div class="note guest"><p>' + esc(who) + " is new here. Do you know them?</p>" + confirmButtons(t.other) + "</div>" : "") + "</div>" +
       '<div class="chat-foot">' + (t.blocked ? '<p class="note">You blocked ' + esc(who) + ".</p>" : t.open ? '<form id="say" class="say" novalidate><textarea name="body" maxlength="2000" required aria-label="Message" placeholder="Write a message"></textarea><button class="btn primary" type="submit">Send</button>' +
@@ -2770,7 +2770,8 @@ async function familyPage() {
 /** A calendar of sits in one box and the ones of the month shown, or of the date picked, in another. With one, they are all of the same student, who is not named again. */
 function sitsCalendar(box, under, sits, one) {
   const named = (x) => (x.asked ? x.sitter : x.for);
-  const face = (x) => (one && !x.asked ? initialOf(x.for, "tiny") : x.avatar ? avatar(x, "tiny") : "");
+  // The initial is drawn by the stylesheet, so a day is read out by its date and names alone.
+  const face = (x) => (!x.avatar ? "" : x.asked ? avatar(x, "tiny") : '<span class="duo"><span class="ava all" data-initial="' + esc(String(x.for || "?").trim().charAt(0).toUpperCase()) + '"></span>' + avatar(x, "tiny") + "</span>");
   const now = today();
   const byDay = new Map();
   for (const x of sits) byDay.set(x.day, (byDay.get(x.day) || []).concat(x));

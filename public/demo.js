@@ -380,10 +380,6 @@ const HANDLE = {
     r.change = null;
     return {};
   },
-  set_sit(p) {
-    Object.assign(mineRequest(p.id), { address: p.address || "" });
-    return {};
-  },
   house: () => ({ house: copy(house) }),
   save_kids(p) {
     const at = me.kids.findIndex((k) => k.id === p.id);
