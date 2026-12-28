@@ -299,7 +299,10 @@ test("that a sit is off is told to a parent who turned emails off", async () => 
   const id = await book(saturday());
   await book(plus(saturday(), 7));
   w.outbox.length = 0;
+  const off = async () => (await ok(priya, "sitter", { id: leo })).sitter.canceled;
+  assert.equal(await off(), 0);
   await ok(dana, "cancel_request", { id });
+  assert.equal(await off(), 1, "his page counts what his parent called off");
   await ok(dana, "delete_account");
   assert.deepEqual(w.outbox.map((m) => [m.to, m.subject]).filter(([, s]) => /Leo/.test(s)), [["priya@example.com", "Dana Rivera canceled Leo's booking"], ["priya@example.com", "Leo's booking is canceled"]]);
 });
@@ -478,6 +481,7 @@ test("whether a sit is over goes by the clock where it is", async () => {
   // A change waiting on it cannot bring it back once the two are blocked.
   await w.db.query("update requests set change = jsonb_build_object('by', from_id, 'day', to_char(current_date + 30, 'YYYY-MM-DD'), 'start', '12:00', 'end', '15:00') where id = $1", [id]);
   await ok(priya, "cancel_request", { id: later, all: true });
+  assert.equal((await ok(priya, "sitter", { id: leo })).sitter.canceled, 0, "what the parent who hires calls off is not held against him");
   assert.equal((await ok(priya, "request", { id })).request.status, "accepted");
   await ok(dana, "block", { id: (await priya.get("/auth/me")).data.me.id, on: true });
   assert.equal((await ok(priya, "request", { id })).request.change, null);

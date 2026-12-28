@@ -210,7 +210,13 @@ Later that day:
   and a line under it. No sentence as a title.
 * The details of a booking go in the order Evan set: sitter, parent, phone, date,
   time, price, kids, location, getting home, parent at home, animals. The price
-  is the total alone, and kids are a count with ages: 1 (5-7 years old).
+  is the total alone, and kids are a count with ages: 1 (5-7 years old). They are
+  in one box, with house info in another beside it. What can be done is a row of
+  buttons with a picture and a word over both. Would you hire again is a thumb.
+* Bookings completed are a percentage on a student's page, and what a family
+  canceled is said to the parent answering them, from 5 bookings on (ADR 67).
+* A filter that is a button over the results is not in the Filters dialog too, as
+  Families I know. Grades are numbers, never middle or high school.
 * Beside the list of bookings is their calendar. A booking takes its place, with
   an arrow in its bar that leads back. On a phone the list comes
   first, and the calendar opens from an icon beside the search.
@@ -268,7 +274,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 66.
+See ADR 8 to ADR 67.
 
 ## Architecture
 

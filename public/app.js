@@ -91,6 +91,9 @@ const ICON = {
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   // The handshake is Lucide's (ISC license).
   handshake: '<path d="m11 17 2 2a1 1 0 1 0 3-3"/><path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4"/><path d="m21 3 1 11h-2"/><path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3"/><path d="M3 4h8"/>',
+  // So are the thumbs.
+  up: '<path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/>',
+  down: '<path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/>',
   schoolhouse: '<path d="M2 21h20M4 21V12l8-5 8 5v9M10 21v-5h4v5M12 7V2h4v3h-4"/>',
   known_mark: '<circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16 9.5"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
@@ -1213,24 +1216,23 @@ document.addEventListener("click", (e) => {
 });
 
 function noFilters() { return { level: "", grade: "", max: "", training: [], helps: [], school: "", known: false }; }
-const filterCount = (f) => [f.level, f.grade, f.max, f.school, f.known].filter(Boolean).length + f.training.length + f.helps.length;
+const filterCount = (f) => [f.level, f.grade, f.max, f.school].filter(Boolean).length + f.training.length + f.helps.length;
 
 function filtersDialog(schoolList, done) {
   const f = S.f;
   const d = dialog({
     title: "Filters",
     body: '<div class="row">' + field("Kind", '<select name="level"><option value="">Any kind</option>' + options(Object.entries(LEVEL), f.level) + "</select>") +
-      field("Grade", '<select name="grade">' + options([["", "Any grade"], ["middle", "Middle school"], ["high", "High school"]], f.grade) + "</select>") +
-      field("Price, at most", '<select name="max">' + options([["", "Any price"]].concat(["12", "15", "18", "20", "25"].map((n) => [n, "$" + n + "/hr"])), f.max) + "</select>") + "</div>" +
+      field("Minimum grade", '<select name="grade">' + options([["", "Any grade"]].concat([7, 8, 9, 10, 11, 12].map((n) => [String(n), n + "th grade"])), f.grade) + "</select>") +
+      field("Max price", '<select name="max">' + options([["", "Any price"]].concat(["12", "15", "18", "20", "25"].map((n) => [n, "$" + n + "/hr"])), f.max) + "</select>") + "</div>" +
       checks("Training", "training", TRAINING, f.training, "inline") +
       checks("Can help with", "helps", HELPS, f.helps, "inline") +
-      field("Family's school or group", '<select name="school"><option value="">Any</option>' + options(schoolList.map((x) => [x.id, x.name]), f.school) + "</select>") +
-      '<label class="check"><input type="checkbox" name="known"' + (f.known ? " checked" : "") + "><span>Families I know</span></label>",
+      field("Family's school or group", '<select name="school"><option value="">Any</option>' + options(schoolList.map((x) => [x.id, x.name]), f.school) + "</select>"),
     submit: "Show sitters",
     left: '<button type="button" class="btn left" id="f-clear">Clear all</button>',
     work: async (v) => { Object.assign(f, v); done(); },
   });
-  $("#f-clear", d).addEventListener("click", () => { Object.assign(f, noFilters()); d.close(); done(); });
+  $("#f-clear", d).addEventListener("click", () => { Object.assign(f, noFilters(), { known: f.known }); d.close(); done(); });
 }
 
 async function sittersPage() {
@@ -1272,7 +1274,7 @@ async function sittersPage() {
   // Babysitter means the parents can go out, which they can when a student comes with their own parent.
   function pick() {
     return all.filter((s) => (!f.school || (s.schools || []).some((x) => x.id === f.school)) &&
-      (!f.grade || (f.grade === "middle" ? s.grade <= 8 : s.grade >= 9)) && (!f.level || s.level === f.level || (f.level === "sitter" && s.level === "with_adult")) &&
+      (!f.grade || s.grade >= Number(f.grade)) && (!f.level || s.level === f.level || (f.level === "sitter" && s.level === "with_adult")) &&
       (!f.max || s.price <= Number(f.max)) && f.training.every((t) => s.training.includes(t)) && f.helps.every((h) => s.helps.includes(h)) &&
       (!f.known || s.known))
       .sort((a, b) => (closeness(b) - closeness(a)) || ((b.hired_at || { count: 0 }).count - (a.hired_at || { count: 0 }).count) || ((b.tie.parents || { count: 0 }).count - (a.tie.parents || { count: 0 }).count) || ((a.away ?? 99) - (b.away ?? 99)) || (b.sits - a.sits) || calledAs(a).localeCompare(calledAs(b)));
@@ -1547,6 +1549,7 @@ async function sitterPage(id, then) {
       (s.level === "sitter" ? row("one", "Up to " + plural(s.max_kids, "kid", "kids") + " at once", "")
         : row(LEVEL_ICON[s.level], esc(LEVEL[s.level]), LEVEL_SAYS[s.level] + "Up to " + plural(s.max_kids, "kid", "kids") + " at once")) +
       row("clock", "Up to " + fmtHours(s.max_hours) + " at a time", getsHome(s)) +
+      (keptSay(s.sits, s.canceled) ? row("check", keptSay(s.sits, s.canceled), s.canceled ? s.canceled + " canceled by " + esc(parentOf(s.first_name, s.parent_is)) : "") : "") +
       row("one", '<span class="names">' + person(s.parent) + "</span> is " + esc(parentOf(s.first_name, s.parent_is)),
         (s.mine ? [] : tieLines({ ...s.tie, known: false }, who)).concat(s.second ? "With " + s.second : []).map(esc).join("<br>"), s.mine ? "" : knowButton(s.parent, s.tie)) +
       (s.hired_at ? row("handshake", esc(hiredSay(s)), "") : "") +
@@ -1817,7 +1820,7 @@ function bindConfirm(people) {
 const HOUSE = { contact: ["Emergency contacts", "Names and phone numbers.", 600], wifi: ["Wifi network", "", 80], wifi_password: ["Wifi password", "", 80],
   health: ["Allergies and medicines", "", 600], routine: ["Food and bedtime", "", 600], other: ["Anything else", "", 1000] };
 
-const SIT_INFO = { kids: ["Kids"], ...HOUSE };
+const SIT_INFO = { kids: ["Kids' names"], ...HOUSE };
 
 // A home is whole or not there, and schools are looked for near a whole one.
 const myZip = () => (S.me.home ? S.me.home.zip : "");
@@ -2126,11 +2129,14 @@ function toCalendar(r, sits) {
 }
 
 /** For a parent answering a family they do not know: what there is to know of who asks. */
+/** How much of what was booked happened, once there is enough of it to say. */
+const ENOUGH = 5;
+const keptSay = (done, off) => (done + off < ENOUGH ? "" : Math.round((100 * done) / (done + off)) + "% of bookings completed");
 function askerSays(r) {
   if (r.tie.known) return "";
   const a = r.about;
   const who = first(r.other.name);
-  const says = [a.schools.length ? "Also at " + a.schools.join(" and ") : "", a.hired ? plural(a.hired, "booking", "bookings") + " here before" : "No bookings here yet", "Joined " + fmtMonth(a.since)].filter(Boolean);
+  const says = [a.schools.length ? "Also at " + a.schools.join(" and ") : "", a.hired ? plural(a.hired, "booking", "bookings") + " here before" : "No bookings here yet", a.canceled && keptSay(a.hired, a.canceled) ? "Canceled " + a.canceled + " of " + (a.hired + a.canceled) : "", "Joined " + fmtMonth(a.since)].filter(Boolean);
   return '<p class="block-s">' + esc(says.join(". ")) + ".</p>" + (r.usual === false ? "<p>This is outside " + esc(r.sitter) + "'s usual hours.</p>" : "") +
     (r.stranger ? "<p>" + (r.with_adult ? "You come along. " : "") + "Message or meet " + esc(who) + " first.</p>" : "");
 }
@@ -2139,7 +2145,7 @@ const AGED = { infant: "under 1", toddler: "1-2", preschool: "3-4", school: "5-7
 /** How many kids and how old: 1 (5-7 years old), or 3 (1 aged 3-4, 2 aged 5-7). */
 function kidsSay(r) {
   const some = Object.keys(AGED).filter((k) => r.who && r.who[k]);
-  const ages = some.length === 1 ? AGED[some[0]] + (some[0] === "infant" ? " year old" : " years old") : some.map((k) => r.who[k] + " " + (k === "infant" ? "" : "aged ") + AGED[k]).join(", ");
+  const ages = some.length === 1 ? AGED[some[0]] + (some[0] === "infant" ? " year old" : " years old") : some.map((k) => '<span class="whole">' + r.who[k] + " " + (k === "infant" ? "" : "aged ") + AGED[k] + "</span>").join(", ");
   return esc(r.kids) + (ages ? ' <span class="sub">(' + ages + ")</span>" : "");
 }
 async function bookingPage(asked) {
@@ -2158,7 +2164,9 @@ async function bookingPage(asked) {
   const booked = r.status === "accepted";
   // What this is, in one line.
   const says = booked ? r.sitter + (over ? " babysat for " : " babysits for ") + (r.asked ? "you" : who) : r.asked ? "You asked for " + r.sitter : who + (answer ? " would like " + r.sitter + " to babysit" : " asked for " + r.sitter);
-  const write = r.writable ? '<a class="btn" href="/messages/' + esc(r.other.id || r.other.key) + '">Message ' + esc(who) + "</a>" : "";
+  /** One of the things to do with a booking: a picture and a word. */
+  const tool = (pic, label, attrs, cls = "") => '<button type="button" class="btn tool' + cls + '" ' + attrs + ">" + icon(pic) + label + "</button>";
+  const tools = (r.writable ? '<a class="btn tool" href="/messages/' + esc(r.other.id || r.other.key) + '">' + icon("messages") + 'Message<span class="sr"> ' + esc(who) + "</span></a>" : "");
   // A change not agreed to in time calls the booking off, since the time it had no longer works for one of them.
   const until = r.change && r.change.until ? fmtStamp(r.change.until, true) : "";
   const move = r.change ? '<div class="status sent"><h2>' + (r.change.mine ? "You asked " + esc(who) + " to move this to " : esc(who) + " asked to move this to ") + esc(fmtSpan(r.change)) + "</h2>" +
@@ -2173,7 +2181,7 @@ async function bookingPage(asked) {
   const fact = (label, value) => (value ? "<dt>" + label + "</dt><dd>" + value + "</dd>" : "");
   const map = r.sit && r.sit.address ? '<a href="https://www.google.com/maps/search/?api=1&amp;query=' + encodeURIComponent(r.sit.address) + '" target="_blank" rel="noopener">' + esc(r.sit.address) + '<span class="sr">, opens a map in a new tab</span></a>' : "";
   const phones = phonesOf(r);
-  const details = '<h2>Details</h2><dl class="facts block-s">' + fact("Sitter", r.sitter_id ? '<a href="/sitters/' + esc(r.sitter_id) + '">' + esc(capital(r.sitter)) + "</a>" : esc(capital(r.sitter))) +
+  const details = '<h2>Details</h2><dl class="facts">' + fact("Sitter", r.sitter_id ? '<a href="/sitters/' + esc(r.sitter_id) + '">' + esc(capital(r.sitter)) + "</a>" : esc(capital(r.sitter))) +
     fact("Parent", r.other.id ? '<span class="names">' + person(r.other) + "</span>" : "You see their name once they reply or accept") +
     fact("Phone", phones.length ? phones.map((p) => (phones.length > 1 ? esc(first(p.name)) + ": " : "") + '<a href="tel:' + esc(p.phone.replace(/[^0-9+]/g, "")) + '">' + esc(p.phone) + "</a>").join("<br>") : booked && !over ? "None on file" : "") +
     (r.asked || answer ? "" : fact("Connection", tieLines(r.tie, who).map(esc).join("<br>"))) +
@@ -2184,33 +2192,35 @@ async function bookingPage(asked) {
     fact("Comes along", r.with_adult ? (r.asked ? (role ? "Their " + esc(role.slice(r.sitter.length + 3)) : "Their parent") : "You") : "") +
     fact("Parent at home", r.parent_home ? "Yes" : "No") + fact("Animals", r.pets ? esc(inWords(r.pets, PETS)) || "None" : "") + "</dl>" +
     (r.dates.length > 1 ? '<h3 class="block">All the dates</h3><ul class="people">' + r.dates.map((x) => "<li>" + (x.id === r.id ? "<strong>" + esc(fmtSpan(x)) + "</strong>" : '<a href="/bookings/' + esc(x.id) + '">' + esc(fmtSpan(x)) + "</a>") + "<span>" + wordOf({ ...x, asked: r.asked }).replace(DOT, "") + "</span></li>").join("") + "</ul>" : "") +
-    '<div class="actions block">' + write + (!over && (booked || (r.status === "sent" && r.asked)) ? (booked ? '<button type="button" class="btn" id="ics">Add to calendar</button>' : "") +
-      (r.sitter_id && (booked || r.dates.length < 2) ? '<button type="button" class="btn" id="move">Change date or time</button>' : "") +
-      (r.change && !r.change.mine ? "" : '<button type="button" class="btn danger" data-do="cancel">Cancel</button>') +
-      (ahead.length > 1 && booked ? '<button type="button" class="btn danger" data-do="cancel_all">Cancel all ' + ahead.length + "</button>" : "") : "") + "</div>";
-  // What the sitter needs to know is the hiring parent's house info. Anything for one date goes in a message.
+    "";
+  const doing = tools + (!over && (booked || (r.status === "sent" && r.asked)) ? (booked ? tool("bookings", "Add to calendar", 'id="ics"') : "") +
+      (r.sitter_id && (booked || r.dates.length < 2) ? tool("clock", "Change", 'id="move"') : "") +
+      (r.change && !r.change.mine ? "" : tool("close", "Cancel", 'data-do="cancel"', " danger")) +
+      (ahead.length > 1 && booked ? tool("close", "Cancel all " + ahead.length, 'data-do="cancel_all"', " danger") : "") : "");
+  // The other box is the hiring parent's house info, the same for all their bookings. Anything for one date goes in a message.
   const editing = r.sit && r.asked && !over && (r.status === "sent" || booked);
   const knows = !r.sit ? "" : Object.entries(SIT_INFO).map(([k, [label]]) => fact(label, r.sit.house[k] ? '<span class="prose">' + esc(r.sit.house[k]) + "</span>" : "")).join("");
-  const sit = !r.sit || (r.asked && !editing) ? "" : (knows ? "<h2>What " + esc(r.sitter) + ' needs to know</h2><dl class="facts block-s">' + knows + "</dl>" : over ? "" : "<h2>What " + esc(r.sitter) + ' needs to know</h2><p class="sub block-s">' + (r.asked ? "Emergency contacts, wifi and bedtime." : esc(who) + " has not added anything yet.") + "</p>") +
+  const sit = !r.sit || (r.asked && !editing) || (!knows && over) ? "" : '<h2>House info</h2><p class="sub small">What ' + esc(r.sitter) + " needs to know at " + (r.asked ? "your house" : esc(who) + "'s house") + "</p>" +
+    (knows ? '<dl class="facts">' + knows + "</dl>" : '<p class="sub block-s">' + (r.asked ? "Emergency contacts, wifi and bedtime." : esc(who) + " has not added anything yet.") + "</p>") +
     (editing ? '<div class="actions block-s"><a class="btn" href="/house">' + (knows ? "Change" : "Add") + ' house info</a></div><p class="sub small block-s">' + esc(capital(who)) + " sees this and the address from when they accept until the day after the booking.</p>"
       : knows && booked ? '<div class="actions block-s"><button type="button" class="btn" id="share-sit">Share with ' + esc(r.sitter) + "</button></div>" : "");
   const rates = booked && r.asked && (over || !r.day || r.day <= today());
   // An email's Yes or No arrives with that answer picked, for the parent to save.
   const again = { yes: true, no: false }[new URLSearchParams(location.search).get("again")];
   const hire = r.hire_again === null && again !== undefined ? again : r.hire_again;
-  const went = rates ? '<h2>Would you hire ' + esc(r.sitter) + ' again?</h2><form id="feedback" class="block-s" novalidate>' +
-      '<fieldset class="picks"><legend class="sr">Would you hire ' + esc(r.sitter) + " again?</legend>" +
-      '<label><input type="radio" name="hire_again" value="true"' + (hire === true ? " checked" : "") + "><span>Yes</span></label>" +
-      '<label><input type="radio" name="hire_again" value="false"' + (hire === false ? " checked" : "") + "><span>No</span></label></fieldset>" +
-      '<p class="sub small">Only ' + esc(who) + " sees your answer.</p>" +
-      '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Save</button></div></form>'
-    : !r.asked && r.hire_again !== null ? "<h2>" + esc(who) + (r.hire_again ? " would hire " : " would not hire ") + esc(r.sitter) + " again</h2>" : "";
-  const beside = [went, sit].filter(Boolean).map((x, i) => "<section" + (i ? ' class="block"' : "") + ">" + x + "</section>").join("");
+  const toSave = again !== undefined && r.hire_again === null;
+  const thumb = (value, pic, label) => '<label><input type="radio" name="hire_again" value="' + value + '"' + (hire === value ? " checked" : "") + "><span>" + icon(pic) + label + "</span></label>";
+  const went = rates ? '<form id="feedback" class="went boxed" novalidate><div><h2 id="went">Would you hire ' + esc(r.sitter) + ' again?</h2><p class="sub small">Only ' + esc(who) + " sees your answer</p></div>" +
+      '<div class="picks" role="radiogroup" aria-labelledby="went">' + thumb(true, "up", "Yes") + thumb(false, "down", "No") + '<button class="btn primary" type="submit"' + (toSave ? "" : " hidden") + ">Save</button></div>" +
+      '<p class="error" role="alert" tabindex="-1" hidden></p></form>'
+    : !r.asked && r.hire_again !== null ? '<p class="went boxed">' + icon(r.hire_again ? "up" : "down") + "<strong>" + esc(who) + (r.hire_again ? " would hire " : " would not hire ") + esc(r.sitter) + " again</strong></p>" : "";
   return {
     id: r.id, dates: r.dates.map((x) => x.id),
     title: says,
     html: '<div class="pane-top">' + backTo("/bookings", isWide() ? "the calendar" : "bookings") + bookingFace(r) + '<div><h1 class="names">' + (r.asked ? (r.sitter_id ? '<a href="/sitters/' + esc(r.sitter_id) + '">' + esc(capital(r.sitter)) + "</a>" : esc(capital(r.sitter))) : (r.other.id ? person(r.other) : esc(capital(r.other.name))) + ' <span class="for">for ' + esc(r.sitter) + "</span>") + '</h1><p class="sub">' + whenOf(r) + wordOf(r) + "</p></div></div>" +
-      act + (beside ? '<div class="split block"><section>' + details + "</section><div>" + beside + "</div></div>" : '<section class="block">' + details + "</section>") + reportButton({ request_id: r.id, account_id: r.other.id }) + (r.other.id ? blockButton(r.other, r.blocked) : ""),
+      act + (doing ? '<div class="actions tools">' + doing + "</div>" : "") + went +
+      '<div class="pair"><section class="boxed">' + details + "</section>" + (sit ? '<section class="boxed">' + sit + "</section>" : "") + "</div>" +
+      '<div class="member-foot">' + reportButton({ request_id: r.id, account_id: r.other.id }) + (r.other.id ? blockButton(r.other, r.blocked) : "") + "</div>",
     bind() {
       for (const b of $$("[data-do]")) {
         b.addEventListener("click", async () => {
@@ -2250,8 +2260,10 @@ async function bookingPage(asked) {
       const fb = $("#feedback");
       if (again !== undefined) {
         history.replaceState(null, "", location.pathname);
-        if (fb) setTimeout(() => { fb.previousElementSibling.scrollIntoView({ block: "start" }); $("[type=submit]", fb).focus({ preventScroll: true }); });
+        if (fb && toSave) setTimeout(() => { fb.scrollIntoView({ block: "center" }); $("[type=submit]", fb).focus({ preventScroll: true }); });
       }
+      // A tap is the answer. One that came with an email is saved by its button.
+      if (fb && !toSave) fb.addEventListener("change", () => fb.requestSubmit());
       if (fb) onSubmit(fb, async (v) => {
         if (!v.hire_again) throw new Error("Choose yes or no.");
         await api("feedback", { id, hire_again: v.hire_again === "true" });

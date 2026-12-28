@@ -122,7 +122,7 @@ const rec = (author, relation, days, note) => ({ id: id("reco"), author: people[
 const sitters = [
   { first_name: "Nora", parent: people.Leah, parent_is: "mom", pronouns: "she", grade: 11, level: "sitter", avatar: "rabbit", color: "butter", rate: 20, rate_extra: 4, max_kids: 3, max_hours: 8,
     ages: ["infant", "toddler", "preschool", "school", "older"], training: ["course", "cpr", "first_aid", "epinephrine"], training_on: { cpr: "2026-05-16", course: "2025-06-28" }, helps: ["bedtime", "dinner"], skills: "Drives, infant care",
-    about: "Nora wants to be a pediatric nurse. She helps in the baby room at the community center and drives herself.", hours: week(["17:00", "22:00"], ["17:00", "23:30"], ["12:00", "23:30"]), sits: 14,
+    about: "Nora wants to be a pediatric nurse. She helps in the baby room at the community center and drives herself.", hours: week(["17:00", "22:00"], ["17:00", "23:30"], ["12:00", "23:30"]), sits: 14, off: 1,
     recs: [rec("Hannah", "hired", 8, "Nora handled our baby's bottle and nap without a single text to me."), rec("Tomas", "hired", 40, "Three kids, one dog, and everyone was asleep when we got home.")] },
   { first_name: "Theo", parent: people.Joan, parent_is: "grandmother", pronouns: "he", grade: 12, level: "sitter", avatar: "bear", color: "sky", rate: 22, rate_extra: 3, max_kids: 4, max_hours: 6,
     ages: ["toddler", "preschool", "school", "older"], training: ["course", "cpr", "first_aid"], training_other: [{ name: "Lifeguard", on: "2026-06-20" }], helps: ["homework", "bedtime", "dinner"], skills: "Lifeguard, swim team, good at math",
@@ -295,7 +295,7 @@ const HANDLE = {
     const ahead = asked.filter((r) => r.status === "sent" || (r.status === "accepted" && r.day >= dayFrom(0))).pop();
     const hired = asked.filter((r) => r.status === "accepted" && r.day <= dayFrom(0)).length;
     return { sitter: { ...card(s), since: s.parent.since, hired, in_area: p.where ? true : null, ride: p.where && s.needs_ride && s.parent !== ME ? AWAY[s.first_name] ?? 1 : null, calendar, may_refer: s.parent !== ME && (hired > 0 || KNOWN.has(s.parent.id)), my_request: ahead ? ahead.id : null,
-      dropped: s.dropped || 0,
+      dropped: s.dropped || 0, canceled: s.off || 0,
       recommendations: [...s.recs].sort(byNew).map((r) => ({ id: r.id, author: personOf(r.author), relation: r.relation, note: r.note, at: r.at, mine: r.author === ME })) } };
   },
   save(p) { find(p.sitter_id); saved[p.on ? "add" : "delete"](p.sitter_id); return { saved: !!p.on }; },
@@ -312,7 +312,7 @@ const HANDLE = {
       note: t.messages.length && t.messages[0].by === t.from ? t.messages[0].body : "", ride: r.sitter && r.sitter.needs_ride && r.from === ME && r.address === HOME ? AWAY[r.sitter.first_name] ?? 1 : null, needs_ride: r.sitter ? r.sitter.needs_ride : null, level: r.sitter ? r.sitter.level : null,
       blocked: blocked.has(who.other.id), writable: ["sent", "accepted"].includes(r.status) && !blocked.has(who.other.id), change: r.change ? { mine: r.change.by === ME, day: r.change.day, start: r.change.start, end: r.change.end, until: r.change.until } : null,
       tie: { ...(hidden(r) ? NO_TIE : tieOf(other(r))), says: r.from !== ME && saying().includes(other(r)) }, area: "Fairview, NY", sit: r.day && (r.from === ME || r.status === "accepted") ? { address: r.address, house: copy(r.from === ME ? { ...house, kids: kidsSay(r) } : THEIRS) } : null, stranger: !!r.stranger, with_adult: !!r.with_adult, usual: r.to === ME && r.status === "sent" ? !!free(r.sitter, r.day, r.start, r.end, r) : null,
-      about: r.to === ME ? { since: r.from.since, hired: requests.filter((x) => x.from === r.from && x.status === "accepted" && isOver(x)).length, schools: ME.schools.filter((x) => r.from.schools.includes(x)).map((x) => x.name) } : null, dates: r.series ? together(r).map((x) => ({ id: x.id, day: x.day, start: x.start, end: x.end, status: x.status })) : [], parent_is: r.sitter && who.asked && sees(r.sitter) ? r.sitter.parent_is : null, hire_again: r.hire_again, parent_home: r.parent_home,
+      about: r.to === ME ? { since: r.from.since, canceled: 0, hired: requests.filter((x) => x.from === r.from && x.status === "accepted" && isOver(x)).length, schools: ME.schools.filter((x) => r.from.schools.includes(x)).map((x) => x.name) } : null, dates: r.series ? together(r).map((x) => ({ id: x.id, day: x.day, start: x.start, end: x.end, status: x.status })) : [], parent_is: r.sitter && who.asked && sees(r.sitter) ? r.sitter.parent_is : null, hire_again: r.hire_again, parent_home: r.parent_home,
       may_review: r.from === ME && !!r.sitter && !r.sitter.recs.some((x) => x.author === ME) } };
   },
   send_request(p) {

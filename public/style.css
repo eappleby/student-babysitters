@@ -611,6 +611,22 @@ a.find { margin: 0 -12px 0 auto; }
   .pane-main .split { grid-template-columns: minmax(0, 1fr); gap: 36px; }
   .pane-main:has(.chat) { padding: 0; overflow: hidden; }
 }
+.tool { padding: 0 16px; }
+.tool .icon { width: 20px; height: 20px; }
+.tools { margin: 20px 0; }
+.pane-top + .tools { margin-top: 0; }
+/* The booking and the house info, side by side where there is room. */
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 20px; align-items: start; }
+.pair > .boxed { min-width: 0; padding: 18px 20px 20px; }
+.pair .facts { margin-top: 14px; }
+.pair dd { overflow-wrap: anywhere; }
+.whole { white-space: nowrap; }
+.went { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-bottom: 20px; padding: 14px 20px; }
+form.went { justify-content: space-between; }
+.went h2 { font-size: 1.0625rem; }
+.went > .icon { color: var(--teal); }
+.went .picks { align-items: center; }
+.went .picks span { gap: 8px; }
 .status { padding: 18px 20px; border-radius: 16px; background: var(--wash); }
 .status.sent { background: none; border: 1px solid var(--ink); }
 .status h2 { font-size: 1.0625rem; }
