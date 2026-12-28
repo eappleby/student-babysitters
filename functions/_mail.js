@@ -69,8 +69,13 @@ function dateOf(m) {
   const [y, mo, d] = m.day.split("-").map(Number);
   return DAYS[new Date(Date.UTC(y, mo - 1, d)).getUTCDay()] + ", " + MONTHS[mo - 1] + " " + d;
 }
-const timeOf = (m) => (m.start && m.end ? clock(m.start) + " to " + clock(m.end) : "");
-/** Both, such as Tuesday, December 29, 6 PM to 9:30 PM. */
+/** From one time to another: 6-9:30 PM, or 11 AM-2 PM. The site's fmtHoursOf() writes the same. */
+const timeOf = (m) => {
+  if (!m.start || !m.end) return "";
+  const [a, b] = [clock(m.start), clock(m.end)];
+  return (a.slice(-2) === b.slice(-2) && m.start < m.end ? a.slice(0, -3) : a) + "-" + b;
+};
+/** Both, such as Tuesday, December 29, 6-9:30 PM. */
 const whenOf = (m) => [dateOf(m), dateOf(m) && timeOf(m)].filter(Boolean).join(", ");
 
 /** When a change has to be answered by, such as Friday, January 8, 4 PM. */

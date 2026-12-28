@@ -1093,7 +1093,8 @@ test("a member sees every sit they are part of, and only theirs", async () => {
   // Leah hires nobody. Hers are Nora's.
   const leah = await signedIn(w, "leah@example.com");
   const hers = (await leah.api("sits")).data.sits;
-  assert.ok(hers.length && hers.every((x) => !x.asked && x.sitter === "Nora"));
+  assert.ok(hers.length && hers.every((x) => !x.asked && x.sitter === "Nora" && x.for), "each says who hired her");
+  assert.ok(sits.every((x) => x.for === null));
 });
 
 test("a request says who the kids are and what animals there are, and the past stays as it was", async () => {

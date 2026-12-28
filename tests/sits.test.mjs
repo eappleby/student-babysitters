@@ -71,7 +71,7 @@ test("a change to an accepted sit waits for the other parent", async () => {
   assert.equal((await ok(priya, "change_request", { id, day, start: "13:30", end: "15:30" })).asked, true, "its own time does not stand in its way");
   assert.deepEqual([(await seen(dana)).start, (await seen(dana)).change.mine, (await seen(priya)).change.mine], ["13:00", false, true]);
   assert.equal((await ok(dana, "requests")).requests.find((r) => r.id === id).change, "theirs");
-  assert.match(w.outbox.at(-1).plain, /1 PM to 3 PM\nNew: .*\n1:30 PM to 3:30 PM/);
+  assert.match(w.outbox.at(-1).plain, /1-3 PM\nNew: .*\n1:30-3:30 PM/);
   await no(priya, "answer_change", { id, accept: true }, "not_found");
   await no(marcus, "answer_change", { id, accept: true }, "not_found");
   await ok(dana, "answer_change", { id, accept: true });
@@ -94,7 +94,7 @@ test("sits that repeat are one request, one conversation and one answer", async 
   const day = saturday();
   await ok(dana, "set_days", { id: leo, from: plus(day, 7), to: plus(day, 7), mode: "off" });
   const sent = await ok(priya, "send_request", { sitter_id: leo, day, start: "12:00", end: "15:00", who: { school: 1 }, repeat: "4", note: "Every Saturday?" });
-  assert.match(w.outbox.at(-1).plain, /, and 2 more dates\nTime: 12 PM to 3 PM/);
+  assert.match(w.outbox.at(-1).plain, /, and 2 more dates\nTime: 12-3 PM/);
   assert.deepEqual(sent.skipped, [plus(day, 7)]);
   assert.equal(w.outbox.length, 1, "one email");
   const line = async (b) => (await ok(b, "requests")).requests.filter((r) => r.day >= day);
@@ -255,8 +255,8 @@ test("each email says when, and what is asked", async () => {
   const text = (m) => letter({ SUPERADMIN_EMAILS: "evan@example.com" }, "https://x.test", { to: "p+1@example.com", from: "Priya Shah", sitter: "Leo", id: "rqst_1", school: "Lincoln Middle School",
     day: "2027-01-09", start: "18:00", end: "21:30", ...m }).html;
   const plain = (m) => plainOf(text(m));
-  assert.match(plain({ kind: "request", more: 1 }), /Priya Shah would like to hire Leo\n\nDate: Saturday, January 9, and 1 more date\nTime: 6 PM to 9:30 PM\n/);
-  assert.match(plain({ kind: "change", change: { day: "2027-01-10", start: "17:00", end: "20:00", until: "2027-01-08 16:00" } }), /Old: Saturday, January 9\n6 PM to 9:30 PM\nNew: Sunday, January 10\n5 PM to 8 PM\n\nAccept by Friday, January 8, 4 PM, or the booking is canceled\./);
+  assert.match(plain({ kind: "request", more: 1 }), /Priya Shah would like to hire Leo\n\nDate: Saturday, January 9, and 1 more date\nTime: 6-9:30 PM\n/);
+  assert.match(plain({ kind: "change", change: { day: "2027-01-10", start: "17:00", end: "20:00", until: "2027-01-08 16:00" } }), /Old: Saturday, January 9\n6-9:30 PM\nNew: Sunday, January 10\n5-8 PM\n\nAccept by Friday, January 8, 4 PM, or the booking is canceled\./);
   assert.match(text({ kind: "changed", asked: true }), /changed their request/);
   for (const kind of ["invite", "partner"]) assert.match(text({ kind }), /\/login#email=p%2B1%40example\.com"/, kind + " fills in the address");
   assert.match(text({ kind: "referral", joins: true }), /refer#email=/);
@@ -910,7 +910,7 @@ test("the emails about a reminder, a review, a referral, a school and a report s
   const base = { to: "p@example.com", from: "Priya Shah", sitter: "Leo", id: "rqst_1", day: "2027-01-09", start: "18:00", end: "21:30" };
   const html = (m) => letter({}, "https://x.test", { ...base, ...m });
   assert.equal(html({ kind: "remind" }).subject, "Reminder: Leo babysits tomorrow");
-  assert.match(html({ kind: "remind", mine: true }).html, /Leo babysits for Priya Shah tomorrow, Saturday, January 9, 6 PM to 9:30 PM\.<\/p><p[^>]*><a/);
+  assert.match(html({ kind: "remind", mine: true }).html, /Leo babysits for Priya Shah tomorrow, Saturday, January 9, 6-9:30 PM\.<\/p><p[^>]*><a/);
   assert.match(html({ kind: "after" }).html, /bookings\/rqst_1\?again=yes.*bookings\/rqst_1\?again=no/);
   assert.match(html({ kind: "referral", pronouns: "she", parent_is: "mom" }).html, /Leo's parent, Priya Shah, is asking for referrals to help establish her babysitting profile/);
   assert.match(html({ kind: "referral", parent_is: "aunt" }).html, /Leo's aunt, Priya Shah, is asking for referrals to help establish Leo's babysitting profile/);
@@ -926,7 +926,7 @@ test("the emails about a reminder, a review, a referral, a school and a report s
   await ok(priya, "report", { sitter_id: leo, reason: "Late" });
   const [about, student] = w.outbox;
   assert.equal(about.subject, "Dana Rivera reported a concern about Priya Shah");
-  assert.match(about.plain, /Booking: Leo for Priya Shah: \S+\nDate: \w+day, .*\nTime: 12 PM to 3 PM\nStatus: Not answered yet\nLeo's parent: Dana Rivera/);
+  assert.match(about.plain, /Booking: Leo for Priya Shah: \S+\nDate: \w+day, .*\nTime: 12-3 PM\nStatus: Not answered yet\nLeo's parent: Dana Rivera/);
   assert.ok(about.html.includes("/members/" + p) && about.html.includes("/members/" + d));
   assert.doesNotMatch(about.html, /Secret|odd/, "not where it is, nor what was written");
   assert.equal(student.subject, "Priya Shah reported a concern about Leo");

@@ -34,7 +34,11 @@ emails, and replies in chat:
 * **Nothing that reads as written by AI.** No all caps labels, no dots
   between facts, no arrows on buttons, no gradients, no purple. The one
   exception is the line of facts on a sitter's tile and page, where Evan asked for
-  dots, as Airbnb has.
+  dots, as Airbnb has, and between a date and its time.
+* **Dates and times are short:** Dec 29 · 6-9 PM, from `fmtSpan()`, or `whenOf()`
+  for HTML, with the date darker. The hyphen in a range of times is the one
+  exception to the rule above. No year within half a year of today. The day of
+  the week is only where a date is agreed to (`fmtDate()`) and in emails.
 * **Every page fills the content pane.** Evan asked on 2026-12-24 for no
   page that sits in a narrow column with the rest empty, naming /family.
   Use `.split` for two columns that together span the pane. There is no
@@ -193,6 +197,12 @@ Later that day:
   each with its own address. On a phone they are two pages. With none open a wide
   screen opens the first. A line is one link with no buttons in it, gray when
   open, with a teal dot when not read. No tinted lines.
+* Bookings of a member's own student and of sitters they hire have to look
+  different in one list. The first is the hiring parent's initial with the
+  student in the corner, Maya for Hannah Cole, or Hannah Cole alone when only
+  Maya's are listed. The second is the sitter, Zoe for you.
+* What a pane has beside its list, like the calendar, is a quiet link at the foot
+  of the left pane, never a button among the ones over the list.
 * A booking in a conversation is a small box among the messages when it was asked
   for and when it was answered: a word, the student and the date. The one to
   answer is last, with an Answer button. Boxes are white with a line around them,

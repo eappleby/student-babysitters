@@ -294,6 +294,7 @@ form .actions { margin-top: 20px; }
 .day-faces { display: flex; justify-content: center; }
 .day-faces .ava + .ava { margin-left: -6px; }
 .ava.tiny { width: 26px; border-radius: 8px; flex: none; }
+.day-faces .ava.all { background: #fff; font-size: 0.75rem; }
 .ava.tiny svg { padding: 8%; }
 
 /* The sitters someone has hired */
@@ -526,6 +527,13 @@ form .actions { margin-top: 20px; }
 .thread.unread .thread-text { color: var(--ink); }
 .pane-name { font-size: 1.5rem; }
 .pane-h { margin: 20px 12px 4px; font-size: 0.9375rem; color: var(--ink-2); }
+.pane-foot { position: sticky; bottom: 0; margin-top: auto; padding: 4px 12px; border-top: 1px solid var(--line); background: #fff; }
+.pane-foot a { display: flex; align-items: center; gap: 10px; min-height: 48px; color: var(--ink); font-weight: 600; text-decoration: none; }
+.pane-foot a:hover, .pane-foot [aria-current="page"] { text-decoration: underline; }
+.pane-foot svg { width: 20px; height: 20px; }
+/* The parent who hires a member's student, with the student in the corner. */
+.duo { position: relative; display: block; width: 56px; height: 56px; }
+.duo .tiny { position: absolute; right: -6px; bottom: -6px; width: 30px; border: 2px solid #fff; border-radius: 10px; }
 .pane-list .chips { margin: 0 0 8px; }
 .pane-main { min-width: 0; }
 .panes.open .pane-list { display: none; }
@@ -535,8 +543,10 @@ form .actions { margin-top: 20px; }
   .panes { display: grid; grid-template-columns: 370px minmax(0, 1fr); height: calc(100dvh - var(--top, 69px)); }
   .panes.open .pane-list { display: block; }
   .pane-list { overflow-y: auto; margin-left: -12px; padding: 20px 14px 40px 12px; border-right: 1px solid var(--line); }
+  .panes .pane-list:has(.pane-foot) { display: flex; flex-direction: column; padding-bottom: 0; }
   .pane-list .head { flex-wrap: nowrap; padding-left: 12px; margin-bottom: 12px; }
   .pane-list .thread a[aria-current="page"] { background: var(--wash); }
+  .pane-list .thread a[aria-current="page"] .all { background: #fff; }
   .pane-main { overflow-y: auto; padding: 24px 0 40px 40px; }
   .pane-main .back { display: none; }
   .pane-main .split { grid-template-columns: minmax(0, 1fr); gap: 36px; }
@@ -574,7 +584,6 @@ form .actions { margin-top: 20px; }
 .chat-links .linkish { font-size: 0.875rem; }
 .notice-lead { margin-bottom: 20px; }
 .rec-note { margin-top: 16px; padding: 14px 18px; border-radius: 16px; background: var(--wash); }
-.small-btn { min-height: 48px; padding: 0 16px; }
 @media (min-width: 900px) {
   .chat { height: 100%; }
   .chat-head, .talk, .chat-foot { padding-left: 40px; }
@@ -583,6 +592,12 @@ form .actions { margin-top: 20px; }
   .chat-foot { padding-bottom: 8px; }
 }
 .narrow { max-width: 720px; }
+.member { max-width: 720px; margin: 0 auto; }
+.member .who { align-items: center; }
+.member-foot { display: flex; flex-wrap: wrap; gap: 0 28px; margin-top: 28px; }
+.member-foot p { margin: 0; }
+/* The date of a booking, before its time. */
+.on { font-weight: 500; color: var(--ink); }
 .lists > .block:first-child { margin-top: 0; }
 .initial { font-size: 1.25rem; font-weight: 700; }
 .say { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; align-items: end; }
@@ -609,7 +624,6 @@ td .btn { padding: 0 14px; }
 
 @media (min-width: 900px) {
   .split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; }
-  .split.wide-right { grid-template-columns: minmax(0, 3fr) minmax(0, 5fr); }
   .sticky { position: sticky; top: 24px; }
   .wizard { grid-template-columns: 240px minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 0 56px; }
   .wizard > form, .wizard-body { grid-column: 2; grid-row: 1 / 3; }

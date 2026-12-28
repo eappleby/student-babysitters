@@ -682,6 +682,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await open("/bookings");
   await page.waitForSelector("[data-view]");
   await page.click("[data-view] >> text=Leo");
+  if (await page.$(".thread-title >> text=Leo for")) problems.push(size + ": Leo's own bookings still name Leo instead of who hires him");
   await check("requests-filtered");
 
   // A change to answer, seen by both parents, and taken back for the next size. The sitter's own parent may ask for any time, whatever day this runs.

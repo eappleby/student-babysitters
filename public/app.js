@@ -127,25 +127,34 @@ const ymd = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.g
 const today = () => ymd(new Date());
 /** Whether this time on this date has already come. */
 const isGone = (day, start) => { const d = new Date(); return day < today() || (day === today() && minsOf(start) <= d.getHours() * 60 + d.getMinutes()); };
+/** A date within half a year of today needs no year. */
+const nearby = (date) => Math.abs(date - Date.now()) < 183 * 86400000;
 function fmtDay(day) {
   if (!day) return "";
   const [y, m, d] = day.split("-").map(Number);
   const date = new Date(y, m - 1, d);
-  return DAYS[date.getDay()] + ", " + MONTHS[m - 1] + " " + d + (y === new Date().getFullYear() ? "" : ", " + y);
+  return MONTHS[m - 1] + " " + d + (nearby(date) ? "" : ", " + y);
 }
+/** With the day of the week, where a date is agreed to. */
+const fmtDate = (day) => (day ? DAYS[dateOf(day).getDay()] + ", " + fmtDay(day) : "");
 function fmtTime(hm) {
   if (!hm) return "";
   const [h, m] = hm.split(":").map(Number);
-  return (h % 12 || 12) + ":" + String(m).padStart(2, "0") + (h < 12 ? " AM" : " PM");
+  return (h % 12 || 12) + (m ? ":" + String(m).padStart(2, "0") : "") + (h < 12 ? " AM" : " PM");
 }
+/** From one time to another: 6-9:30 PM, or 11 AM-2 PM. */
+const fmtHoursOf = (start, end) => { const [a, b] = [fmtTime(start), fmtTime(end)]; return (a.slice(-2) === b.slice(-2) && start < end ? a.slice(0, -3) : a) + "-" + b; };
 function fmtSpan(r) {
-  const t = r.start && r.end ? fmtTime(r.start) + " to " + fmtTime(r.end) : r.start ? "from " + fmtTime(r.start) : "";
-  return [fmtDay(r.day), t].filter(Boolean).join(", ");
+  const t = r.start && r.end ? fmtHoursOf(r.start, r.end) : r.start ? "from " + fmtTime(r.start) : "";
+  return [fmtDay(r.day), t].filter(Boolean).join(DOT);
 }
+const DOT = " \u00b7 ";
+/** The same as HTML, with the date darker than the time. */
+const whenOf = (r) => { const [day, ...t] = fmtSpan(r).split(DOT); return '<b class="on">' + esc(day) + "</b>" + esc(t.map((x) => DOT + x).join("")); };
 function fmtStamp(iso, withTime) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  const day = MONTHS[d.getMonth()] + " " + d.getDate() + (d.getFullYear() === new Date().getFullYear() ? "" : ", " + d.getFullYear());
+  const day = MONTHS[d.getMonth()] + " " + d.getDate() + (nearby(d) ? "" : ", " + d.getFullYear());
   return withTime ? day + ", " + fmtTime(d.getHours() + ":" + d.getMinutes()) : day;
 }
 /** When something was sent: 3 hours ago within a day, and the date after that. */
@@ -757,7 +766,7 @@ function calendar(box, { picked = "", months = 12, state, onPick, from = "", sho
       const st = day < now && !from ? { open: false, struck: false, says: "" } : state(day);
       const says = LONG_DAYS[new Date(y, m, d).getDay()] + ", " + title.split(" ")[0] + " " + d + (st.says ? ", " + st.says : "");
       cells.push('<button type="button" class="day' + (st.struck ? " struck" : "") + (st.dot ? " dot" : "") + (st.faces ? " busy" : day < now ? " gone" : "") + '" data-day="' + day + '" aria-label="' + esc(says) + '"' +
-        (day === picked ? ' aria-pressed="true"' : "") + (st.open ? "" : " disabled") + ">" + d + (st.faces ? '<span class="day-faces">' + st.faces.slice(0, 3).map((x) => avatar(x, "tiny")).join("") + "</span>" : "") + "</button>");
+        (day === picked ? ' aria-pressed="true"' : "") + (st.open ? "" : " disabled") + ">" + d + (st.faces ? '<span class="day-faces">' + st.faces.slice(0, 3).join("") + "</span>" : "") + "</button>");
     }
     box.innerHTML = '<div class="cal"><div class="cal-head"><button type="button" class="round" data-move="-1" aria-label="Earlier month"' +
       (shown <= new Date(open.getFullYear(), open.getMonth(), 1) ? " disabled" : "") + ">" + icon("left") + "</button>" +
@@ -1063,7 +1072,7 @@ const kidsOf = (q) => total(q.who);
 const agesOf = (q) => Object.keys(q.who).filter((k) => q.who[k] > 0);
 const isHome = (where) => !!where && !!S.me.address && where.trim().toLowerCase() === S.me.address.toLowerCase();
 const saysWhere = (q) => (!q.where ? "Add an address" : isHome(q.where) ? "Home" : q.where);
-const saysWhen = (q) => (q.day ? fmtDay(q.day) + (q.start && q.end ? ", " + fmtTime(q.start) + " to " + fmtTime(q.end) : "") : "Any day");
+const saysWhen = (q) => (q.day ? fmtSpan(q.start && q.end ? q : { day: q.day }) : "Any day");
 const saysWho = (q) => (kidsOf(q) ? plural(kidsOf(q), "kid", "kids") : "Add kids");
 
 function queryString(q) {
@@ -1309,7 +1318,7 @@ function requestDialog(s, pick) {
     const hours = pick.start && pick.end ? hoursBetween(pick.start, pick.end) : 0;
     const kids = kidsOf(pick);
     const price = priceFor(s, kids);
-    return (asks ? "" : line("Date", fmtDay(pick.day)) + line("Time", fmtTime(pick.start) + " to " + fmtTime(pick.end)) + line("Kids", inWords(pick.who, WHO_ONE)) + (s.level === "helper" ? line("Parent at home", "Yes") : "")) +
+    return (asks ? "" : line("Date", fmtDate(pick.day)) + line("Time", fmtHoursOf(pick.start, pick.end)) + line("Kids", inWords(pick.who, WHO_ONE)) + (s.level === "helper" ? line("Parent at home", "Yes") : "")) +
       line("Price", "$" + price + "/hr" + (hours ? ", " + fmtHours(hours) : "")) + (hours ? line("Total", "$" + Math.round(price * hours), "sum") : "");
   };
   const comes = s.limited && s.strangers === "with_adult" && s.level !== "with_adult";
@@ -1489,7 +1498,7 @@ async function sitterPage(id, then) {
     const c = free.get(pick.day);
     if (c.spans.some(([a, b]) => q.start >= a && endOf(q.start, q.end) <= endOf(a, b)) && hoursBetween(q.start, q.end) <= s.max_hours && !isGone(pick.day, q.start)) { pick.start = q.start; pick.end = q.end; }
   }
-  const hoursOn = (c) => c.spans.map(([a, b]) => fmtTime(a) + " to " + fmtTime(b)).join(" and ");
+  const hoursOn = (c) => c.spans.map(([a, b]) => fmtHoursOf(a, b)).join(" and ");
   const state = (day) => (free.has(day) ? { open: true, says: hoursOn(free.get(day)) } : { open: false, struck: true, says: "not free" });
   const row = (ic, strong, sub, more = "") => "<li>" + icon(ic) + "<div><strong>" + strong + "</strong>" + (sub ? "<span>" + sub + "</span>" : "") + "</div>" + more + "</li>";
   const place = isHome(q.where) ? "your home" : "that address";
@@ -1546,7 +1555,7 @@ async function sitterPage(id, then) {
     bind() {
       const says = () => {
         const c = pick.day && free.get(pick.day);
-        $("#cal-says").textContent = c ? fmtDay(pick.day) + ", " + hoursOn(c) : "";
+        $("#cal-says").textContent = c ? fmtDay(pick.day) + DOT + hoursOn(c) : "";
       };
       const cal = calendar($("#cal"), { picked: pick.day, months: 4, state, onPick: (day) => setDay(day, true) });
       says();
@@ -1647,14 +1656,14 @@ const isWide = () => WIDE.matches;
 WIDE.addEventListener("change", () => { if ($(".panes")) render(); });
 /** A line of the list. The whole of it is a link. */
 const paneRow = ({ href, on, unread, face, text, at }) => '<li class="thread' + (unread ? " unread" : "") + '"><a href="' + esc(href) + '"' + (on ? ' aria-current="page"' : "") + ">" + face + '<span class="thread-text">' + (at ? '<span class="small thread-at">' + esc(fmtSent(at)) + "</span>" : "") + text + unreadSay(unread) + "</span></a></li>";
-function panes(name, { view, list, more = "", empty, bind }) {
+function panes(name, { view, list, more = "", foot = "", empty, bind }) {
   const h = view ? "h2" : "h1";
   const head = '<div class="head"><' + h + ' class="pane-name">' + name + "</" + h + ">" + more + "</div>";
   if (!list && !view) return { title: name, html: head + '<p class="empty">' + empty + "</p>" };
   return {
     title: view ? view.title : name,
     paned: true,
-    html: '<div class="panes' + (view ? " open" : "") + '"><section class="pane-list" aria-label="' + name + '">' + head + (list || '<p class="empty">' + empty + "</p>") + '</section><div class="pane-main">' + (view ? view.html : "") + "</div></div>",
+    html: '<div class="panes' + (view ? " open" : "") + '"><section class="pane-list" aria-label="' + name + '">' + head + (list || '<p class="empty">' + empty + "</p>") + (foot ? '<div class="pane-foot">' + foot + "</div>" : "") + '</section><div class="pane-main">' + (view ? view.html : "") + "</div></div>",
     bind() {
       if (bind) bind();
       if (view && view.bind) view.bind();
@@ -1662,7 +1671,7 @@ function panes(name, { view, list, more = "", empty, bind }) {
       const box = $(".pane-list");
       box.scrollTop = S.scrolled[name] || 0;
       box.addEventListener("scroll", () => { S.scrolled[name] = box.scrollTop; });
-      const on = $('[aria-current="page"]', box);
+      const on = $('.thread [aria-current="page"]', box);
       if (on && isWide() && (on.offsetTop < box.scrollTop || on.offsetTop + on.offsetHeight > box.scrollTop + box.clientHeight)) box.scrollTop = on.offsetTop - 80;
     },
   };
@@ -1685,6 +1694,11 @@ async function bookingsPage(id) {
   const hires = requests.some((r) => r.asked);
   const views = [["", "All", ""]].concat(hires ? [["hire", "My babysitters", ""]] : [], [...mine.values()].map((r) => [r.sitter_id, r.sitter, avatar(r, "tiny")]));
   if (!views.some(([k]) => k === S.who)) S.who = "";
+  // With one student chosen, or the only one there is, each line says who hires them.
+  const one = () => S.who ? S.who !== "hire" : !hires && mine.size === 1;
+  // Among all of them, one of a member's own students shows the parent who hires, with the student in the corner. A sitter this member hires shows the sitter.
+  const mixed = () => !S.who && hires && mine.size > 0;
+  const faceOf = (r) => { const by = initialOf(r.other.id ? r.other.name : "?"); return r.asked ? (r.avatar ? avatar(r, "small") : '<span class="ava small all">' + icon("one") + "</span>") : one() || !r.avatar ? by : '<span class="duo">' + by + avatar(r, "tiny") + "</span>"; };
   const seen = (r) => !S.who || (S.who === "hire" ? r.asked : !r.asked && r.sitter_id === S.who);
   // What the number at the top counts: what this member has to answer, and what changed since they looked.
   const counts = (r) => r.unread || (boxOf(r) === "waiting" && (!r.asked || r.change === "theirs"));
@@ -1699,14 +1713,14 @@ async function bookingsPage(id) {
   if (!id && first && isWide()) return go("/bookings/" + first.id, true);
   // Dates asked for together are one line, whichever of them is open.
   const open = view && ((requests.find((r) => r.id === view.id) || requests.find((r) => view.dates.includes(r.id)) || {}).id);
-  const row = (r) => paneRow({ href: "/bookings/" + r.id, on: r.id === open, unread: r.unread, face: r.avatar ? avatar(r, "small") : '<span class="ava small all">' + icon("one") + "</span>",
-    text: '<span class="thread-title">' + esc(capital(r.sitter)) + "</span>" + (r.day ? "<span>" + esc(fmtSpan(r)) + (r.more ? " and " + r.more + " more" : "") + "</span>" : "") + markOf(r) });
+  const row = (r) => paneRow({ href: "/bookings/" + r.id, on: r.id === open, unread: r.unread, face: faceOf(r),
+    text: '<span class="thread-title">' + esc(capital(one() ? r.other.name : r.asked ? r.sitter + (mixed() ? " for you" : "") : r.sitter + " for " + r.other.name)) + "</span>" + (r.day ? "<span>" + whenOf(r) + (r.more ? " and " + r.more + " more" : "") + "</span>" : "") + markOf(r) });
   const list = () => (views.length > 2 ? '<div class="chips">' + views.map(([k, label, pic]) => '<button type="button" class="chip" data-view="' + esc(k) + '" aria-pressed="' + (k === S.who) + '">' + pic + esc(label) + "</button>").join("") + "</div>" : "") +
     boxes().map(([k, rows]) => '<h3 class="pane-h">' + BOXES[k] + badge(rows.filter(counts).length) + "</h3>" + '<ul class="threads">' + rows.map(row).join("") + "</ul>").join("");
   const dated = sits.filter(seen);
   const cal = id !== "calendar" ? null : { title: "Calendar", html: '<a class="back" href="/bookings">Bookings</a><div class="head"><h1>Calendar</h1></div>' + (dated.length ? '<div id="cal" class="cal-wide"></div><ul class="people block" id="month"></ul>' : '<p class="empty">Nothing booked yet.</p>'),
-    bind() { if (dated.length) sitsCalendar($("#cal"), $("#month"), dated); } };
-  return panes("Bookings", { view: view || cal, more: sits.length ? '<a class="btn small-btn" href="/bookings/calendar"' + (cal ? ' aria-current="page"' : "") + ">Calendar</a>" : "",
+    bind() { if (dated.length) sitsCalendar($("#cal"), $("#month"), dated, one()); } };
+  return panes("Bookings", { view: view || cal, foot: sits.length ? '<a href="/bookings/calendar"' + (cal ? ' aria-current="page"' : "") + ">" + icon("bookings") + "Calendar</a>" : "",
     list: requests.length ? '<div id="boxes">' + list() + "</div>" : "", empty: 'Nothing yet. <a href="/sitters">Find a sitter</a>',
     bind() {
       const draw = (focus) => {
@@ -2090,7 +2104,7 @@ async function bookingPage(asked) {
   const map = r.sit && r.sit.address ? '<a href="https://www.google.com/maps/search/?api=1&amp;query=' + encodeURIComponent(r.sit.address) + '" target="_blank" rel="noopener">' + esc(r.sit.address) + '<span class="sr">, opens a map in a new tab</span></a>' : "";
   const phones = phonesOf(r);
   const details = '<h2>Details</h2><dl class="facts block-s">' + fact("Sitter", r.sitter_id ? '<a href="/sitters/' + esc(r.sitter_id) + '">' + esc(capital(r.sitter)) + "</a>" : esc(capital(r.sitter))) +
-    fact("Date", esc(fmtDay(r.day))) + fact("Time", r.start && r.end ? esc(fmtTime(r.start) + " to " + fmtTime(r.end)) : "") +
+    fact("Date", esc(fmtDate(r.day))) + fact("Time", r.start && r.end ? esc(fmtHoursOf(r.start, r.end)) : "") +
     fact("Price", total ? total + ' <span class="sub">$' + esc(r.rate) + "/hr, " + esc(fmtHours(hours)) + "</span>" : r.rate == null ? "" : "$" + esc(r.rate) + "/hr") +
     fact("Kids", esc(inWords(r.who, WHO_ONE) || plural(r.kids, "kid", "kids"))) +
     fact(map ? "Address" : "Town", map || (r.area ? esc(r.area) + (answer ? ' <span class="sub">The street once you accept</span>' : "") : answer ? "You see it once you accept" : "")) +
@@ -2128,7 +2142,7 @@ async function bookingPage(asked) {
   return {
     id: r.id, dates: r.dates.map((x) => x.id),
     title: says,
-    html: '<a class="back" href="/bookings">Bookings</a><div class="head"><div class="who">' + (r.avatar ? avatar(r, "small") : "") + "<div><h1>" + esc(says) + '</h1><p class="lead">' + esc(fmtSpan(r)) + "</p></div></div>" + markOf(r) + "</div>" +
+    html: '<a class="back" href="/bookings">Bookings</a><div class="head"><div class="who">' + (r.avatar ? avatar(r, "small") : "") + "<div><h1>" + esc(says) + '</h1><p class="lead">' + whenOf(r) + "</p></div></div>" + markOf(r) + "</div>" +
       act + (beside ? '<div class="split block"><section>' + details + "</section><div>" + beside + "</div></div>" : '<section class="block">' + details + "</section>") + reportButton({ request_id: r.id, account_id: r.other.id }) + (r.other.id ? blockButton(r.other, r.blocked) : ""),
     bind() {
       for (const b of $$("[data-do]")) {
@@ -2187,7 +2201,7 @@ async function bookingPage(asked) {
 
 // ---- messages ----
 
-const initialOf = (name) => '<span class="ava small all" aria-hidden="true"><span class="initial">' + esc(String(name || "?").trim().charAt(0).toUpperCase()) + "</span></span>";
+const initialOf = (name, size = "small") => '<span class="ava ' + size + ' all" aria-hidden="true"><span class="initial">' + esc(String(name || "?").trim().charAt(0).toUpperCase()) + "</span></span>";
 
 /** Conversations, one line for each family, with one of them open beside the list. */
 async function messagesPage(id) {
@@ -2226,7 +2240,7 @@ async function talkPage(id) {
     else if (!last || boxes.get(key) !== last) put(last ? last.at : b.at, b.change ? "Change asked" : "Needs your answer", b, key, true);
   }
   let day = "";
-  const box = (x) => '<div class="event' + (x.act ? " due" : "") + '"><a class="event-in" href="/bookings/' + esc(x.b.id) + '"><span><small>' + x.label + "</small><strong>" + esc(capital(x.b.sitter)) + "</strong><span>" + esc(fmtSpan(x.b)) + (x.more ? " and " + x.more + " more" : "") + "</span></span>" + (x.b.avatar ? avatar(x.b, "tiny") : "") + "</a>" +
+  const box = (x) => '<div class="event' + (x.act ? " due" : "") + '"><a class="event-in" href="/bookings/' + esc(x.b.id) + '"><span><small>' + x.label + "</small><strong>" + esc(capital(x.b.sitter)) + "</strong><span>" + whenOf(x.b) + (x.more ? " and " + x.more + " more" : "") + "</span></span>" + (x.b.avatar ? avatar(x.b, "tiny") : "") + "</a>" +
     (x.act ? '<a class="btn primary" href="/bookings/' + esc(x.b.id) + '">Answer</a>' : "") + "</div>";
   const said = (m, at) => '<div class="said' + (m.mine ? " mine" : "") + '"><p class="said-by"><strong>' + esc(m.signed || (m.mine ? "You" : capital(who))) + "</strong> " + esc(fmtTime(at.getHours() + ":" + at.getMinutes())) +
     (m.about && !m.about.booking && m.about.sitter ? ", about " + esc(m.about.sitter) : "") + '</p><p class="msg">' + esc(m.body) + "</p></div>";
@@ -2686,19 +2700,21 @@ async function familyPage() {
   };
 }
 
-/** A calendar of sits in one box and the ones of the month shown, or of the date picked, in another. */
-function sitsCalendar(box, under, sits) {
+/** A calendar of sits in one box and the ones of the month shown, or of the date picked, in another. With one, they are all of the same student, who is not named again. */
+function sitsCalendar(box, under, sits, one) {
+  const named = (x) => (x.asked ? x.sitter : one ? x.for : x.sitter + " for " + x.for);
+  const face = (x) => (one && !x.asked ? initialOf(x.for, "tiny") : x.avatar ? avatar(x, "tiny") : "");
   const now = today();
   const byDay = new Map();
   for (const x of sits) byDay.set(x.day, (byDay.get(x.day) || []).concat(x));
   const days = [...byDay.keys()].sort();
   const list = (title, some) => {
-    under.innerHTML = some.length ? some.map((x) => { const h = hoursBetween(x.start, x.end); return '<li><a class="hire" href="/bookings/' + esc(x.id) + '">' + (x.avatar ? avatar(x, "tiny") : "") + "<span><strong>" + esc(x.sitter) + "</strong><span>" + esc(fmtSpan(x)) + "</span></span></a>" +
+    under.innerHTML = some.length ? some.map((x) => { const h = hoursBetween(x.start, x.end); return '<li><a class="hire" href="/bookings/' + esc(x.id) + '">' + face(x) + "<span>" + (one && x.asked ? "" : "<strong>" + esc(named(x)) + "</strong>") + "<span>" + whenOf(x) + "</span></span></a>" +
       (h && x.rate != null ? "<span>$" + Math.round(x.rate * h) + "</span>" : "") + "</li>"; }).join("") : '<li class="sub">No bookings in ' + esc(title) + "</li>";
   };
   const ym = now.slice(0, 7);
   calendar(box, { shows: days.some((d) => d.startsWith(ym)) ? now : days.filter((d) => d < now).pop() || days[0] || now, from: days[0], months: 13,
-    state: (day) => { const x = byDay.get(day); return x ? { open: true, says: x.map((y) => y.sitter + ", " + fmtTime(y.start) + " to " + fmtTime(y.end)).join(" and "), faces: x.filter((y) => y.avatar) } : { open: false }; },
+    state: (day) => { const x = byDay.get(day); return x ? { open: true, says: x.map((y) => named(y) + ", " + fmtHoursOf(y.start, y.end)).join(" and "), faces: x.map(face).filter(Boolean) } : { open: false }; },
     onMonth: (month, title) => list(title, sits.filter((x) => x.day.startsWith(month)).reverse()), onPick: (day) => list(fmtDay(day), byDay.get(day)) });
 }
 
@@ -2711,7 +2727,7 @@ async function hiredPage(id) {
     title: "When you hired " + one.sitter,
     html: '<a class="back" href="/sitters/' + esc(id) + '">' + esc(one.sitter) + '</a><div class="head"><h1>When you hired ' + esc(one.sitter) + "</h1>" + (one.open ? '<a class="btn" href="/sitters/' + esc(id) + '">Hire ' + esc(one.sitter) + " again</a>" : "") + "</div>" +
       '<div class="split"><div id="cal" class="cal-wide"></div><ul class="people" id="month"></ul></div>',
-    bind() { sitsCalendar($("#cal"), $("#month"), sits); },
+    bind() { sitsCalendar($("#cal"), $("#month"), sits, true); },
   };
 }
 
@@ -2839,7 +2855,7 @@ async function availabilityPage(id) {
   if (!s) return notFound();
   const days = new Map(s.days.map((x) => [x.day, x]));
   const booked = new Set(s.booked);
-  const span = (w) => fmtTime(w[0]) + " to " + fmtTime(w[1]);
+  const span = (w) => fmtHoursOf(w[0], w[1]);
   const usual = (day) => s.hours[dateOf(day).getDay()] || null;
   const windowOf = (day) => { const x = days.get(day); return x ? (x.off ? null : [x.start, x.end]) : usual(day); };
   const changed = inRanges([...days.values()]);
@@ -3119,15 +3135,16 @@ async function memberPage(id) {
   const { member: m } = await api("member", { id });
   return {
     title: m.name,
-    html: '<div class="head"><div><h1>' + esc(m.name) + '</h1><p class="sub">Joined ' + esc(fmtMonth(m.since)) + "</p>" +
-      (m.newcomer && !m.me ? '<ul class="marks"><li class="mark wait">New here</li></ul>' : "") + "</div>" +
+    html: '<div class="member"><div class="head"><div class="who">' + initialOf(m.name) + "<div><h1>" + esc(m.name) + '</h1><p class="sub">Joined ' + esc(fmtMonth(m.since)) + "</p>" +
+      (m.newcomer && !m.me ? '<ul class="marks"><li class="mark wait">New here</li></ul>' : "") + "</div></div>" +
       (m.me ? '<a class="btn" href="/account">Edit your profile</a>' : m.blocked ? "" : '<div class="head-side">' + (m.joined ? "" : knowButton(m, m.tie)) + '<button type="button" class="btn primary" id="msg">Message ' + esc(first(m.name)) + "</button></div>") + "</div>" +
       (m.joined ? '<div class="note guest"><p>' + esc(first(m.name)) + " joined from " + esc(m.joined) + "'s link. Do you know them?</p>" + confirmButtons(m) + "</div>" : "") +
-      '<div class="split wide-right"><div><dl class="facts">' + (m.invited_by.length ? "<dt>Invited by</dt><dd class=\"names\">" + persons(m.invited_by) + "</dd>" : "") +
-      (m.me || m.known || !tieLines(m.tie, "").length ? "" : "<dt>Connection</dt><dd>" + tieLines(m.tie, "").map(esc).join("<br>") + "</dd>") +
-      (m.schools.length ? "<dt>Schools</dt><dd>" + esc(m.schools.map((x) => x.name).join(", ")) + "</dd>" : "") + "</dl>" +
-      (m.me ? "" : reportButton({ account_id: m.id }) + blockButton(m, m.blocked)) + "</div>" +
-      (m.sitters.length ? '<section><h2>Sitters</h2><ul class="tiles block">' + m.sitters.map((s) => tile({ ...s, known: false })).join("") + "</ul></section>" : "") + "</div>",
+      '<dl class="facts">' + (m.me || m.known || !tieLines(m.tie, "").length ? "" : "<dt>Connection</dt><dd>" + tieLines(m.tie, "").map(esc).join("<br>") + "</dd>") +
+      (m.schools.length ? "<dt>Schools</dt><dd>" + m.schools.map((x) => esc(x.name)).join("<br>") + "</dd>" : "") +
+      (m.invited_by.length ? '<dt>Invited by</dt><dd class="names">' + persons(m.invited_by) + "</dd>" : "") + "</dl>" +
+      (m.sitters.length ? '<h2 class="block">' + (m.sitters.length > 1 ? "Babysitters" : "Babysitter") + '</h2><ul class="people block-s">' + m.sitters.map((s) => '<li><a class="hire" href="/sitters/' + esc(s.id) + '">' + avatar(s, "tiny") + "<span><strong>" + esc(calledAs(s)) + "</strong><span>" +
+        esc([s.limited ? "" : gradeOf(s), LEVEL[s.level]].filter(Boolean).join(DOT)) + "</span></span></a>" + (s.rate == null ? "" : "<span>$" + esc(s.rate) + "/hr</span>") + "</li>").join("") + "</ul>" : "") +
+      (m.me ? "" : '<div class="member-foot">' + reportButton({ account_id: m.id }) + blockButton(m, m.blocked) + "</div>") + "</div>",
     bind() {
       const msg = $("#msg");
       if (msg) msg.addEventListener("click", () => messageDialog({ account_id: m.id }, m));
