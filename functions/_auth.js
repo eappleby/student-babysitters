@@ -163,7 +163,7 @@ export async function whoIs(request, env, fresh = false) {
   if (!id.email) return { email: null, reason: "signed_out", setCookies: id.setCookies };
   const admin = isSuperadmin(env, id.email);
   const hit = known.get(id.email);
-  if (!fresh && hit && Date.now() - hit.at < KNOWN_TTL) return { email: id.email, accountId: hit.id, agreed: hit.agreed, admin, setCookies: id.setCookies };
+  if (!fresh && hit && Date.now() - hit.at < KNOWN_TTL) return { email: id.email, accountId: hit.id, agreed: hit.agreed, second: hit.second, admin, setCookies: id.setCookies };
   const r = await rpc(env, "sbs_session", { p_email: id.email, p_admin: admin });
   if (r.error || !r.data) return { email: null, reason: "down", setCookies: id.setCookies };
   if (!r.data.ok) {
@@ -171,8 +171,8 @@ export async function whoIs(request, env, fresh = false) {
     return { email: null, reason: r.data.reason, setCookies: clearCookies() };
   }
   if (known.size > 5000) known.clear();
-  known.set(id.email, { at: Date.now(), id: r.data.me.id, agreed: r.data.me.agreed !== false });
-  return { email: id.email, accountId: r.data.me.id, agreed: r.data.me.agreed !== false, admin, me: r.data.me, setCookies: id.setCookies };
+  known.set(id.email, { at: Date.now(), id: r.data.me.id, agreed: r.data.me.agreed !== false, second: r.data.me.owner === false });
+  return { email: id.email, accountId: r.data.me.id, agreed: r.data.me.agreed !== false, second: r.data.me.owner === false, admin, me: r.data.me, setCookies: id.setCookies };
 }
 
 /** A request that changes something must come from the site's own pages. */

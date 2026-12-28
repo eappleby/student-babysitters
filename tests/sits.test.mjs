@@ -916,3 +916,99 @@ test("the emails about a reminder, a review, a referral, a school and a report s
   assert.equal(student.subject, "Priya Shah reported a concern about Leo");
   assert.match(student.plain, /About: Leo.*\nLeo's parent: Dana Rivera/);
 });
+
+test("each of two parents has a name, a phone number and emails of their own", async () => {
+  const { w, dana, priya, leo, ok } = await scene();
+  await ok(dana, "add_partner", { name: "Sam", email: "sam@example.net" });
+  const sam = w.browser();
+  await sam.signIn("sam@example.net");
+  await ok(sam, "partner_agree");
+  const me = async (b) => (await b.get("/auth/me")).data.me;
+  const dad = await me(sam);
+  assert.deepEqual([dad.name, dad.phone, dad.login, dad.with], ["Sam", "", "sam@example.net", "Dana Rivera"]);
+  assert.equal((await ok(sam, "update_account", { name: "Sam Rivera", phone: "718 555 0199" })).me.name, "Sam Rivera");
+  assert.deepEqual([(await me(dana)).name, (await me(dana)).phone, (await me(sam)).phone], ["Dana Rivera", dad.phone === "" ? (await w.one("select phone from accounts where email = 'dana@example.com'")).phone : "", "718 555 0199"]);
+  // One turns off requests, and the other still hears.
+  assert.deepEqual((await ok(sam, "save_mail", { key: "requests", on: false })).mail_off, ["requests"]);
+  assert.deepEqual((await me(dana)).mail_off, []);
+  assert.deepEqual([(await ok(sam, "save_mail", { key: "daily", on: false })).digest, (await me(dana)).digest], [[], ["daily"]]);
+  const ask = async (days) => { w.outbox.length = 0; const { id } = await ok(priya, "send_request", { sitter_id: leo, day: plus(saturday(), days), start: "12:00", end: "15:00", who: { school: 1 } }); return [id, w.outbox.map((m) => m.to)]; };
+  const [id, to] = await ask(0);
+  assert.deepEqual(to, ["dana@example.com"]);
+  await ok(sam, "save_mail", { key: "requests", on: true });
+  await ok(dana, "save_mail", { key: "requests", on: false });
+  assert.deepEqual((await ask(7))[1], ["sam@example.net"]);
+  // Both numbers are shared once it is accepted, and not before.
+  assert.equal((await ok(priya, "request", { id })).request.second, null);
+  await ok(dana, "decide_request", { id, accept: true });
+  assert.deepEqual((await ok(priya, "request", { id })).request.second, { name: "Sam Rivera", phone: "718 555 0199" });
+});
+
+test("a student who babysits is one of the kids, whose name and grade are kept once", async () => {
+  const { w, dana, priya, ok, no } = await scene();
+  const school = (await w.one("select id from schools where name = 'Lincoln Middle School'")).id;
+  const kid = { name: "Ravi", born: (new Date().getFullYear() - 13) + "-03", school_id: school, grade: 7 };
+  const { kids } = await ok(priya, "save_kids", kid);
+  const id = kids.find((k) => k.name === "Ravi").id;
+  const page = (more = {}) => ({ kid_id: id, parent_is: "mom", rate: 10, draft: true, step: "name", ...more });
+  await no(dana, "save_sitter", page(), "not_found");
+  const sitter = (await ok(priya, "save_sitter", page({ first_name: "Someone", grade: 12 }))).id;
+  const seen = async () => { const s = (await ok(priya, "family")).sitters.find((x) => x.id === sitter); return [s.first_name, s.grade, s.school, s.kid_id]; };
+  assert.deepEqual(await seen(), ["Ravi", 7, "Lincoln Middle School", id], "never what the page says");
+  await no(priya, "save_sitter", page(), "kid_taken");
+  assert.equal((await ok(priya, "save_kids", { ...kid, id, name: "Ravindra", grade: 8 })).kids.find((k) => k.id === id).sitter, sitter);
+  assert.deepEqual((await seen()).slice(0, 2), ["Ravindra", 8]);
+  await no(priya, "save_kids", { ...kid, id, grade: 5 }, "kid_grade");
+  await no(priya, "save_kids", { ...kid, id, name: "Ravi Shah" }, "last_name");
+  await no(priya, "save_kids", { id, remove: true }, "kid_page");
+  await ok(priya, "remove_sitter", { id: sitter });
+  await ok(priya, "save_kids", { id, remove: true });
+});
+
+test("what the second parent does is in their name, and the primary parent can hand that over", async () => {
+  const { w, dana, priya, leo, ok, no } = await scene();
+  await ok(dana, "add_partner", { name: "Sam Rivera", email: "sam@example.net" });
+  await ok(priya, "add_partner", { name: "Raj Shah", email: "raj@example.net" });
+  const [sam, raj] = [w.browser(), w.browser()];
+  await sam.signIn("sam@example.net");
+  await no(dana, "make_primary", {}, "not_found");
+  await ok(sam, "partner_agree");
+  await raj.signIn("raj@example.net");
+  await ok(raj, "partner_agree");
+  await ok(raj, "update_account", { name: "Raj Shah", phone: "718 555 0198" });
+  // Raj asks, and Sam answers.
+  w.outbox.length = 0;
+  const { id } = await ok(raj, "send_request", { sitter_id: leo, day: saturday(), start: "12:00", end: "15:00", who: { school: 1 } });
+  assert.ok(w.outbox.length === 2 && w.outbox.every((m) => m.subject === "Raj Shah would like to hire Leo"));
+  const seen = async (b) => (await ok(b, "request", { id })).request;
+  assert.equal((await seen(dana)).other.name, "Raj Shah");
+  assert.equal((await ok(dana, "requests")).requests.find((r) => r.id === id).other.name, "Raj Shah");
+  assert.equal((await seen(priya)).other.name, "Dana Rivera", "until someone answers");
+  w.outbox.length = 0;
+  await ok(sam, "decide_request", { id, accept: true });
+  assert.match(w.outbox[0].plain, /Sam Rivera accepted your request/);
+  assert.equal((await seen(priya)).other.name, "Sam Rivera");
+  const r = await seen(dana);
+  assert.deepEqual([r.phone, r.second.name], ["718 555 0198", "Priya Shah"], "each number beside its own parent");
+  assert.doesNotMatch(JSON.stringify([r, await seen(priya)]), /example\.(net|com)/);
+  await ok(dana, "send_message", { id, body: "From Dana" });
+  // What each is to Leo is theirs, and goes with them.
+  await ok(sam, "save_sitter", { id: leo, parent_is: "dad", step: "name" });
+  const mine = async (b) => (await ok(b, "family")).sitters.find((s) => s.id === leo).parent_is;
+  const was = await mine(dana);
+  assert.equal(await mine(sam), "dad");
+  await no(sam, "make_primary", {}, "owner");
+  assert.equal((await ok(dana, "make_primary")).me.owner, false);
+  const me = async (b) => (await b.get("/auth/me")).data.me;
+  assert.deepEqual([(await me(sam)).owner, (await me(dana)).owner, (await me(dana)).name, (await me(dana)).with, (await me(dana)).agreed], [true, false, "Dana Rivera", "Sam Rivera", true]);
+  const page = (await ok(priya, "sitter", { id: leo })).sitter;
+  assert.deepEqual([page.parent.name, page.second, page.parent_is, await mine(dana)], ["Sam Rivera", "Dana Rivera", "dad", was]);
+  const talk = (await ok(priya, "talk", { id: page.parent.id })).talk;
+  assert.equal(talk.messages.at(-1).signed, "Dana Rivera", "what she wrote stays hers");
+  await no(dana, "delete_account", {}, "owner");
+  await ok(sam, "make_primary");
+  assert.equal((await me(dana)).owner, true);
+  // Nothing of either is left when the account goes.
+  await ok(dana, "delete_account");
+  assert.equal((await w.one("select count(*)::int n from accounts where email in ('dana@example.com', 'sam@example.net')")).n, 0);
+});

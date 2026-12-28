@@ -89,7 +89,7 @@ const personOf = (a) => ({ id: a.id, name: nameOf(a), by_link: false });
 const byId = (key) => Object.values(people).find((a) => a.id === key);
 
 let stopped = false;
-const me = { zip: "10000", new_year: false, role: "family", email: "alex@example.com", phone: ME.phone, start: null, mail_off: [], digest: ["daily"], initial_only: false, address: HOME, home: { street: "24 Cedar Lane", apt: "", city: "Fairview", state: "NY", zip: "10000" }, by_link: false, located: true, welcomed: true, owner: true, agreed: true, partner: null, kids: [] };
+const me = { zip: "10000", new_year: false, role: "family", email: "alex@example.com", phone: ME.phone, start: null, mail_off: [], digest: ["daily"], initial_only: false, address: HOME, home: { street: "24 Cedar Lane", apt: "", city: "Fairview", state: "NY", zip: "10000" }, by_link: false, located: true, welcomed: true, owner: true, agreed: true, with: "", partner: null, kids: [] };
 const blocked = new Set();
 // The house info Alex keeps, and what other families do.
 let house = { contact: "Ruth next door, 555 555 0150", wifi: "Cedar Guest", wifi_password: "pancakes", health: "Sam is allergic to peanuts. The epinephrine pen is on top of the fridge.", routine: "Pasta at 6. Teeth, two books, lights out at 8.", other: "" };
@@ -141,7 +141,7 @@ const sitters = [
     ages: ["preschool", "school"], training: ["course"], helps: ["homework"], skills: "Drawing and crafts",
     about: "Maya helps at the after-school art club and looks after her two younger cousins at family dinners. She likes board games and drawing.", hours: week(["15:30", "18:00"], ["15:30", "18:00"], ["10:00", "16:00"]), sits: 3, families: 2, repeat: 1,
     recs: [rec("Priya", "hired", 12, "Maya kept both of mine busy with a craft project while I worked upstairs. They asked when she is coming back.")] },
-].map((s) => ({ ...copy(BLANK), ...s, id: id("sitr", s.first_name) }));
+].map((s) => ({ ...copy(BLANK), ...s, id: id("sitr", s.first_name), kid_id: s.parent === ME ? me.kids[0].id : null }));
 const find = (key) => { const s = sitters.find((x) => x.id === key); if (!s) throw new No("That is no longer here.", 404); return s; };
 const mine = (key) => { const s = find(key); if (s.parent !== ME) throw new No("That is no longer here.", 404); return s; };
 const named = (name) => sitters.find((s) => s.first_name === name);
@@ -259,7 +259,7 @@ const HANDLE = {
     // What came with the request is shown here. Anything written after it is read in Messages.
     if (t.messages.length < 2) t.unheard = false;
     const who = parties(r);
-    return { unread: unread(), request: { id: r.id, ...faceOf(r), ...who, day: r.day, start: r.start, end: r.end, who: r.who, kids: r.kids, pets: r.pets, rate: r.rate, status: r.status, phone: r.status === "accepted" ? byId(who.other.id).phone : null,
+    return { unread: unread(), request: { id: r.id, ...faceOf(r), ...who, day: r.day, start: r.start, end: r.end, who: r.who, kids: r.kids, pets: r.pets, rate: r.rate, status: r.status, phone: r.status === "accepted" ? byId(who.other.id).phone : null, second: null,
       note: t.messages.length && t.messages[0].by === t.from ? t.messages[0].body : "", ride: r.sitter && r.sitter.needs_ride && r.from === ME && r.address === HOME ? AWAY[r.sitter.first_name] ?? 1 : null, needs_ride: r.sitter ? r.sitter.needs_ride : null, level: r.sitter ? r.sitter.level : null,
       blocked: blocked.has(who.other.id), writable: ["sent", "accepted"].includes(r.status) && !blocked.has(who.other.id), change: r.change ? { mine: r.change.by === ME, day: r.change.day, start: r.change.start, end: r.change.end, until: r.change.until } : null,
       tie: { ...tieOf(other(r)), says: r.from !== ME && saying().includes(other(r)) }, area: "Fairview, NY", sit: r.day && (r.from === ME || r.status === "accepted") ? { address: r.address, note: r.note, house: copy(r.from === ME ? { ...house, kids: kidsSay(r) } : THEIRS) } : null, dates: r.series ? together(r).map((x) => ({ id: x.id, day: x.day, start: x.start, end: x.end, status: x.status })) : [], confirmed: false, parent_is: r.sitter && who.asked ? r.sitter.parent_is : null, hire_again: r.hire_again, parent_home: r.parent_home, feedback_note: r.feedback_note,
@@ -353,6 +353,7 @@ const HANDLE = {
   house: () => ({ house: copy(house) }),
   save_kids(p) {
     const at = me.kids.findIndex((k) => k.id === p.id);
+    if (p.remove && sitters.some((s) => s.kid_id === p.id)) throw new No("They have a babysitter page. Remove it first, under My students.");
     if (p.remove) me.kids.splice(at, 1);
     else if (!p.checked) {
       const was = at < 0 ? null : me.kids[at].school;
@@ -362,7 +363,8 @@ const HANDLE = {
       if (at < 0) me.kids.push(kid); else me.kids[at] = kid;
     }
     kidSchools();
-    return { kids: copy(me.kids), schools: mySchools() };
+    for (const s of sitters) { const k = me.kids.find((x) => x.id === s.kid_id); if (k) Object.assign(s, { first_name: k.name, grade: k.grade }); }
+    return { kids: kidsOut(), schools: mySchools() };
   },
   update_account(p) {
     if (!p.name) throw new No("Enter your name.");
@@ -400,7 +402,7 @@ const HANDLE = {
   },
   people: () => ({ left: 100, known: [...KNOWN].map((k) => ({ id: k, name: nameOf(byId(k)), second: "", tapped: k !== people.Hannah.id && k !== people.Priya.id, how: k === people.Hannah.id ? "invited" : k === people.Priya.id ? "invited_by" : "" })),
     invited: [{ id: id("invt", "Dana"), at: ago(2), name: "Dana Price", email: "dana.price@example.com", account_id: null }, { id: id("invt", "Hannah"), at: ago(92), name: people.Hannah.name, email: "hannah@example.com", account_id: people.Hannah.id }], invited_by: [{ id: people.Priya.id, name: people.Priya.name, approved: false }] }),
-  family: () => ({ sitters: sitters.filter((s) => s.parent === ME).map((s) => ({ ...card(s), ...copy({ days: [...s.days].sort((a, b) => a.day.localeCompare(b.day)), zips: s.zips, hours: s.hours, steps: s.steps, visible_to: s.visible_to, travel_miles: s.travel_miles }),
+  family: () => ({ sitters: sitters.filter((s) => s.parent === ME).map((s) => ({ ...card(s), ...copy({ days: [...s.days].sort((a, b) => a.day.localeCompare(b.day)), zips: s.zips, hours: s.hours, steps: s.steps, kid_id: s.kid_id || null, school: ((me.kids.find((k) => k.id === s.kid_id) || {}).school || { name: null }).name, visible_to: s.visible_to, travel_miles: s.travel_miles }),
     booked: requests.filter((r) => r.sitter === s && r.status === "accepted" && r.day >= dayFrom(0)).map((r) => r.day) })) }),
   save_sitter(p) {
     let s;
@@ -410,6 +412,7 @@ const HANDLE = {
       s = { ...copy(BLANK), id: id("sitr"), parent: ME, first_name: "", grade: null, level: "sitter", draft: true, steps: [], visible_to: "everyone" };
       sitters.push(s);
     }
+    if (p.kid_id) { const k = me.kids.find((x) => x.id === p.kid_id); Object.assign(s, { kid_id: k.id, first_name: k.name, grade: k.grade }); }
     for (const k of ["first_name", "parent_is", "pronouns", "level", "ages", "skills", "needs_ride", "about", "avatar", "color", "visible_to", "paused", "draft", "training", "training_on", "training_other", "helps", "zips"]) if (p[k] !== undefined) s[k] = copy(p[k]);
     for (const k of ["grade", "max_kids", "rate", "rate_extra"]) if (p[k] !== undefined) s[k] = Number(p[k]);
     if (p.travel_miles !== undefined) s.travel_miles = p.travel_miles === null ? null : Number(p.travel_miles);
@@ -452,7 +455,8 @@ const HANDLE = {
   drop_referral(p) { for (const s of sitters) if (s.parent === ME) s.recs = s.recs.filter((r) => r.id !== p.id); return {}; },
 };
 
-const whoAmI = () => copy({ ...me, id: ME.id, name: ME.name, login: me.email, called: ME.name, blocked: [...blocked].map((k) => ({ id: k, name: nameOf(byId(k)) })), unread: unread(),
+const kidsOut = () => copy(me.kids.map((k) => ({ ...k, sitter: (sitters.find((s) => s.kid_id === k.id) || { id: null }).id })));
+const whoAmI = () => copy({ ...me, kids: kidsOut(), id: ME.id, name: ME.name, login: me.email, called: ME.name, blocked: [...blocked].map((k) => ({ id: k, name: nameOf(byId(k)) })), unread: unread(),
   schools: mySchools(), sitters: sitters.filter((s) => s.parent === ME).length });
 
 /** Answers what app.js would have sent to the site, as { status, data }. */

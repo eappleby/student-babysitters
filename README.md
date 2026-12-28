@@ -272,7 +272,9 @@ Run `npm run live prune` after a push that fixes something, and
 * **Unsubscribing.** Every email has a link that stops them, with no sign-in.
   Sign-in codes, account approved, date changes and cancellations still go out.
 * **Two parents.** The second signs in with an email of their own to the same
-  account. Only the first can delete it or change who the second is.
+  account, and has a name, a phone number and notifications of their own. The primary
+  parent, whose name other families see first, can hand that to the other.
+  Only the primary parent can remove the other or delete the account.
 * **Blocking.** Works both ways. Only the one who did it is told.
 
 ## The demo

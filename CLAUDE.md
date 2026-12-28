@@ -199,7 +199,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 49.
+See ADR 8 to ADR 51.
 
 ## Architecture
 
@@ -492,7 +492,9 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   booking. See ADR 24.
 * **Kids** are in `accounts.kids`: name, birth month, school, the
   year their class finishes, the school year they were last checked, and
-  whether they usually need a sitter. `sbs_kids_out()` turns the class year
+  whether they usually need a sitter. A student who babysits is one of them,
+  through `sitters.kid_id`, and `sbs_save_kids()` keeps the page's name and
+  grade the same (ADR 50). `sbs_kids_out()` turns the class year
   into this year's grade. `usualKids()` counts them by age into `q.who` until
   the member changes it. A request holds counts only. Once accepted,
   `sbs_kids_say()` names the saved kids in those age groups. A birth month

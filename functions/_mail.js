@@ -229,15 +229,24 @@ export async function deliver(env, request, m) {
   }
 }
 
-/** Sends several, each to the second parent on the account too when there is one. */
+// The emails a member may turn off, by the name each has under Notifications.
+const TURNED_OFF_BY = { request: "requests", accepted: "requests", declined: "requests", changed: "requests", message: "messages", remind: "reminders", after: "after", referral: "referrals", joined: "links" };
+
+/** Sends several, each to the second parent on the account too when there is one. Either may have turned off that kind. */
 export async function deliverAll(env, request, mail) {
   const own = (m) => m.to && !["invite", "partner", "signin", "digest"].includes(m.kind);
   const emails = [...new Set(mail.filter(own).map((m) => m.to))];
-  const also = emails.length && mailOn(env) ? (await rpc(env, "sbs_also", { p_emails: emails })).data || {} : {};
+  const members = emails.length && mailOn(env) ? (await rpc(env, "sbs_also", { p_emails: emails })).data : {};
+  if (!members) console.error("The database could not say who turned emails off, so only the ones that always go out did");
+  const wants = (off, m) => !TURNED_OFF_BY[m.kind] || (!!members && !(off || []).includes(TURNED_OFF_BY[m.kind]));
   // An admin may have turned off this kind.
   for (const m of mail.filter((x) => x.admins)) {
     const r = await rpc(env, "sbs_admins_wanting", { p_emails: superadmins(env), p_key: "admin_" + m.kind });
     if (Array.isArray(r.data)) m.only = r.data;
   }
-  await Promise.all(mail.flatMap((m) => [m].concat(own(m) && also[m.to] ? [{ ...m, to: also[m.to] }] : [])).map((m) => deliver(env, request, m)));
+  await Promise.all(mail.flatMap((m) => {
+    if (!own(m)) return [m];
+    const to = (members || {})[m.to] || {};
+    return (wants(to.off, m) ? [m] : []).concat(to.also && wants(to.also_off, m) ? [{ ...m, to: to.also }] : []);
+  }).map((m) => deliver(env, request, m)));
 }

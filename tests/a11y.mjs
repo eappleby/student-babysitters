@@ -388,8 +388,18 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   // A new sitter, a step at a time. One step is skipped, and the page is left as a draft.
   await open("/family/new");
   await check("sitter-name");
-  await page.fill("#step input[name=first_name]", "Asha");
-  await page.check('#step input[name=grade][value="8"]');
+  await page.click("#new-student");
+  await page.waitForSelector("#kid-school option:nth-child(2)", { state: "attached" });
+  const asha = size === "phone" ? "Asha" : "Anya";
+  await page.fill("dialog[open] [name=name]", asha);
+  await page.selectOption("dialog[open] [name=month]", "03");
+  await page.selectOption("dialog[open] [name=year]", String(new Date().getFullYear() - 13));
+  await page.selectOption("#kid-school", { index: 1 });
+  await page.selectOption("dialog[open] [name=grade]", "8");
+  await check("new-student");
+  await page.click("dialog[open] button[type=submit]");
+  await page.waitForSelector("#who-sits input:checked");
+  await check("sitter-name-chosen");
   await page.check('#step input[name=parent_is][value="mom"]');
   const next = async (key) => { await page.click("#step button[type=submit]"); await page.waitForURL("**/edit/" + key); await page.waitForSelector("#step"); };
   await next("kind");

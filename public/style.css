@@ -391,8 +391,8 @@ form .actions { margin-top: 20px; }
 .tie-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 8px; }
 .to-know { margin-top: 20px; }
 .check small { display: block; color: var(--ink-2); font-weight: 400; }
-.tile-foot { position: relative; z-index: 1; margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; }
-.tile-foot .btn { padding: 0 16px; }
+.tile-foot { grid-column: 1 / -1; align-self: end; position: relative; z-index: 1; margin-top: 18px; display: flex; gap: 8px; }
+.tile-foot .btn { flex: 1 1 auto; min-width: 0; padding: 0 8px; }
 
 .marks { display: flex; flex-wrap: wrap; gap: 6px 8px; margin-top: 10px; }
 .mark { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 0.875rem; font-weight: 600; background: var(--wash); color: var(--ink); }
@@ -459,7 +459,12 @@ form .actions { margin-top: 20px; }
 .bill dd { font-weight: 600; text-align: right; }
 .bill .sum dt { color: var(--ink); font-weight: 700; }
 .bill .sum dd { font-size: 1.25rem; font-weight: 700; }
-.quote { padding: 12px 14px; background: var(--wash); border-radius: 12px; font-weight: 600; margin-bottom: 16px; }
+.rates { max-width: 360px; border-top: 1px solid var(--line); }
+.rates div { display: flex; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.rates dt { color: var(--ink-2); }
+.rates dd { font-weight: 600; }
+.rates dd span { color: var(--ink-2); font-weight: 400; }
+.kid-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 24px; padding: 14px 18px; border: 1px solid var(--line); border-radius: 16px; }
 .dayrow { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .dayrow + .field, .block-s + .field { margin-top: 20px; }
 .facts { display: grid; grid-template-columns: minmax(96px, max-content) 1fr; gap: 10px 20px; }

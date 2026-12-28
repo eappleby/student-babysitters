@@ -70,6 +70,7 @@ const ACTIONS = new Map(Object.entries({
   add_partner: "sbs_add_partner",
   partner_agree: "sbs_partner_agree",
   remove_partner: "sbs_remove_partner",
+  make_primary: "sbs_make_primary",
   delete_account: "sbs_delete_account",
 }));
 
@@ -96,6 +97,9 @@ const SAY = {
   fields: "Fill in every field.",
   busy: "Too many requests today. Try again tomorrow.",
   first_name: "Enter the sitter's first name.",
+  kid_taken: "They already have a babysitter page.",
+  kid_page: "They have a babysitter page. Remove it first, under My students.",
+  kid_grade: "They have a babysitter page, which is for 6th to 12th grade. Remove it first, under My students.",
   grade: "Choose a grade from 6th to 12th.",
   down: "The site cannot reach its database right now. Try again in a minute.",
   late: "The time to answer has passed, so the booking is canceled.",
@@ -212,7 +216,9 @@ export async function onRequest(context) {
     return json({ error: "That could not be done. Try again later." }, 503, who.setCookies);
   }
   const out = r.data;
-  const mail = [].concat(out._mail || []);
+  let mail = [].concat(out._mail || []);
+  // What the second parent did goes out in their own name.
+  if (mail.length && who.second) mail = (await rpc(env, "sbs_sign_mail", { p_me: who.accountId, p_by: who.email, p_mail: mail })).data || mail;
   const gone = out._gone || [];
   delete out._mail;
   delete out._gone;
@@ -224,7 +230,7 @@ export async function onRequest(context) {
     const sending = deliverAll(env, request, mail);
     if (context.waitUntil) context.waitUntil(sending); else await sending;
   }
-  if (["remove_partner", "partner_agree", "delete_account"].includes(action)) forget();
+  if (["remove_partner", "partner_agree", "make_primary", "delete_account"].includes(action)) forget();
   if (gone.length) await dropLogins(env, gone);
   if (action === "delete_account") {
     return json({ ok: true }, 200, clearCookies());
