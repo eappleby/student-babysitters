@@ -418,7 +418,6 @@ const isShown = (s) => !s.paused && !s.hidden && s.grade <= 12;
 function marks(s) {
   const out = [];
   if (s.draft) out.push('<li class="mark wait">Not published yet</li>');
-  if (s.mine && !s.draft && S.me.by_link) out.push('<li class="mark wait">Seen only from your link until you are approved</li>');
   if (s.grade > 12) out.push('<li class="mark off">Finished 12th grade, so nobody else sees this</li>');
   if (s.paused) out.push('<li class="mark off">Paused</li>');
   if (s.hidden) out.push('<li class="mark off">Hidden by the admin</li>');
@@ -426,7 +425,7 @@ function marks(s) {
 }
 
 /** The heart that saves a sitter. With text it is the button on their page, without it the one on a tile. */
-const heart = (s, text) => (s.mine ? "" : '<button type="button" class="' + (text ? "btn save" : "heart") + '" data-heart="' + esc(s.id) + '" data-name="' + esc(s.first_name) + '" aria-pressed="' + (s.saved ? "true" : "false") + '"' +
+const heart = (s, text) => (s.mine || S.me.by_link ? "" : '<button type="button" class="' + (text ? "btn save" : "heart") + '" data-heart="' + esc(s.id) + '" data-name="' + esc(s.first_name) + '" aria-pressed="' + (s.saved ? "true" : "false") + '"' +
   (text ? ">" + icon("heart") + "<span>" + (s.saved ? "Saved" : "Save") + "</span>" : ' aria-label="Save ' + esc(s.first_name) + '">' + icon("heart")) + "</button>");
 
 /**
@@ -939,7 +938,7 @@ async function joinPage() {
     '<div class="block-s">' + field("Email", '<input type="email" name="email" autocomplete="email" autocapitalize="none" spellcheck="false" required>') + "</div>" +
     '<div class="trap" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>' + agree("joining") +
     '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Join</button></div></form>';
-  const card = signInCard("<h1>Join</h1>", { form, action: "join",
+  const card = signInCard("<h1>Join</h1><p class=\"say\">New families are approved by a parent here who knows them, or by us. Until then, you can share your student's page with families you know.</p>", { form, action: "join",
     ask: (v) => {
       if (!v.role) throw new Error("Choose what brings you here.");
       return ["/auth/join", v];
@@ -1184,18 +1183,23 @@ function filtersDialog(schoolList, done) {
   $("#f-clear", d).addEventListener("click", () => { Object.assign(f, noFilters()); d.close(); done(); });
 }
 
-// What someone sees until a parent who knows them approves them.
+// Home, until a parent who knows the family or the admin approves them. What works already comes first.
 async function waitPage() {
-  const [st, d] = await Promise.all([api("standing"), api("sitters", {})]);
-  const line = (x) => "<li><span>" + esc(x.name) + "</span>" + (x.pending ? '<span class="mark wait">Pending</span>' : "") + "</li>";
-  const sits = S.me.role === "sitter" || S.me.sitters > 0;
+  const [d, fam] = await Promise.all([api("sitters", {}), S.me.sitters ? api("family") : { sitters: [] }]);
+  const mine = fam.sitters;
+  const row = (s) => "<li>" + avatar(s, "tiny") + "<strong>" + esc(s.first_name) + "</strong>" + (s.draft ? '<a class="btn" href="/family/' + esc(s.id) + "/edit/" + nextStep(s) + '">Finish setting up<span class="sr"> ' + esc(s.first_name) + "</span></a>"
+    : isShown(s) ? '<button type="button" class="btn" data-share="' + esc(s.id) + '">Share link<span class="sr"> to ' + esc(s.first_name) + "'s page</span></button>" : '<a href="/family">See page<span class="sr"> of ' + esc(s.first_name) + "</span></a>") + "</li>";
+  const sits = mine.length || S.me.role === "sitter";
   return {
-    title: "Waitlist",
-    html: '<div class="head"><h1>You are on the waitlist</h1></div><div class="split"><section><h2>How you get in</h2><p class="block-s">A parent here who knows you can invite you at <strong>' + esc(S.me.email) + "</strong>, or we can approve you.</p>" +
-      '<ul class="people block-s">' + st.schools.map(line).join("") + "</ul>" +
-      (st.schools.length ? "" : '<div class="actions block-s"><a class="btn" href="/kids">Add your school</a></div>') + "</section>" +
-      (sits ? '<section><h2>Your student</h2><p class="block-s">You can share their link with families you know now. Other families see them once you are approved.</p><div class="actions block-s"><a class="btn primary" href="' + (S.me.sitters > 0 ? '/family">My family' : '/family/new">Add your student') + "</a></div></section>" : "") + "</div>" +
-      (d.sitters.length ? '<section class="block"><h2>Students who shared a link with you</h2><ul class="tiles">' + d.sitters.map((s) => tile(s)).join("") + "</ul></section>" : ""),
+    title: "Home",
+    html: '<div class="head"><h1>Welcome, ' + esc(first(S.me.called || S.me.name)) + '</h1></div><div class="split">' +
+      (sits ? "<section><h2>" + (mine.length > 1 ? "Your babysitters" : "Your babysitter") + "</h2>" + (mine.length ? (mine.some((s) => !s.draft && isShown(s)) ? '<p class="block-s">Send a link to families you know. They can ask to book now, before you are approved.</p>' : "") + '<ul class="people share block-s">' + mine.map(row).join("") + "</ul>"
+        : '<div class="actions block-s"><a class="btn primary" href="/family/new">Add your student</a></div>') + "</section>" : "") +
+      "<section><h2>Waiting for approval</h2><p class=\"block-s\">New families are approved by a parent here who knows them, or by us. " + (sits ? "Then other families can find you, and you can find them." : "Then you can find a babysitter.") + " We will email you.</p>" +
+      '<p class="block-s">Know a parent here? Ask them to invite <strong>' + esc(S.me.email) + "</strong>. That approves you right away.</p>" +
+      (S.me.schools.length ? "" : '<div class="actions block-s"><a class="btn" href="/kids">Add your schools and groups</a></div>') + "</section></div>" +
+      (d.sitters.length ? '<section class="block"><h2>Babysitters shared with you</h2><ul class="tiles">' + d.sitters.map((s) => tile(s)).join("") + "</ul></section>" : ""),
+    bind() { bindShare(mine); },
   };
 }
 
@@ -1393,7 +1397,7 @@ async function shareDialog(s) {
   const send = !!navigator.share && window.matchMedia("(pointer: coarse)").matches;
   const d = dialog({
     title: "Share " + s.first_name + "'s page",
-    body: field("Link", '<input type="text" readonly id="link" value="' + esc(location.origin + "/s/" + token) + '">'),
+    body: '<p class="sub">Families you send this to can see the page and ask to book.</p>' + field("Link", '<input type="text" readonly id="link" value="' + esc(location.origin + "/s/" + token) + '">'),
     submit: send ? "Share" : "Copy link",
     work: async () => {
       const url = $("#link", d).value;
@@ -1404,6 +1408,7 @@ async function shareDialog(s) {
   });
   $("#link", d).addEventListener("focus", (e) => e.target.select());
 }
+const bindShare = (some) => { for (const b of $$("[data-share]")) b.addEventListener("click", () => orToast(shareDialog(some.find((s) => s.id === b.dataset.share)))); };
 const orToast = (p) => p.catch((x) => { if (!(x instanceof Halt)) toast(x.message); });
 
 /** Training with a date reads "CPR, May 2026". */
@@ -1455,7 +1460,7 @@ async function sitterPage(id, then) {
   const num = (n, label) => "<div><dt>" + label + "</dt><dd>" + esc(n) + "</dd></div>";
   return {
     title: s.first_name,
-    html: '<a class="back" href="/sitters' + queryString(q) + '">Find a sitter</a><div class="profile"><div class="profile-head">' +
+    html: '<a class="back" href="/sitters' + queryString(q) + '">' + homeSay() + '</a><div class="profile"><div class="profile-head">' +
       '<div class="head"><div class="who">' + avatar(s, "small") + "<div><h1>" + esc(s.first_name) + '</h1><p class="lead">' + gradeLine(s) + "</p></div></div>" + '<div class="head-side">' + (s.sits ? "" : '<span class="mark known">New</span>') + heart(s, true) + "</div></div>" +
       marks(s) + "</div>" +
       '<div class="profile-side"><div class="sticky"><div class="book">' + book + "</div></div></div>" +
@@ -1623,7 +1628,7 @@ async function bookingsPage() {
     title: "Bookings",
     html: '<div class="head"><h1>Bookings</h1></div>' + (asks.length || joined.length ? '<ul class="asks">' + joined.map((j) => "<li>" + avatar(j, "small") + '<div><h2><span class="names">' + person(j) + "</span> joined from " + esc(j.sitters) + "'s link</h2>" + confirmButtons(j) + "</div></li>").join("") + asks.map((a) => "<li>" + avatar(a, "small") + "<div><h2>" + esc(parentOf(a.sitter, a.parent_is)) + ", " + esc(first(a.parent.name)) + ", asked you for a referral</h2>" +
       '<div class="actions"><a class="btn primary" href="/sitters/' + esc(a.sitter_id) + '/refer">Write it</a><button type="button" class="btn" data-not-now="' + esc(a.sitter_id) + '">No thanks<span class="sr"> for ' + esc(a.sitter) + "</span></button></div></div></li>").join("") + "</ul>" : "") +
-      (requests.length ? '<div id="boxes"></div>' : asks.length || joined.length ? "" : '<p class="empty">Nothing yet. <a href="/sitters">Find a sitter</a></p>'),
+      (requests.length ? '<div id="boxes"></div>' : asks.length || joined.length ? "" : '<p class="empty">Nothing yet.' + (S.me.by_link ? "" : ' <a href="/sitters">Find a sitter</a>') + "</p>"),
     bind() {
       if (requests.length) draw();
       bindConfirm(joined);
@@ -2341,7 +2346,7 @@ const STEPS = [
       '<fieldset class="checks faces swatches"><legend>Background</legend>' + Object.entries(COLORS).map(([k, l]) => '<label><input type="radio" name="color" value="' + k + '"' + (k === v.color ? " checked" : "") + ">" +
         '<span class="ava bg-' + k + '"></span><span class="sr">' + l + "</span></label>").join("") + "</fieldset>" },
   { key: "seen", label: "Who sees it", title: (n) => "Who can see " + n + "'s page?",
-    html: (v) => choices("", choice("radio", "visible_to", "everyone", v.visible_to === "everyone", "everyone", "mint", "Every member", "Any parent someone here has approved.") +
+    html: (v) => (S.me.by_link ? '<p class="note before">Until your family is approved, only families you send a link to can see this page.</p>' : "") + choices("", choice("radio", "visible_to", "everyone", v.visible_to === "everyone", "everyone", "mint", "Every member", "Any parent someone here has approved.") +
       choice("radio", "visible_to", "school", v.visible_to === "school", "at_school", "sky", "Parents at our schools or groups, and parents we know", S.me.schools.length ? S.me.schools.map((x) => x.name).join(", ") : "You have not added any yet.") +
       choice("radio", "visible_to", "known", v.visible_to === "known", "known", "pink", "Only parents we know", "Parents you invited or said you know.")) +
       (v.draft ? "" : '<label class="check"><input type="checkbox" name="paused"' + (v.paused ? " checked" : "") + "><span>Paused, so other families do not see this page</span></label>") },
@@ -2433,7 +2438,7 @@ async function sitterFormPage(id, key) {
       '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions wizard-foot">' +
       (v.draft && before ? '<button type="button" class="btn" data-to="' + before + '">Back</button>' : "") +
       (v.draft && id ? (last ? '<a class="btn" href="/family">Finish later</a>' : NEEDED.includes(step.key) ? "" : '<button type="button" class="linkish" id="skip">Skip for now</button>') : "") +
-      '<button type="submit" class="btn primary">' + (!v.draft ? "Save" : !last ? "Continue" : next ? "Continue to " + esc(next.kid.name) : all.length > 1 ? "Publish " + (all.length === 2 ? "both" : "all " + all.length) + " pages" : "Publish") + "</button></div></form></div>",
+      '<button type="submit" class="btn primary">' + (!v.draft ? "Save" : !last ? "Continue" : next ? "Continue to " + esc(next.kid.name) : joining ? "Finish" : "Publish") + "</button></div></form></div>",
     bind() {
       const form = $("#step");
       let touched = false;
@@ -2452,8 +2457,8 @@ async function sitterFormPage(id, key) {
         if (!v.draft) { toast("Saved"); return render(); }
         if (last && next) return go(signUpPath(next));
         if (last) {
-          toast(all.length > 1 ? "The pages are " + (S.me.by_link ? "ready to share" : "up") : v.first_name + "'s page is " + (S.me.by_link ? "ready to share" : "up"));
-          return go((joining && takeAfter()) || (all.length > 1 ? "/family" : "/sitters/" + saved));
+          toast(joining ? "You are all set" : v.first_name + "'s page is " + (S.me.by_link ? "ready to share" : "up"));
+          return go((joining && takeAfter()) || (joining ? "/sitters" : "/sitters/" + saved));
         }
         return go(link(at + 1, saved), !id);
       });
@@ -2470,7 +2475,7 @@ async function sitterFormPage(id, key) {
         }
       });
       const skip = $("#skip");
-      if (skip) skip.addEventListener("click", async () => { if (await mayLeave()) go(link(at + 1)); });
+      if (skip) skip.addEventListener("click", () => { form.clean(); go(link(at + 1)); });
       showStep();
 
       if (step.bind) step.bind(form);
@@ -2501,7 +2506,7 @@ async function familyPage() {
   const foot = (s) => (s.draft ? '<a class="btn primary" href="/family/' + esc(s.id) + "/edit/" + nextStep(s) + '">Continue<span class="sr"> with ' + esc(s.first_name) + '</span></a><button type="button" class="btn" data-drop-sitter="' + esc(s.id) + '">Remove<span class="sr"> ' + esc(s.first_name) + "</span></button>"
     : '<a class="btn" href="/family/' + esc(s.id) + '/edit/name">Edit<span class="sr"> ' + esc(s.first_name) + "</span></a>" +
       '<a class="btn" href="/family/' + esc(s.id) + '">Availability<span class="sr"> of ' + esc(s.first_name) + "</span></a>" +
-      (isShown(s) ? '<button type="button" class="btn" data-share="' + esc(s.id) + '">Share<span class="sr"> ' + esc(s.first_name) + "'s page</span></button>" : ""));
+      (isShown(s) ? '<button type="button" class="btn" data-share="' + esc(s.id) + '">Share link<span class="sr"> to ' + esc(s.first_name) + "'s page</span></button>" : ""));
   // The same boxes as elsewhere, with the school and what its parent can do along the bottom.
   const student = (s) => '<li class="tile">' + avatar(s, "small") + '<div class="tile-in"><div class="tile-top"><h2><a href="/sitters/' + esc(s.id) + '">' + esc(s.first_name) + "</a></h2></div>" +
     "<p>" + esc(schoolLine({ grade: s.grade > 12 ? null : s.grade, school: s.school ? { name: s.school } : null })) + "</p><p>" + (s.draft && !s.steps.includes("kind") ? "" : esc(LEVEL[s.level]) + " \u00b7 ") + (s.sits > 0 ? plural(s.sits, "sit", "sits") : '<em class="tile-new">New</em>') + "</p>" +
@@ -2509,10 +2514,11 @@ async function familyPage() {
   return {
     title: "My students",
     html: '<div class="head"><h1>My students</h1><a class="btn primary" href="/family/new">Add a student</a></div>' +
+      (S.me.by_link && fam.sitters.some((s) => !s.draft && isShown(s)) ? '<p class="note">Use Share link to send a page to families you know. They can ask to book now. Other families will find it once you are approved.</p>' : "") +
       (fam.sitters.length ? '<ul class="tiles">' + fam.sitters.map(student).join("") + "</ul>"
         : '<p class="panel">Add a page for a middle or high school student of yours who babysits. You keep the page and answer every request.</p>'),
     bind() {
-      for (const b of $$("[data-share]")) b.addEventListener("click", () => orToast(shareDialog(fam.sitters.find((s) => s.id === b.dataset.share))));
+      bindShare(fam.sitters);
       for (const b of $$("[data-drop-sitter]")) b.addEventListener("click", () => dropSitter(fam.sitters.find((s) => s.id === b.dataset.dropSitter)));
     },
   };
@@ -2554,7 +2560,7 @@ async function accountPage() {
   // Both parents, the primary one first, whose name other families see.
   const parent = (name, email, mark) => "<li><span>" + esc(name) + (email ? '<span class="sub">, ' + esc(email) + "</span>" : "") + "</span>" + mark + "</li>";
   const primary = '<span class="mark accepted">Primary</span>';
-  const second = me.by_link ? "" : "<section><h2>Parents</h2>" + (!me.owner ? '<ul class="people block-s">' + parent(me.with, "", primary) + parent(me.name, me.login, "") + '</ul><div class="actions block-s"><button type="button" class="btn" data-drop-partner>Leave this account</button></div>'
+  const second = "<section><h2>Parents</h2>" + (!me.owner ? '<ul class="people block-s">' + parent(me.with, "", primary) + parent(me.name, me.login, "") + '</ul><div class="actions block-s"><button type="button" class="btn" data-drop-partner>Leave this account</button></div>'
     : p ? '<ul class="people block-s">' + parent(me.name, me.login, primary) + parent(p.name, p.email, p.joined ? "" : '<span class="mark wait">Not yet</span>') + '</ul><div class="actions block-s">' + (p.joined ? '<button type="button" class="btn" id="make-primary">Make ' + esc(first(p.name)) + " the primary parent</button>" : "") + '<button type="button" class="btn" data-drop-partner>Remove ' + esc(first(p.name)) + "</button></div>"
       : '<p class="block-s">Another parent can sign in with their own email to find sitters and answer messages with you.</p><div class="actions block-s"><button type="button" class="btn" id="add-partner">Add a parent</button></div>') + "</section>";
   const blocked = me.blocked.length ? '<section class="block"><h2>Blocked</h2>' + me.blocked.map((x) => blockButton(x, true)).join("") + "</section>" : "";
@@ -2848,7 +2854,6 @@ const PARENTS = "Parents you know";
 const knowRow = (p, how = "") => '<li><span><span class="names">' + person(p) + (p.second ? '<span class="sub">, ' + esc(p.second) + "</span>" : "") + "</span>" + (how ? '<span class="sub block-line">' + how + "</span>" : "") + "</span>" + knowButton(p, p.tie) + "</li>";
 const peopleList = (title, rows) => (rows.length ? '<section class="block"><h2>' + esc(title) + '</h2><ul class="people">' + rows.join("") + "</ul></section>" : "");
 const parentsHead = (on) => section(PARENTS, on, S.fresh ? '<a class="btn primary" href="/sitters">Find a sitter</a>' : "");
-const parentsWait = () => ({ title: PARENTS, html: '<div class="head"><h1>' + PARENTS + '</h1></div><p class="panel">You can invite parents once someone who knows you has approved you.</p>' });
 const PICK = '<p class="sub">Parents you know see your full name.</p>';
 
 /** Where the member may know a parent from, as a tile says it: a grade of the member's own kid, a school, or living near. */
@@ -2861,7 +2866,6 @@ function whyKnow(p) {
 }
 
 async function parentsPage() {
-  if (S.me.by_link) return parentsWait();
   const { known } = await api("people");
   const HOW = { invited: "You invited them", invited_by: "Invited you" };
   return {
@@ -2873,7 +2877,6 @@ async function parentsPage() {
 
 /** Parents who say they know the member, who has not said so back. */
 async function knowYouPage() {
-  if (S.me.by_link) return parentsWait();
   const { says } = await api("classmates");
   try { localStorage.setItem("sbs_says", String(says.length)); } catch { /* private mode */ }
   return {
@@ -2887,7 +2890,6 @@ async function knowYouPage() {
 let allParents = false;
 /** Parents at the member's kids' schools and near them, to say which they know. A new member is asked once, on the way in. */
 async function mayKnowPage() {
-  if (S.me.by_link) return parentsWait();
   const d = await api("may_know", allParents ? { all: true } : {});
   allParents = false;
   // A new member goes on to invitations when there is nobody to choose from.
@@ -2908,7 +2910,6 @@ async function mayKnowPage() {
 }
 
 async function invitationsPage() {
-  if (S.me.by_link) return parentsWait();
   const d = await api("people");
   // Whoever has joined is under You know.
   const pending = d.invited.filter((i) => !i.account_id).map((i) => "<li><span>" + esc(i.name || i.email) + '<span class="sub block-line">' + (i.name ? esc(i.email) + "<br>" : "") + "Invited " + esc(fmtStamp(i.at)) + '</span></span><span class="mark wait">Pending</span></li>');
@@ -3112,7 +3113,7 @@ async function adminPage(tab) {
 function lost(title, say) {
   return {
     title,
-    html: hero("<h1>" + title + '</h1>' + (say ? '<p class="say">' + say + "</p>" : "") + '<a class="btn primary" href="/">' + (S.me ? "Find a sitter" : "Go to the homepage") + "</a>",
+    html: hero("<h1>" + title + '</h1>' + (say ? '<p class="say">' + say + "</p>" : "") + '<a class="btn primary" href="/">' + (S.me ? homeSay() : "Go to the homepage") + "</a>",
       "lost", "The front porch of a house, with its number on the steps."),
   };
 }
@@ -3131,6 +3132,8 @@ async function signOut() {
   go("/", true);
 }
 
+// Home is the search, once there is anyone to find.
+const homeSay = () => (S.me.by_link ? "Home" : "Find a sitter");
 function drawNav() {
   const path = here();
   const signed = !!(S.me && S.me.welcomed && S.me.agreed !== false);
@@ -3141,14 +3144,17 @@ function drawNav() {
   if (!signed) { nav.innerHTML = out ? '<a class="btn" href="/login">Log in</a>' : ""; return; }
   const at = (key) => (path === "/" + key || path.startsWith("/" + key + "/") ? ' aria-current="page"' : "");
   const initial = (S.me.called || S.me.name || S.me.email || "?").trim().charAt(0).toUpperCase();
-  nav.innerHTML = '<a class="top-link wide-only" href="/saved"' + at("saved") + ' aria-label="Saved sitters">' + icon("heart") + "</a>" +
+  // What is only about other families comes once this one is approved.
+  const waits = S.me.by_link;
+  const { [PARENTS]: parents, ...settings } = SECTIONS;
+  nav.innerHTML = (waits ? "" : '<a class="top-link wide-only" href="/saved"' + at("saved") + ' aria-label="Saved sitters">' + icon("heart") + "</a>") +
     [["bookings", "Bookings"], ["messages", "Messages"]].map(([key, label]) => { const n = S.me.unread[key]; return '<a class="top-link" href="/' + key + '"' + at(key) + ' aria-label="' + label + (n ? ", " + n + " new" : "") + '">' + icon(key) +
       (n ? '<span class="count" aria-hidden="true">' + esc(n) + "</span>" : "") + "</a>"; }).join("") +
     '<div class="menu"><button type="button" class="me" id="me" aria-expanded="false" aria-controls="me-list" aria-label="Your account">' + icon("menu") +
     '<span class="face" aria-hidden="true">' + esc(initial) + (BASE ? "" : '<img src="/auth/avatar?of=' + faceKey(S.me.login) + '" alt="" width="36" height="36">') + "</span></button>" +
     '<div class="menu-list" id="me-list" hidden><p class="menu-name">' + esc(S.me.called || S.me.name || S.me.email) + "</p>" +
-    '<a class="narrow-only" href="/saved"' + at("saved") + ">Saved sitters</a>" +
-    Object.entries({ "My students": [["/family"]], ...SECTIONS }).map(([name, pages]) => '<a href="' + pages[0][0] + '"' + (pages.some(([href]) => at(href.slice(1))) ? ' aria-current="page"' : "") + ">" + name + "</a>").join("") +
+    (waits ? '<a href="/sitters"' + at("sitters") + ">Home</a>" : '<a class="narrow-only" href="/saved"' + at("saved") + ">Saved sitters</a>") +
+    Object.entries({ "My students": [["/family"]], ...(waits ? {} : { [PARENTS]: parents }), ...settings }).map(([name, pages]) => '<a href="' + pages[0][0] + '"' + (pages.some(([href]) => at(href.slice(1))) ? ' aria-current="page"' : "") + ">" + name + "</a>").join("") +
     (S.admin ? '<a href="/admin"' + at("admin") + ">Admin</a>" : "") + '<button type="button" id="out">' + (BASE ? "Leave the demo" : "Sign out") + "</button></div></div>";
   const me = $("#me");
   me.addEventListener("click", () => {
@@ -3227,6 +3233,7 @@ async function render(firstLoad) {
     else if (["/", "/login", "/join"].includes(path)) return go("/sitters", true);
     else {
       const hit = ROUTES.map(([re, fn]) => [path.match(re), fn]).find(([m]) => m);
+      if (S.me.by_link && /^\/(parents|saved)(\/|$)/.test(path)) return go("/sitters", true);
       view = hit ? await hit[1](hit[0][1], hit[0][2]) : notFound();
     }
   } catch (x) {

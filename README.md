@@ -35,7 +35,8 @@ sends. Nothing else needs to be installed. The data resets when it stops.
 
 * **Joining** is open to any parent: what brings them and an email. Then a
   page each for their name and home, their kids, the schools and groups
-  families know them from, and the page of a kid who babysits, in one list. They wait, seeing no students, until a member who
+  families know them from, and the page of a kid who babysits, in one list. They wait, seeing no students but able to share a link to their
+  own, until a member who
   knows them invites them, a student's parent confirms them, or the admin
   approves them. That person's name goes on their page.
 * **Names.** Members see each other as Marcus C., with only the schools

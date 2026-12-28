@@ -248,8 +248,12 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   if (!(await page.isChecked('#step input[value="mom"]'))) problems.push(size + ": a parent is asked again what they are");
   await check("sitter-second");
   await open("/sitters");
-  await page.waitForSelector("main h1 >> text=You are on the waitlist");
+  await page.waitForSelector("main h2 >> text=Waiting for approval");
+  if (await page.$(".heart, a[href='/saved'], a[href='/parents']")) problems.push(size + ": someone waiting is offered pages of other families");
   await check("waitlist");
+  await open("/account");
+  await page.waitForSelector("#add-partner");
+  await check("account-waiting");
 
   // A new member goes from their profile to the people they know. Sam is new only once, so the second size skips this.
   await as("sam.patel@example.com");

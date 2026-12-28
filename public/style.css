@@ -179,6 +179,11 @@ select { appearance: none; -webkit-appearance: none; padding-right: 40px; backgr
 .field + .sub, .row + .sub { margin-top: 8px; }
 .sub + .checks, .note + .checks, .suggest ~ .checks .picks + .field, .kid-form .field + .picks { margin-top: 16px; }
 #account .check + #home { margin-top: 24px; }
+.dlg .sub + .field { margin-top: 16px; }
+.note.before { margin: 0 0 16px; }
+.head + .note { margin-bottom: 20px; }
+.people.share .ava { flex: none; }
+.people.share strong { flex: 1; }
 .kid-form { max-width: 560px; }
 .people > li.kid-on { display: block; padding: 16px 0; }
 form .actions { margin-top: 20px; }

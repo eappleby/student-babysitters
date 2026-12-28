@@ -440,7 +440,6 @@ const HANDLE = {
     return {};
   },
   schools: (p) => ({ schools: copy([MIDDLE, ELEMENTARY, HIGH].filter((s) => !p.find || p.find.toLowerCase().split(/\s+/).every((w) => (s.name + " " + s.city).toLowerCase().includes(w)))) }),
-  standing: () => ({ schools: [] }),
   suggest: (p) => ({ suggestions: addressesLike(String(p.text || "")), from: "demo" }),
   classmates: () => {
     const row = (a) => ({ ...personOf(a), second: "", tie: tieOf(a) });

@@ -242,7 +242,7 @@ test("every action refuses a stranger, and one member cannot act on another's th
   const leo = await sitter("Leo");
   const sit = (await w.one("select id from requests where from_id = $1 and to_id = $2 and status = 'accepted' and day > current_date", [await id("priya"), await id("dana")])).id;
   const before = JSON.stringify([(await dana.api("family")).data, (await w.db.query("select * from requests where id = $1", [sit])).rows, (await w.one("select email, status, name from accounts where id = $1", [await id("dana")]))]);
-  for (const a of actions.filter((x) => !["block", "know", "delete_account", "update_account", "sitters", "suggest", "schools", "requests", "talks", "house", "save_house", "save_kids", "save_school", "classmates", "may_know", "mail", "save_mail", "people", "family", "sits", "standing", "sitter", "member", "save", "recommend", "message_parent", "report", "invite", "add_school", "add_partner"].includes(x))) {
+  for (const a of actions.filter((x) => !["block", "know", "delete_account", "update_account", "sitters", "suggest", "schools", "requests", "talks", "house", "save_house", "save_kids", "save_school", "classmates", "may_know", "mail", "save_mail", "people", "family", "sits", "sitter", "member", "save", "recommend", "message_parent", "report", "invite", "add_school", "add_partner"].includes(x))) {
     for (const target of [leo, sit, danaId]) {
       const r = await tomas.api(a, { id: target, sitter_id: a === "send_request" ? "sitr_0000000000000000" : target, accept: true, yes: true, body: "x", day: at(40), start: "12:00", end: "14:00", hours: {}, mode: "off", hire_again: "true", first_name: "X", grade: 9, rate: 1, _by: "dana@example.com" });
       assert.ok(r.status >= 400 || ["unrecommend", "decline_ask"].includes(a), a + " on " + target.slice(0, 4) + " answered " + r.status);
@@ -259,7 +259,7 @@ test("nothing another member is sent carries an email, an address, a distance or
   await w.db.exec("update accounts set address = '1 Secret Way', phone = '555 000 1111', sit_info = '{\"health\": \"Secret peanut\"}' where email <> 'tomas@example.com'");
   const leo = await sitter("Leo");
   const seen = [];
-  for (const [a, b] of [["sitters", { where: "11215" }], ["sitters", {}], ["sitter", { id: leo }], ["member", { id: await id("dana") }], ["requests", {}], ["people", {}], ["sits", {}], ["standing", {}]]) seen.push(JSON.stringify((await tomas.api(a, b)).data));
+  for (const [a, b] of [["sitters", { where: "11215" }], ["sitters", {}], ["sitter", { id: leo }], ["member", { id: await id("dana") }], ["requests", {}], ["people", {}], ["sits", {}]]) seen.push(JSON.stringify((await tomas.api(a, b)).data));
   const q = (await tomas.api("send_request", { sitter_id: leo, day: at(40), start: "12:00", end: "14:00", who: { school: 1 }, address: "Tomas's place" })).data.id;
   seen.push(JSON.stringify((await tomas.api("request", { id: q })).data));
   assert.doesNotMatch(seen.join(), /Secret|555 000|dana@|priya@|travel_miles|"zips"|visible_to/);

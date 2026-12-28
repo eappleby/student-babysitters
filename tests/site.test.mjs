@@ -645,8 +645,8 @@ test("a new school is added with its first parent, and approving it approves nob
   assert.ok(!(await rae.api("schools", { near: "11427" })).data.schools.some((s) => s.id === mine.id));
   assert.equal((await admin.api("admin_decide_school", { id: mine.id, approve: true })).status, 200);
   assert.equal((await rae.get("/auth/me")).data.me.by_link, true, "adding a school approves nobody");
-  const at = (await rae.api("standing")).data.schools[0];
-  assert.deepEqual(at, { id: mine.id, name: "Oak Lane School", pending: false });
+  const at = (await rae.get("/auth/me")).data.me.schools[0];
+  assert.deepEqual([at.id, at.name, at.pending], [mine.id, "Oak Lane School", false]);
   assert.equal((await admin.api("admin_overview")).data.schools.find((s) => s.id === mine.id).by.name, "Rae Brooks");
 });
 
@@ -980,6 +980,9 @@ test("a sitter's link lets someone join and see that sitter alone", async () => 
     ["message_parent", { account_id: await accountId(w, "marcus@example.com"), body: "Hi" }]]) {
     assert.equal((await b.api(action, body)).data.reason, "by_link", action);
   }
+  // Their second parent need not wait, though they can write to fewer addresses a day than a member.
+  for (const n of [1, 2]) assert.equal((await b.api("add_partner", { name: "Noel", email: "noel" + n + "@example.com" })).status, 200);
+  assert.equal((await b.api("add_partner", { name: "Noel", email: "noel3@example.com" })).data.reason, "slow_down");
   const own = (await b.api("save_sitter", { first_name: "Kit", grade: 9, rate: 10, draft: true, step: "name" })).data.id;
   for (const step of ["kind", "kids", "price"]) await b.api("save_sitter", { id: own, step });
   assert.equal((await b.api("save_sitter", { id: own, draft: false, visible_to: "everyone" })).status, 200);

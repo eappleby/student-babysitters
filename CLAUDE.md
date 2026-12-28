@@ -186,7 +186,9 @@ Later that day:
 * After joining, one list of steps with Back on each: About you, Kids (each
   needs a babysitter, babysits, or neither), Schools and groups, such as a
   church or a soccer league, then each babysitter by name with the steps of
-  their page under it. All their pages are published together at the end. One form style
+  their page under it. All their pages are published together by Finish, which
+  goes to Home. While a family waits, Home (`waitPage()`) puts sharing a link
+  first, and pages about other families are left out (ADR 54). One form style
   throughout, and no pop-ups to add a kid (ADR 53). A school or group that is
   not listed can be added, and is theirs at once, marked pending.
 
@@ -202,7 +204,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 53.
+See ADR 8 to ADR 54.
 
 ## Architecture
 
