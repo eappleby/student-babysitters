@@ -65,6 +65,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.waitForSelector(".tile");
   await check("demo-sitters");
   // The buttons over the results only ever narrow them. A Mother's Helper is listed with the rest, and their page asks for a parent at home.
+  if (!(await page.$(".tile >> text=Grace K.'s 9th grader"))) problems.push(size + ": the demo has no family that is not known");
   const everyone = (await page.$$(".tile")).length;
   await page.waitForSelector(".tile >> text=June");
   await page.click(".chip >> text=Babysitter");
@@ -248,12 +249,46 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   if (!(await page.isChecked('#step input[value="mom"]'))) problems.push(size + ": a parent is asked again what they are");
   await check("sitter-second");
   await open("/sitters");
-  await page.waitForSelector("main h2 >> text=Waiting for approval");
-  if (await page.$(".heart, a[href='/saved'], a[href='/parents']")) problems.push(size + ": someone waiting is offered pages of other families");
-  await check("waitlist");
+  // Nobody waits. Families nearby are there from the start, without the names of their students.
+  await page.waitForSelector(".tile a >> text=/^\\S+ \\S\\.'s \\d+(st|nd|rd|th) grader$/");
+  if (await page.$(".heart")) problems.push(size + ": a student who is not known can be saved");
+  await check("sitters-new");
+  await page.click(".tile a >> nth=0");
+  await page.waitForSelector("#ask-known");
+  await check("sitter-limited");
+  if (!/\$18\/hr \+ \$3 per additional kid\s*Ages\s*1 and up/.test(await page.innerText("dl.facts"))) problems.push(size + ": the price and ages read " + await page.innerText("dl.facts"));
+  await page.click("#ask-known [data-know]");
+  await page.waitForSelector("#ask-known >> text=We asked");
+  await check("sitter-limited-asked");
+  await page.click("#msg");
+  await page.waitForSelector("dialog[open] textarea");
+  await check("sitter-limited-message");
+  await page.keyboard.press("Escape");
+  // Asking without knowing them.
+  const strange = page.url();
+  await page.click("#ask");
+  await page.waitForSelector("dialog[open] #bill");
+  await page.fill("dialog [name=day]", new Date(Date.now() + 12 * 864e5).toISOString().slice(0, 10));
+  await page.selectOption("dialog [name=start]", "18:00");
+  await page.selectOption("dialog [name=end]", "21:00");
+  await page.click('#ask-kids [data-by="1"]:not([disabled]) >> nth=0');
+  await page.click("dialog label:has(input[name=animals][value=no])");
+  await check("sitter-limited-ask");
+  await page.fill("dialog textarea[name=note]", "We moved here in May and would like to meet you first.");
+  await check("sitter-limited-request");
+  await page.click("dialog button[type=submit]");
+  await page.waitForURL(/\/bookings\/rqst_/);
+  await page.waitForSelector(".status");
+  await check("stranger-asked");
+  const strangers = page.url();
+  if (/Leo/.test(await page.innerText("main"))) problems.push(size + ": a student's name is on a request before it is accepted");
+  await open(new URL(strange).pathname);
+  await page.waitForSelector("a >> text=Open your request");
+  await page.click("#ask-known [data-know]");
+  await page.waitForSelector("#ask-known >> text=If they know");
   await open("/account");
   await page.waitForSelector("#add-partner");
-  await check("account-waiting");
+  await check("account-new");
 
   // A new member goes from their profile to the people they know. Sam is new only once, so the second size skips this.
   await as("sam.patel@example.com");
@@ -617,6 +652,9 @@ for (const [size, viewport] of Object.entries(SIZES)) {
 
   // Dana hires and has two sitters, so she can look at one at a time.
   await as("dana@example.com");
+  await open(new URL(strangers).pathname);
+  await page.waitForSelector("#yes, .status");
+  await check("stranger-to-answer");
   await open("/bookings");
   await page.waitForSelector("[data-view]");
   await page.click("[data-view] >> text=Leo");
@@ -679,6 +717,19 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.fill("dialog input[name=city]", "Buffalo");
   await page.click("dialog button[type=submit]");
   await page.waitForSelector("#pane-schools td >> text=Buffalo");
+  // One place added twice becomes one.
+  const twin = size + " Academy";
+  await page.click("#pane-schools tr:has-text('" + twin + "') [data-merge-school]");
+  await page.waitForSelector("dialog[open] select[name=into]");
+  await page.selectOption("dialog select[name=into]", { label: "Harbor Hill School, Brooklyn, NY" });
+  await check("admin-school-merge");
+  await page.click("dialog button[type=submit]");
+  await page.waitForSelector("#pane-schools tr:has-text('" + twin + "')", { state: "detached" });
+  await page.click("#pane-schools tr:has-text('" + size + " Soccer League') [data-remove-school]");
+  await page.waitForSelector("dialog[open]");
+  await check("admin-school-remove");
+  await page.click("dialog button[type=submit]");
+  await page.waitForSelector("#pane-schools tr:has-text('" + size + " Soccer League')", { state: "detached" });
   // Search, filter and sort, and a filter that outlasts a button.
   await page.click("#tab-people");
   const names = () => page.$$eval("#pane-people tbody th", (all) => all.map((x) => x.textContent.trim()));

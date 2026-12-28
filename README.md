@@ -35,14 +35,12 @@ sends. Nothing else needs to be installed. The data resets when it stops.
 
 * **Joining** is open to any parent: what brings them and an email. Then a
   page each for their name and home, their kids, the schools and groups
-  families know them from, and the page of a kid who babysits, in one list. They wait, seeing no students but able to share a link to their
-  own, until a member who
-  knows them invites them, a student's parent confirms them, or the admin
-  approves them. That person's name goes on their page.
+  families know them from, and the page of a kid who babysits, in one list. Nobody waits to be let in.
 * **Names.** Members see each other as Marcus C., with only the schools
-  they share, until one invites, approves or asks the other, or a request
+  they share, until one invites or asks the other, or a request
   is accepted.
-* **Invitations.** An approved member can send 100 a day.
+* **Invitations.** 100 a day, or 10 until a family already known here says it
+  knows the member.
 * **Logging in** is a link or a code sent by email. There are no passwords,
   and the page says the same thing to every address.
 * **Sitters.** A parent adds a page for each student of theirs who
@@ -51,8 +49,11 @@ sends. Nothing else needs to be installed. The data resets when it stops.
   preschoolers, 5 to 7, 8 and up) and training, with dates:
   a babysitting course, CPR, first aid, epinephrine, or any other by name. A sitter is on their own, with an adult at home, or comes with
   their parent. The parent can pause the page.
-* **Who sees a sitter.** The parent chooses: every member, parents at
-  their schools and parents they know, or only parents they know.
+* **Who sees a sitter.** The whole page is for families the parent says they know, families
+  those parents know, and whoever has the student's link. Others see a grade, kind, price, rough
+  distance and the parent's first name and last initial, with no name for the
+  student. The parent chooses who those are: every family nearby, families at
+  their schools or groups, or nobody.
 * **Adding a sitter** goes a step at a time with picture buttons. After
   the name, kind, kids and price, steps can be skipped, and the page stays a draft until it is published.
 * **Calendar.** Bookings has a calendar of every sit, hired for or by a student
@@ -68,6 +69,10 @@ sends. Nothing else needs to be installed. The data resets when it stops.
   each with the total price, how often they have sat here, what another
   parent wrote and the hours they are free that day. Filters
   narrow the tiles after that.
+* **Asking with no connection.** A family that sees the short page can still ask
+  for a date. The sitter's parent comes along the first time, unless they chose
+  otherwise or take no such requests, and sees the family's name, town and
+  shared schools before answering. The student's name is given once accepted.
 * **Asking.** On a sitter's page a parent picks a free date and hours and
   the kids by age, sees the total, and sends a request with a message,
   whether an adult will be home, and any animals. The sitter's parent
@@ -80,9 +85,8 @@ sends. Nothing else needs to be installed. The data resets when it stops.
 * **Messages** are one conversation with each family, with links to the
   bookings between them. A parent can write without asking for a date.
 * **A link to share.** Each sitter has one. Someone new makes an account
-  and lands on that sitter's page. The student's parent confirms or
-  declines each one. Until then they see no other sitters, and a request
-  from them cannot be accepted. Pausing the sitter's page stops the link.
+  and lands on that sitter's page. The student's parent is asked
+  whether they know each one. Pausing the sitter's page stops the link.
 * **Referrals.** Parents write one under their own name, and a sitter's
   parent can ask people they know, or anyone by email. After the
   day, the parent who hired says privately whether they would hire again.
@@ -94,11 +98,10 @@ sends. Nothing else needs to be installed. The data resets when it stops.
   member's picture, from Gravatar when they have one, which opens their
   menu.
 * **Schools** are offered as they are typed, the ones nearby first. One that is
-  not listed can be added. It is on their profile at once, marked pending,
-  and offered to others when the admin approves it.
-* **Admin** comes in tabs: waitlist, schools, people and reports. Each is a
-  table to search, filter and sort. School details can be corrected there. Approve schools, read reports, hide a sitter, suspend an
-  account, approve people waiting.
+  not listed can be added. It counts at once, and is offered to others.
+* **Admin** comes in tabs: schools, people and reports. Each is a
+  table to search, filter and sort. Correct, merge or remove a school, read reports, hide a
+  sitter, suspend an account.
 
 ## Setup
 
@@ -159,7 +162,7 @@ so it is never copied by hand. The two access tokens stay on this computer.
 
 Sign in with the address in `SUPERADMIN_EMAILS`. Under Admin, add your
 school. Then invite the first families under
-Parents you know, or approve them as they join. Before any email is
+Parents you know, or let them join. Before any email is
 set up, `npm run live link you@example.com` prints a link that signs you in.
 
 ### Connecting the domain
@@ -254,7 +257,6 @@ Run `npm run live prune` after a push that fixes something, and
   the member) and Invitations.
 * **Parent to parent, nearby** is what the site says of itself. A school is a
   way to recognize a family, not what a sitter has to share with you.
-* **A school at a time.** Admin, Waitlist approves everyone at a school.
 * **House info.** Emergency contacts, wifi, allergies, bedtime
   and anything else, written once and shown with every booking. The
   sitter's parent can share it with the student.

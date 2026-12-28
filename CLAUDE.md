@@ -66,7 +66,7 @@ others, on the profile, in the sitter form and when sharing a link, so do not br
 * No school accounts, no default rates or modifiers, nothing for a PTA or
   class parents, no school directory check, no renewing of membership.
 * No identity or background checks. Never write verified, vetted or safe.
-  Say who approved someone. See ADR 16.
+  See ADR 16 and ADR 55.
 * The school is not a hard boundary. Anyone can contact anyone, with
   filters by school. He dropped the district on 2026-12-25.
 * WCAG AA, the OWASP Top 10, Apple's and Google's mobile guidance.
@@ -172,13 +172,18 @@ Later that day:
   that is set up.
 * Managing the live site from the command line, with one file to edit, and
   a push to GitHub that deploys it.
+* Prices read $18/hr + $3 per additional kid. Ages in a row are one range,
+  such as 1 and up (`agesSay()`). Cut words wherever they are not needed.
 * No period after the homepage's line or "Leo's mom, Dana, answers messages".
 
-* The student's parent confirms each parent who joins from a link.
+* The student's parent is asked whether they know each parent who joins from a link.
+* Safe but also useful (ADR 56): families one degree away see the whole page,
+  and any other may ask, with the student's parent along the first time
+  unless that parent chose otherwise.
 * Anyone may join, from a Join button in the hero, saying whether they need
   a sitter or have a student who babysits.
-  They wait until someone who knows them invites or confirms them, or the
-  admin approves them. Schools have no leads (ADR 44). A Log in button at the top right, which says the same thing to
+  There is no waitlist (ADR 55): what a family sees of another goes by who
+  says they know whom. Schools have no leads (ADR 44). A Log in button at the top right, which says the same thing to
   every address.
 
 * Turnstile on Join and Log in, the two forms that send an email or write
@@ -187,10 +192,9 @@ Later that day:
   needs a babysitter, babysits, or neither), Schools and groups, such as a
   church or a soccer league, then each babysitter by name with the steps of
   their page under it. All their pages are published together by Finish, which
-  goes to Home. While a family waits, Home (`waitPage()`) puts sharing a link
-  first, and pages about other families are left out (ADR 54). One form style
+  goes on to the parents they may know (`doneJoining()`). One form style
   throughout, and no pop-ups to add a kid (ADR 53). A school or group that is
-  not listed can be added, and is theirs at once, marked pending.
+  not listed can be added, and counts at once. He corrects, merges or removes it after.
 
 * A privacy policy and terms, with On The Vine Media, LLC as the company,
   clear that the site is for parents and other adults 18 and over
@@ -204,7 +208,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 54.
+See ADR 8 to ADR 56.
 
 ## Architecture
 
@@ -298,33 +302,25 @@ has a case for each rule. Add a case with any new rule.
 * The first sign in of an invited address makes the account and ties every
   invitation sent to it. `sbs_invited_by()` lists those inviters whose own
   account is still active.
-* `accounts.by_link` means not approved yet, for an account made from the
-  Join page (`join_requests`) or a sitter's link, `/s/<token>`. It ends
-  when a member invites the address, a sitter's approved parent confirms it (`sbs_confirm()`), or the admin
-  approves it. `sbs_guest()` holds it to the sitters whose links it opened. Any new action that reaches past
-  one sitter must check `sbs_guest()`. No request from one is accepted
-  before that. `sbs_joined()` is who waits to be confirmed. See ADR 14 and
-  ADR 16.
-* An unapproved parent may publish a sitter and share the link, and
-  `sbs_sees()` shows that page to nobody else. Confirming a family from
-  there sets `link_visits.confirmed_at`, which counts for that sitter
-  alone, so strangers cannot let each other in.
+* `accounts.newcomer` means no family already known here has said they know
+  this one. `sbs_newcomer()` reads it and `sbs_say_known()` ends it. It holds
+  back whole names and lowers daily limits, and opens or closes no page. `sbs_joined()` is the
+  newcomers who came by a sitter's link, `/s/<token>`, whom its parent is asked
+  about (`sbs_confirm()`, the same as saying one knows them). See ADR 55.
 * A school has a ZIP code and its middle as a point, set in the API by
   `zipPoint()`, never by a page. `sbs_schools_near()` gives those within
   twenty miles, and `sbs_schools()` with `find` any by name.
   `sbs_school_key()` makes PS 107 and P.S. 107 the same name, for that and
-  for `sbs_school_named()`, which adds one. A `pending`
-  one is in nobody's list, is shown only to those
-  who have it (`sbs_own_schools()`, not `sbs_family_schools()`), until the admin approves it. `sbs_admin_edit_school()` corrects
-  either kind. See ADR 17. `schools.kind` tells a school from a group, and
+  for `sbs_school_named()`, which adds one. It counts at once.
+  `sbs_admin_edit_school()`, `sbs_admin_merge_school()` and
+  `sbs_admin_remove_school()` tidy up after. See ADR 17 and ADR 55. `schools.kind` tells a school from a group, and
   `sbs_family_schools(p_me, id)` gives a group only to someone in it.
   `WELCOME` in `app.js` is the steps after joining, and `S.joining` is on
   at any address under `/welcome`. `signUpList()` is the whole list, with
   `/welcome/student` for the babysitter's part, which `sitterFormPage()` draws
   as it does under `/family`. `babysits` in `accounts.kids` is who babysits. See ADR 53.
-* An approved member may send 100 invitations a day. Only the admin sees who
-  waits.
-* Whether a name is whole is `sbs_full_name()`: to an approved member, unless
+* A member may send 100 invitations a day, a newcomer 10.
+* Whether a name is whole is `sbs_full_name()`: to anyone not a newcomer, unless
   the other has `accounts.initial_only`, and always once the two have to do
   with each other (`sbs_open_to()`, which still decides schools). In tests the
   sample families hold theirs back (`makeWorld({ initials })`). `sbs_may_know()`
@@ -340,16 +336,23 @@ has a case for each rule. Add a case with any new rule.
 * Inviting an address that is already a member makes no invitation. It adds
   that member to the inviter's private `connections`, so nobody can put
   their name on a stranger's page.
-* `sbs_sees()` decides whether a sitter is visible: always to their own
+* `sbs_sees()` decides who gets a sitter's whole page: always to their own
   parent, to others only while not a draft, not paused, not hidden by the admin, not yet
-  past 12th grade, the parent's account is active, and the viewer is
-  among those the parent chose in `visible_to`: every member (a new page
-  starts at school), parents at
-  the family's schools plus parents they know, or only parents they know.
-  Knowing is read from the sitter's parent's side (invited either way, in
-  the parent's own `connections`, the sitter's own link, or a request that
-  is waiting or was accepted), so nobody lets themselves in. Every function that touches a
-  sitter goes through it. Only the parent is told the setting. See ADR 9.
+  past 12th grade, the parent's account is active, and the sitter's
+  parent knows the viewer. That is read from the parent's side alone
+  (`sbs_trusts()`: invited by them, in their own `connections`, or a booking
+  that happened), or through a parent they know who knows the viewer
+  (`sbs_mutual()`, ADR 56), or it is the sitter's link, a referral asked for, or an open
+  request, so nobody lets themselves in. `sbs_lists()` decides who else gets
+  the limited one, `sbs_brief()`, by `visible_to`. `sbs_shown()` picks between
+  them. Anything new about a sitter goes in `sbs_card()` and stays out of
+  `sbs_brief()`. Every function that touches a
+  sitter goes through it.
+* A family that gets only the limited page may still ask, unless
+  `sitters.strangers` is `none` (ADR 56). The request has `stranger`, and
+  `with_adult` when the parent comes along. Until it is accepted the asker is
+  told the student as `sbs_called()` has it, Dana R.'s 10th grader, in every
+  answer and email, and never that a time is taken. Only the parent is told the setting. See ADR 9.
 * Nobody's email appears in anything a member receives. A phone number
   appears only to the other parent of a request, and only once accepted.
 * A request and its messages are readable by its two parents alone. Only

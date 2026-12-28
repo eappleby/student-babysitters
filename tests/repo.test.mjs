@@ -48,8 +48,8 @@ test("every action is used by a page, and every refusal has words", () => {
   assert.deepEqual(actions.filter((a) => !read("public/app.js").includes('"' + a + '"')), [], "no page asks for these");
   const said = keysAfter(api, "const SAY = ");
   const refused = [...new Set([...migrations.matchAll(/sbs_no\('(\w+)'\)/g)].map((m) => m[1]))];
-  // These are answered by functions/auth, which has its own words.
-  const elsewhere = ["not_invited", "suspended", "role"];
+  // These are answered by functions/auth, which has its own words. The last ones are in old migrations alone.
+  const elsewhere = ["not_invited", "suspended", "role", "by_link", "unconfirmed"];
   assert.deepEqual(refused.filter((r) => !said.includes(r) && !elsewhere.includes(r)), [], "no words for these");
 });
 

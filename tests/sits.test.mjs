@@ -258,8 +258,8 @@ test("each email says when, and what is asked", async () => {
   for (const kind of ["invite", "partner"]) assert.match(text({ kind }), /\/login#email=p%2B1%40example\.com"/, kind + " fills in the address");
   assert.match(text({ kind: "referral", joins: true }), /refer#email=/);
   assert.doesNotMatch(text({ kind: "referral" }), /#email/);
-  const sum = plain({ kind: "digest", period: "weekly", new: { waiting: 1, booked: 2, reports: 0 }, open: { waiting: 3 }, who: [{ name: "Nina <b>New", school: null }] });
-  for (const says of ["The past week", "Joined the waitlist: 1\nBookings accepted: 2\n", "Nina bNew: No school yet", "Parents to approve: 3", "Email settings"]) assert.ok(sum.includes(says), says);
+  const sum = plain({ kind: "digest", period: "weekly", new: { members: 1, booked: 2, reports: 0 }, open: { reports: 3 }, who: [{ name: "Nina <b>New", school: null }] });
+  for (const says of ["The past week", "New members: 1\nBookings accepted: 2\n", "Nina bNew: No school yet", "Reports to read: 3", "Email settings"]) assert.ok(sum.includes(says), says);
 });
 
 test("a request for several dates is answered though the first has passed or is taken", async () => {
@@ -534,27 +534,6 @@ test("kids are saved once, counted by age on the day, and named only once a sit 
   assert.equal((await seen(dana)).sit.house.kids, "");
 });
 
-test("the admin lets in the families of a school together", async () => {
-  const w = await makeWorld();
-  const maple = (await w.one("select id from schools where name = 'Maple Street School'")).id;
-  const ids = [];
-  for (const n of ["one", "two", "three"]) {
-    await w.db.query("insert into accounts (email, name, by_link, welcomed_at) values ($1, $2, true, now())", [n + "@example.com", "Parent " + n]);
-    ids.push((await w.one("select id from accounts where email = $1", [n + "@example.com"])).id);
-    await w.db.query("insert into account_schools (account_id, school_id) values ($1, $2)", [ids.at(-1), maple]);
-  }
-  const admin = w.browser();
-  await admin.signIn(ADMIN_EMAIL);
-  const waiting = async () => (await admin.api("admin_overview")).data.waiting.filter((x) => x.school_ids.includes(maple)).length;
-  const before = await waiting();
-  assert.ok(before >= 3);
-  const sent = w.outbox.length;
-  assert.equal((await admin.api("admin_approve", { ids: ids.slice(0, 2).concat(ids[0], "nobody") })).data.approved, 2);
-  assert.equal(await waiting(), before - 2);
-  assert.deepEqual(w.outbox.slice(sent).map((m) => m.to).sort(), ["one@example.com", "two@example.com"]);
-  assert.equal((await admin.api("admin_approve", { ids: ids.slice(0, 2) })).status, 404, "once each");
-});
-
 test("families are connected by what both of them say, or by a grade, seen from the reader's side", async () => {
   const { w, dana, priya, marcus, hannah, leah, leo, ok } = await scene();
   await w.db.exec("delete from invitations; delete from connections; delete from requests");
@@ -562,7 +541,7 @@ test("families are connected by what both of them say, or by a grade, seen from 
   const id = Object.fromEntries(await Promise.all(["dana", "priya", "marcus", "hannah", "leah"].map(async (n) => [n, await idOf(n)])));
   const tie = async (b, other) => (await ok(b, "member", { id: id[other] })).member.tie;
   const know = (b, other, on = true) => ok(b, "know", { id: id[other], on });
-  assert.deepEqual(await tie(priya, "dana"), { known: false, tapped: false, class: [], parents: null });
+  assert.deepEqual(await tie(priya, "dana"), { known: false, tapped: false, class: [], parents: null, mutual: 0 });
 
   // One side's word changes only what that side sees.
   await know(priya, "leah");
@@ -597,6 +576,8 @@ test("families are connected by what both of them say, or by a grade, seen from 
 
   // A request tells the sitter's parent that they are said to be known, and not the one asking.
   await know(priya, "dana");
+  // Dana sent her Leo's link.
+  await w.db.query("insert into link_visits (sitter_id, email, account_id) values ($1, 'priya@example.com', $2)", [leo, id.priya]);
   const { id: sit } = await ok(priya, "send_request", { sitter_id: leo, day: saturday(), start: "12:00", end: "15:00", who: { school: 1 } });
   assert.deepEqual([(await ok(dana, "request", { id: sit })).request.tie.says, (await ok(dana, "request", { id: sit })).request.tie.known], [true, false]);
   assert.equal((await ok(priya, "request", { id: sit })).request.tie.says, false);
@@ -628,7 +609,7 @@ test("families are connected by what both of them say, or by a grade, seen from 
 
 test("being let in by the admin is not knowing them", async () => {
   const w = await makeWorld();
-  await w.db.query("insert into accounts (email, name, by_link, welcomed_at) values ('new.one@example.com', 'New One', true, now())");
+  await w.db.query("insert into accounts (email, name, newcomer, welcomed_at) values ('new.one@example.com', 'New One', true, now())");
   const { id } = await w.one("select id from accounts where email = 'new.one@example.com'");
   const admin = w.browser();
   await admin.signIn(ADMIN_EMAIL);
@@ -707,7 +688,7 @@ test("every tile can say about how far away the sitter is, and a new page is see
 });
 
 test("a member is asked which parents at their schools and near them they know, by whole name unless one holds theirs back", async () => {
-  const { w, dana, hannah, marcus, ok, no } = await scene();
+  const { w, dana, hannah, marcus, ok } = await scene();
   await w.db.exec("update accounts set initial_only = false");
   const id = async (n) => (await w.one("select id from accounts where email = $1", [n + "@example.com"])).id;
   // Someone a few doors away with no school, and someone in Buffalo.
@@ -733,9 +714,9 @@ test("a member is asked which parents at their schools and near them they know, 
   assert.match((await list()).find((p) => p.id === other.id).name, /^\S+ \S\.$/);
   assert.match((await ok(hannah, "member", { id: other.id })).member.name, /^\S+ \S\.$/);
   if (them) { await ok(them, "update_account", { name: other.name, initial_only: false }); assert.equal((await list()).find((p) => p.id === other.id).name, other.name); }
-  // Someone on the waitlist gets no list and no whole names.
-  await w.db.query("update accounts set by_link = true where id = $1", [await id("marcus")]);
-  await no(marcus, "may_know", {}, "by_link");
+  // Someone new, whom nobody has said they know, gets the list with last initials.
+  await w.db.query("update accounts set newcomer = true where id = $1", [await id("marcus")]);
+  assert.ok((await ok(marcus, "may_know")).people.every((p) => /^\S+ \S\.$/.test(p.name)));
   assert.equal((await w.one("select sbs_named($1, $2) n", [await id("marcus"), await id("near")])).n, "Nell N.");
 });
 
@@ -823,7 +804,7 @@ test("each member chooses their emails, and a summary goes out once, when there 
   assert.deepEqual(await due("2099-06-01T14:00:00Z"), [], "not before the morning");
   assert.deepEqual(await due("2099-06-01T15:00:00Z"), ["monthly", "weekly"], "a Monday the first, with nothing new for a daily one");
   assert.deepEqual(await due("2099-06-01T15:10:00Z"), [], "once");
-  await w.db.query("update accounts set welcomed_at = '2099-06-02T10:00:00Z', by_link = true, status = 'active' where email = 'tomas@example.com'");
+  await w.db.query("update accounts set welcomed_at = '2099-06-02T10:00:00Z', newcomer = true, status = 'active' where email = 'tomas@example.com'");
   assert.deepEqual(await due("2099-06-02T15:00:00Z"), ["daily"]);
   await w.db.query("update accounts set digest = '{}' where email = $1", [ADMIN_EMAIL]);
   assert.deepEqual(await due("2099-06-08T15:00:00Z"), []);

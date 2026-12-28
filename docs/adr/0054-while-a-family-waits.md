@@ -2,7 +2,7 @@
 
 Date: 2026-12-27
 
-Status: accepted by Evan. How families get approved is still open.
+Status: accepted by Evan, and replaced the same day by ADR 55. Skip for now, Finish and the second parent stand.
 
 ## Context
 

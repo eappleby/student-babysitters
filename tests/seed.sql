@@ -83,8 +83,8 @@ begin
   update sitters set training_on = '{"cpr": "2026-05-16", "course": "2025-06-28"}', training_other = '[{"name": "Water safety", "on": "2026-06-20"}]' where id = leo;
   insert into referral_asks (sitter_id, email, account_id) values (nora, 'priya@example.com', priya);
   update sitters set visible_to = 'everyone';
-  -- Dana approves people from Maple Street. Rita joined from the homepage and waits.
-  insert into accounts (email, name, role, zip, address, by_link, welcomed_at, created_at) values ('rita@example.com', 'Rita Gomez', 'family', '11215', '11215', true, now(), now() - interval '1 day');
+  -- Rita joined from the homepage, and nobody has said they know her.
+  insert into accounts (email, name, role, zip, address, newcomer, welcomed_at, created_at) values ('rita@example.com', 'Rita Gomez', 'family', '11215', '11215', true, now(), now() - interval '1 day');
   insert into account_schools (account_id, school_id) select id, maple from accounts where email = 'rita@example.com';
   -- Dates that differ from the ordinary week.
   insert into sitter_days (sitter_id, day, off) values (leo, current_date + 10, true), (leo, current_date + 11, true), (nora, current_date + 6, true);
@@ -141,7 +141,7 @@ begin
 
   -- One far away, and one Tomas added that nobody has looked at.
   insert into schools (name, city, state, zip, lat, lng) values ('Lakeside School', 'Buffalo', 'NY', '14203', 42.861, -78.869);
-  insert into schools (name, city, state, zip, lat, lng, pending, added_by) values ('Parkside Elementary', 'Brooklyn', 'NY', '11225', 40.663, -73.955, true, tomas);
+  insert into schools (name, city, state, zip, lat, lng, added_by) values ('Parkside Elementary', 'Brooklyn', 'NY', '11225', 40.663, -73.955, tomas);
   insert into account_schools (account_id, school_id) select tomas, id from schools where name = 'Parkside Elementary';
   insert into reports (reporter_id, sitter_id, reason, created_at) values
     (hannah, eli, 'The page says CPR trained, but his dad told me the class is next month.', now() - interval '6 hours');

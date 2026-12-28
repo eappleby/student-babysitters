@@ -43,6 +43,12 @@ test("the demo's answers have the shape of the real ones", async () => {
 
   const [s, t] = [(await real("sitter", { id: quoted(all).id })).sitter, (await fake("sitter", { id: quoted(some).id })).sitter];
   same("a sitter", s, t);
+  const other = w.browser();
+  await other.signIn("tomas@example.com");
+  const unknown = (await other.api("sitters", { where: "11215" })).data;
+  const limited = (x) => x.sitters.find((y) => y.limited);
+  same("a tile of a family not known", limited(unknown), limited(some));
+  same("a page of a family not known", (await other.api("sitter", { id: limited(unknown).id })).data.sitter, (await fake("sitter", { id: limited(some).id })).sitter);
   same("a calendar day", s.calendar[0], t.calendar[0]);
   same("a referral", s.recommendations[0], t.recommendations[0]);
 

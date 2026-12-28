@@ -63,6 +63,7 @@ adult("Hannah", "Hannah Cole", 90, [ELEMENTARY, HIGH], "Alex");
 adult("Joan", "Joan Whitaker", 75, [HIGH], "Hannah");
 adult("Wei", "Wei Zhang", 14, [MIDDLE, HIGH], "Priya");
 people.Joan.initial = true;
+adult("Grace", "Grace Kim", 9, [HIGH], "Joan");
 const ME = people.Alex;
 const KNOWN = new Set([people.Priya.id, people.Hannah.id]);
 // How many parents at Alex's schools know each family, and the grades their kids are in at each school.
@@ -71,7 +72,9 @@ const PARENTS = { Priya: [ELEMENTARY, 12], Leah: [MIDDLE, 10], Marcus: [MIDDLE, 
 const SAYS = ["Tomas"];
 const GRADES = { Alex: { [ELEMENTARY.id]: [2], [MIDDLE.id]: [8] }, Priya: { [ELEMENTARY.id]: [2] }, Hannah: { [ELEMENTARY.id]: [1] }, Tomas: { [MIDDLE.id]: [7, 8] }, Wei: { [MIDDLE.id]: [8] }, Marcus: { [MIDDLE.id]: [6] } };
 const keyOf = (a) => Object.keys(people).find((k) => people[k] === a);
-const tieOf = (a) => ({ known: KNOWN.has(a.id), tapped: KNOWN.has(a.id), parents: PARENTS[keyOf(a)] ? { school: PARENTS[keyOf(a)][0].name, count: PARENTS[keyOf(a)][1] } : null,
+// Parents known to both Alex and them.
+const IN_COMMON = { Joan: 1, Wei: 2 };
+const tieOf = (a) => ({ mutual: IN_COMMON[keyOf(a)] || 0, known: KNOWN.has(a.id), tapped: KNOWN.has(a.id), parents: PARENTS[keyOf(a)] ? { school: PARENTS[keyOf(a)][0].name, count: PARENTS[keyOf(a)][1] } : null,
   class: a === ME ? [] : ME.schools.flatMap((s) => ((GRADES[keyOf(a)] || {})[s.id] || []).filter((g) => (GRADES.Alex[s.id] || []).includes(g)).map((grade) => ({ school_id: s.id, school: s.name, grade }))) });
 // Where Alex may know a family from.
 const whyOf = (a) => {
@@ -85,18 +88,18 @@ const openTo = (a) => a === ME || KNOWN.has(a.id) || requests.some((r) => (r.fro
 // As on the site, a member sees whole names, but for a parent who shows a last initial until the two have something to do with each other.
 const nameOf = (a) => (openTo(a) || !a.initial ? a.name : a.name.replace(/^(\S+).*\s(\S)\S*$/, "$1 $2."));
 const schoolsOf = (a) => a.schools.filter((x) => openTo(a) || ME.schools.includes(x));
-const personOf = (a) => ({ id: a.id, name: nameOf(a), by_link: false });
+const personOf = (a) => ({ id: a.id, name: nameOf(a), newcomer: false });
 const byId = (key) => Object.values(people).find((a) => a.id === key);
 
 let stopped = false;
-const me = { zip: "10000", new_year: false, role: "family", email: "alex@example.com", phone: ME.phone, start: null, mail_off: [], digest: ["daily"], initial_only: false, address: HOME, home: { street: "24 Cedar Lane", apt: "", city: "Fairview", state: "NY", zip: "10000" }, by_link: false, located: true, welcomed: true, owner: true, agreed: true, with: "", partner: null, kids: [] };
+const me = { zip: "10000", new_year: false, role: "family", email: "alex@example.com", phone: ME.phone, start: null, mail_off: [], digest: ["daily"], initial_only: false, address: HOME, home: { street: "24 Cedar Lane", apt: "", city: "Fairview", state: "NY", zip: "10000" }, newcomer: false, located: true, welcomed: true, owner: true, agreed: true, with: "", partner: null, kids: [] };
 const blocked = new Set();
 // The house info Alex keeps, and what other families do.
 let house = { contact: "Ruth next door, 555 555 0150", wifi: "Cedar Guest", wifi_password: "pancakes", health: "Sam is allergic to peanuts. The epinephrine pen is on top of the fridge.", routine: "Pasta at 6. Teeth, two books, lights out at 8.", other: "" };
 const monthsOld = (k, day) => (Number(day.slice(0, 4)) - Number(k.born.slice(0, 4))) * 12 + Number(day.slice(5, 7)) - Number(k.born.slice(5, 7));
 const groupOf = (k, day) => { const m = monthsOld(k, day); return m < 12 ? "infant" : m < 36 ? "toddler" : m < 60 ? "preschool" : m < 96 ? "school" : "older"; };
 const bornAgo = (months) => { const d = new Date(); return ymd(new Date(d.getFullYear(), d.getMonth() - months, 1)).slice(0, 7); };
-const goes = (s) => ({ id: s.id, name: s.name, city: s.city, kind: s.kind, pending: false });
+const goes = (s) => ({ id: s.id, name: s.name, city: s.city, kind: s.kind });
 me.kids.push({ id: id("kidd", "Maya"), name: "Maya", born: bornAgo(163), usual: false, school: goes(MIDDLE), grade: 8 }, { id: id("kidd", "Sam"), name: "Sam", born: bornAgo(88), usual: true, school: goes(ELEMENTARY), grade: 2 }, { id: id("kidd", "Nico"), name: "Nico", born: bornAgo(52), usual: true, school: null, grade: null });
 // The schools Alex is known at: the kids', and any added beside them.
 const others = new Set();
@@ -105,14 +108,14 @@ function kidSchools() {
   GRADES.Alex = Object.fromEntries(at.map((s) => [s.id, me.kids.filter((k) => k.school && k.school.id === s.id && k.grade !== null).map((k) => k.grade)]));
   ME.schools = at.concat([ELEMENTARY, MIDDLE, HIGH].filter((s) => others.has(s.id) && !at.includes(s)));
 }
-const mySchools = () => copy(ME.schools.map((x) => ({ ...x, pending: false, by_kid: !!GRADES.Alex[x.id], grades: GRADES.Alex[x.id] || [] })));
+const mySchools = () => copy(ME.schools.map((x) => ({ ...x, by_kid: !!GRADES.Alex[x.id], grades: GRADES.Alex[x.id] || [] })));
 const kidsSay = (r) => me.kids.filter((k) => r.who[groupOf(k, r.day)]).map((k) => { const m = monthsOld(k, r.day); return k.name + ", " + (m < 24 ? m + " months" : Math.floor(m / 12)); }).join("\n");
 const THEIRS = { kids: "Sam, 6", contact: "Grandma Jo, 555 555 0163", wifi: "Orchard Guest", wifi_password: "marmalade", health: "", routine: "A snack at 4 is fine.", other: "Our cat hides. That is normal." };
 
 const week = (school, friday, weekend) => ({ 0: weekend, 1: school, 2: school, 3: school, 4: school, 5: friday, 6: weekend });
 const ALL_STEPS = ["name", "kind", "kids", "price", "area", "hours", "training", "about", "seen"];
 const BLANK = { pronouns: "", avatar: "bear", color: "sky", parent_is: "parent", rate: null, rate_extra: 0, ages: [], max_kids: 2, max_hours: 4, training: [], training_on: {}, training_other: [],
-  helps: [], skills: "", needs_ride: false, about: "", hours: {}, days: [], travel_miles: 1, zips: [], visible_to: "everyone", paused: false, hidden: false, draft: false, steps: ALL_STEPS, sits: 0, families: 0, repeat: 0, recs: [] };
+  helps: [], skills: "", needs_ride: false, about: "", hours: {}, days: [], travel_miles: 1, zips: [], visible_to: "everyone", strangers: "with_adult", paused: false, hidden: false, draft: false, steps: ALL_STEPS, sits: 0, families: 0, repeat: 0, recs: [] };
 const rec = (author, relation, days, note) => ({ id: id("reco"), author: people[author], relation, note, at: ago(days) });
 const sitters = [
   { first_name: "Nora", parent: people.Leah, parent_is: "mom", pronouns: "she", grade: 11, level: "sitter", avatar: "rabbit", color: "butter", rate: 20, rate_extra: 4, max_kids: 3, max_hours: 8,
@@ -137,6 +140,9 @@ const sitters = [
   { first_name: "June", parent: people.Wei, parent_is: "mom", pronouns: "", grade: 7, level: "helper", avatar: "penguin", color: "aqua", rate: 9, rate_extra: 1, max_kids: 2, max_hours: 3, needs_ride: true,
     ages: ["preschool", "school"], training: ["course"], helps: ["homework"], skills: "Piano, speaks Mandarin",
     about: "June just finished a babysitting course and would love to help while a parent works from home.", hours: week(["15:30", "18:00"], ["15:30", "18:00"], ["10:00", "16:00"]), recs: [] },
+  // Grace has not said she knows Alex, so hers is a short tile.
+  { first_name: "Ivy", parent: people.Grace, parent_is: "mom", pronouns: "she", grade: 9, level: "sitter", avatar: "cat", color: "sand", rate: 15, rate_extra: 2, max_kids: 2, max_hours: 4,
+    ages: ["preschool", "school", "older"], training: ["course"], helps: ["homework"], skills: "", about: "Ivy babysits for two families on our block.", hours: week(["16:00", "20:00"], ["16:00", "22:00"], ["10:00", "22:00"]), sits: 3, families: 2, repeat: 1, recs: [] },
   { first_name: "Maya", parent: ME, parent_is: "mom", pronouns: "she", grade: 8, level: "helper", avatar: "fox", color: "peach", rate: 10, rate_extra: 2, max_kids: 2, max_hours: 3, travel_miles: 0.5, needs_ride: true,
     ages: ["preschool", "school"], training: ["course"], helps: ["homework"], skills: "Drawing and crafts",
     about: "Maya helps at the after-school art club and looks after her two younger cousins at family dinners. She likes board games and drawing.", hours: week(["15:30", "18:00"], ["15:30", "18:00"], ["10:00", "16:00"]), sits: 3, families: 2, repeat: 1,
@@ -178,6 +184,15 @@ function card(s) {
     schools: schoolsOf(s.parent), families: s.families, max_kids: s.max_kids, pronouns: s.pronouns, training: s.training, max_hours: s.max_hours, parent_is: s.parent_is, first_name: s.first_name, needs_ride: s.needs_ride,
     rate_extra: s.rate_extra, training_on: s.training_on, training_other: s.training_other, hired_at: HIRED[s.first_name] ? { school: MIDDLE.name, count: HIRED[s.first_name] } : null });
 }
+// Alex sees the whole page of a student whose parent said they know Alex, invited Alex, or has a booking with Alex.
+const KNOW_ALEX = new Set(["Priya", "Hannah", "Tomas", "Wei", "Joan"].map((k) => people[k].id));
+const sees = (s) => s.parent === ME || KNOW_ALEX.has(s.parent.id) || requests.some((r) => r.sitter === s && r.from === ME && (!r.stranger || r.status === "accepted"));
+/** A student as Alex may know them in a request of Alex's. */
+const calledIn = (r) => (sees(r.sitter) ? r.sitter.first_name : brief(r.sitter).parent.name + "'s " + r.sitter.grade + "th grader");
+const brief = (s) => copy({ id: s.id, limited: true, mine: false, avatar: s.avatar, color: s.color, grade: s.grade, level: s.level, rate: s.rate, rate_extra: s.rate_extra, ages: s.ages, max_kids: s.max_kids, max_hours: s.max_hours, training: s.training, helps: s.helps, strangers: s.strangers,
+  my_request: (requests.find((r) => r.sitter === s && r.from === ME && r.status === "sent") || { id: null }).id,
+  parent: { id: s.parent.id, name: s.parent.name.replace(/^(\S+).*\s(\S)\S*$/, "$1 $2.") }, sits: s.sits, known: KNOWN.has(s.parent.id), tie: tieOf(s.parent), hired_at: null });
+const shown = (s) => (sees(s) ? card(s) : brief(s));
 /** The stretches of a date a sitter is free, with accepted sits taken out. but is a request to leave in. */
 function spans(s, day, but) {
   const x = s.days.find((d) => d.day === day);
@@ -211,7 +226,7 @@ const unread = () => ({ bookings: new Set(requests.filter((r) => r.status !== "c
 /** Every message with a parent, with the request each was written on. */
 const written = (a) => requests.filter((r) => other(r) === a).flatMap((r) => r.messages.map((m, i) => ({ ...m, r, opens: i === 0 }))).sort(byNew).reverse();
 const parties = (r) => ({ asked: r.from === ME, other: personOf(r.from === ME ? r.to : r.from) });
-const faceOf = (r) => (r.sitter ? { sitter: r.sitter.first_name, sitter_id: r.sitter.id, avatar: r.sitter.avatar, color: r.sitter.color } : { sitter: "", sitter_id: null, avatar: null, color: null });
+const faceOf = (r) => (r.sitter ? { sitter: calledIn(r), sitter_id: r.sitter.id, avatar: r.sitter.avatar, color: r.sitter.color } : { sitter: "", sitter_id: null, avatar: null, color: null });
 const mineRequest = (key) => { const r = requests.find((x) => x.id === key); if (!r) throw new No("That is no longer here.", 404); return r; };
 function say(r, by, body) {
   const m = { id: id("mesg"), by, at: new Date().toISOString(), body };
@@ -235,12 +250,13 @@ const HANDLE = {
     });
     return { kids, hours, to_know: 0, says: saying().length, sitters: rows.map((s) => {
       const price = s.rate + s.rate_extra * (kids - 1);
-      return { ...card(s), away: s.parent === ME ? null : AWAY[s.first_name] ?? 1, free: p.day ? free(s, p.day, p.start, p.end) : null, price, total: hours === null ? null : Math.round(price * hours) };
+      return { ...shown(s), away: s.parent === ME ? null : AWAY[s.first_name] ?? 1, free: p.day && sees(s) ? free(s, p.day, p.start, p.end) : null, price, total: hours === null ? null : Math.round(price * hours) };
     }) };
   },
   sitter(p) {
     const s = find(p.id);
     if (blocked.has(s.parent.id)) throw new No("That is no longer here.", 404);
+    if (!sees(s)) return { sitter: { ...brief(s), away: AWAY[s.first_name] ?? 1 } };
     const calendar = [];
     for (let n = 0; n <= 92; n++) { const day = dayFrom(n); const w = spans(s, day); if (w.length) calendar.push({ day, start: w[0][0], end: w[w.length - 1][1], spans: w }); }
     const asked = requests.filter((r) => r.sitter === s && r.from === ME);
@@ -262,20 +278,23 @@ const HANDLE = {
     return { unread: unread(), request: { id: r.id, ...faceOf(r), ...who, day: r.day, start: r.start, end: r.end, who: r.who, kids: r.kids, pets: r.pets, rate: r.rate, status: r.status, phone: r.status === "accepted" ? byId(who.other.id).phone : null, second: null,
       note: t.messages.length && t.messages[0].by === t.from ? t.messages[0].body : "", ride: r.sitter && r.sitter.needs_ride && r.from === ME && r.address === HOME ? AWAY[r.sitter.first_name] ?? 1 : null, needs_ride: r.sitter ? r.sitter.needs_ride : null, level: r.sitter ? r.sitter.level : null,
       blocked: blocked.has(who.other.id), writable: ["sent", "accepted"].includes(r.status) && !blocked.has(who.other.id), change: r.change ? { mine: r.change.by === ME, day: r.change.day, start: r.change.start, end: r.change.end, until: r.change.until } : null,
-      tie: { ...tieOf(other(r)), says: r.from !== ME && saying().includes(other(r)) }, area: "Fairview, NY", sit: r.day && (r.from === ME || r.status === "accepted") ? { address: r.address, note: r.note, house: copy(r.from === ME ? { ...house, kids: kidsSay(r) } : THEIRS) } : null, dates: r.series ? together(r).map((x) => ({ id: x.id, day: x.day, start: x.start, end: x.end, status: x.status })) : [], confirmed: false, parent_is: r.sitter && who.asked ? r.sitter.parent_is : null, hire_again: r.hire_again, parent_home: r.parent_home, feedback_note: r.feedback_note,
+      tie: { ...tieOf(other(r)), says: r.from !== ME && saying().includes(other(r)) }, area: "Fairview, NY", sit: r.day && (r.from === ME || r.status === "accepted") ? { address: r.address, note: r.note, house: copy(r.from === ME ? { ...house, kids: kidsSay(r) } : THEIRS) } : null, stranger: !!r.stranger, with_adult: !!r.with_adult, usual: r.to === ME && r.status === "sent" ? !!free(r.sitter, r.day, r.start, r.end, r) : null,
+      about: r.to === ME ? { since: r.from.since, hired: requests.filter((x) => x.from === r.from && x.status === "accepted" && isOver(x)).length, schools: ME.schools.filter((x) => r.from.schools.includes(x)).map((x) => x.name) } : null, dates: r.series ? together(r).map((x) => ({ id: x.id, day: x.day, start: x.start, end: x.end, status: x.status })) : [], parent_is: r.sitter && who.asked && sees(r.sitter) ? r.sitter.parent_is : null, hire_again: r.hire_again, parent_home: r.parent_home, feedback_note: r.feedback_note,
       may_review: r.from === ME && !!r.sitter && !r.sitter.recs.some((x) => x.author === ME) } };
   },
   send_request(p) {
     const s = find(p.sitter_id);
     const kids = sum(p.who);
-    if (!free(s, p.day, p.start, p.end)) throw new No("They are not free then. Their calendar shows when they are.");
+    const stranger = !sees(s);
+    if (stranger && requests.some((r) => r.sitter === s && r.from === ME && r.status === "sent")) throw new No("You already asked this family. Message them instead.");
+    if (!stranger && !free(s, p.day, p.start, p.end)) throw new No("They are not free then. Their calendar shows when they are.");
     const now = new Date().toISOString();
     const skipped = [];
     const all = [];
     const [y, m, d] = p.day.split("-").map(Number);
     for (let n = 0; n < Math.max(1, Number(p.repeat) || 1); n++) {
       const day = ymd(new Date(y, m - 1, d + 7 * n));
-      if (free(s, day, p.start, p.end)) all.push({ id: id("rqst"), sitter: s, from: ME, to: s.parent, day, start: p.start, end: p.end, who: copy(p.who), kids, pets: copy(p.pets || {}), rate: s.rate + s.rate_extra * (kids - 1), status: "sent", at: now, last: now,
+      if (stranger || free(s, day, p.start, p.end)) all.push({ id: id("rqst"), stranger, with_adult: stranger && s.strangers === "with_adult", sitter: s, from: ME, to: s.parent, day, start: p.start, end: p.end, who: copy(p.who), kids, pets: copy(p.pets || {}), rate: s.rate + s.rate_extra * (kids - 1), status: "sent", at: now, last: now,
       parent_home: s.level === "helper" || !!p.parent_home, hire_again: null, feedback_note: "", seen: true, address: p.address || HOME, note: "", change: null, series: null, messages: [] });
       else skipped.push(day);
     }
@@ -288,7 +307,7 @@ const HANDLE = {
       if (r.status !== "sent") return;
       for (const x of all) if (x.status === "sent") x.status = "accepted";
       r.seen = false;
-      say(r, s.parent, "Yes, " + s.first_name + " can do it. See you then!");
+      say(r, s.parent, "Yes, " + s.first_name + " can do it. " + (r.with_adult ? "I will come along this time." : "See you then!"));
       document.dispatchEvent(new CustomEvent("demo", { detail: r.id }));
     }, 5000);
     return { id: r.id, skipped };
@@ -401,11 +420,11 @@ const HANDLE = {
     const a = byId(p.id);
     if (!a) throw new No("That is no longer here.", 404);
     return { member: { ...personOf(a), tie: tieOf(a), me: a === ME, known: KNOWN.has(a.id), blocked: blocked.has(a.id), trusted: KNOWN.has(a.id), since: a.since, schools: copy(schoolsOf(a)), invited_by: [{ id: people[a.by].id, name: nameOf(people[a.by]), approved: false }],
-      sitters: sitters.filter((s) => s.parent === a && !s.draft && !s.paused && !blocked.has(a.id)).map(card) } };
+      sitters: sitters.filter((s) => s.parent === a && !s.draft && !s.paused && !blocked.has(a.id)).map(shown) } };
   },
   people: () => ({ left: 100, known: [...KNOWN].map((k) => ({ id: k, name: nameOf(byId(k)), second: "", tapped: k !== people.Hannah.id && k !== people.Priya.id, how: k === people.Hannah.id ? "invited" : k === people.Priya.id ? "invited_by" : "" })),
     invited: [{ id: id("invt", "Dana"), at: ago(2), name: "Dana Price", email: "dana.price@example.com", account_id: null }, { id: id("invt", "Hannah"), at: ago(92), name: people.Hannah.name, email: "hannah@example.com", account_id: people.Hannah.id }], invited_by: [{ id: people.Priya.id, name: people.Priya.name, approved: false }] }),
-  family: () => ({ sitters: sitters.filter((s) => s.parent === ME).map((s) => ({ ...card(s), ...copy({ days: [...s.days].sort((a, b) => a.day.localeCompare(b.day)), zips: s.zips, hours: s.hours, steps: s.steps, kid_id: s.kid_id || null, school: ((me.kids.find((k) => k.id === s.kid_id) || {}).school || { name: null }).name, visible_to: s.visible_to, travel_miles: s.travel_miles }),
+  family: () => ({ sitters: sitters.filter((s) => s.parent === ME).map((s) => ({ ...card(s), ...copy({ days: [...s.days].sort((a, b) => a.day.localeCompare(b.day)), zips: s.zips, hours: s.hours, strangers: s.strangers, steps: s.steps, kid_id: s.kid_id || null, school: ((me.kids.find((k) => k.id === s.kid_id) || {}).school || { name: null }).name, visible_to: s.visible_to, travel_miles: s.travel_miles }),
     booked: requests.filter((r) => r.sitter === s && r.status === "accepted" && r.day >= dayFrom(0)).map((r) => r.day) })) }),
   save_sitter(p) {
     let s;
@@ -416,7 +435,7 @@ const HANDLE = {
       sitters.push(s);
     }
     if (p.kid_id) { const k = me.kids.find((x) => x.id === p.kid_id); Object.assign(s, { kid_id: k.id, first_name: k.name, grade: k.grade }); }
-    for (const k of ["first_name", "parent_is", "pronouns", "level", "ages", "skills", "needs_ride", "about", "avatar", "color", "visible_to", "paused", "draft", "training", "training_on", "training_other", "helps", "zips"]) if (p[k] !== undefined) s[k] = copy(p[k]);
+    for (const k of ["first_name", "parent_is", "pronouns", "level", "ages", "skills", "needs_ride", "about", "avatar", "color", "visible_to", "strangers", "paused", "draft", "training", "training_on", "training_other", "helps", "zips"]) if (p[k] !== undefined) s[k] = copy(p[k]);
     for (const k of ["grade", "max_kids", "rate", "rate_extra"]) if (p[k] !== undefined) s[k] = Number(p[k]);
     if (p.travel_miles !== undefined) s.travel_miles = p.travel_miles === null ? null : Number(p.travel_miles);
     if (p.step && !s.steps.includes(p.step)) s.steps = s.steps.concat(p.step);

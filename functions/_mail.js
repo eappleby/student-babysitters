@@ -83,7 +83,7 @@ function untilOf(m) {
 const fill = (m) => "#email=" + encodeURIComponent(String(m.to || ""));
 
 // Sent whatever someone stopped: what they asked for, and what changes a booking or an account they have.
-const ALWAYS = ["signin", "approved", "change", "change_no", "lapsed", "canceled", "left"];
+const ALWAYS = ["signin", "change", "change_no", "lapsed", "canceled", "left"];
 // To someone with no account, on another parent's word, about the site itself.
 const promotes = (m) => m.kind === "invite" || (m.kind === "referral" && !!m.joins);
 
@@ -100,6 +100,7 @@ export function letter(env, site, m, token) {
   return l;
 }
 
+const nth = (n) => n + (n === 1 ? "st" : n === 2 ? "nd" : n === 3 ? "rd" : "th");
 function write(env, site, m) {
   const name = (s, n) => esc(oneLine(s, n));
   const from = name(m.from, 80) || "A parent";
@@ -124,15 +125,19 @@ function write(env, site, m) {
         "Sign in", "/login?token_hash=" + encodeURIComponent(m.hash), { under: "If you did not ask to sign in, you can ignore this email." });
     case "joined":
       return mail("Do you know " + subjectFrom + "?", [from + " signed up from the link you shared for " + sitter + ".", "If you know them, confirm them so they can hire " + sitter + ". If not, decline."], "Confirm or decline", "/bookings");
-    case "approved":
-      return mail("Your account is approved", [m.role === "sitter" ? "Your student babysitters can now be hired by other families." : "You can now find babysitters with Student Babysitters."],
-        m.role === "sitter" ? "Open your page" : "Find a babysitter", m.role === "sitter" ? "/family" : "/sitters", { title: "Your account has been approved!" });
+    case "says": {
+      // Where the reader may know them from.
+      const at = name(m.at, 120);
+      const where = m.why === "class" ? "They also have " + (m.grade === 8 || m.grade === 11 ? "an " : "a ") + (m.grade > 0 ? nth(m.grade) + " grader" : "kid") + " at " + at + "." : m.why === "school" ? "They are also at " + at + "." : m.why === "near" ? "They live near you." : "";
+      return m.back ? mail(subjectFrom + " knows you too", [from + " said they know you." + (m.sitters ? " You can now see and book their babysitter" + (m.sitters > 1 ? "s" : "") + "." : "")], m.sitters ? "See their page" : "Open Student Babysitters", m.sitters ? "/members/" + encodeURIComponent(m.from_id) : "/parents")
+        : mail("Do you know " + subjectFrom + "?", [[from + " says they know you.", where].filter(Boolean).join(" "), m.opens ? "If you know them, say so, and they will see your students' pages." : "If you know them, say so."], "Answer", "/parents/know-you");
+    }
     case "referral":
       return mail(subjectFrom + " would like a referral for " + about, [sitter + " would like to use " + at(site, "/", "Student Babysitters") + " to find families to babysit for.",
         sitter + "'s " + (KIN[m.parent_is] || "parent") + ", " + from + ", is asking for referrals to help establish " + (THEIR[m.pronouns] || sitter + "'s") + " babysitting profile. Would you write a few words about " + sitter + "?"], "Write a referral",
       "/sitters/" + encodeURIComponent(String(m.id || "")) + "/refer" + (m.joins ? fill(m) : ""));
     case "request":
-      return mail(subjectFrom + " would like to hire " + about, [when], "View the request", thread);
+      return mail(subjectFrom + " would like to hire " + about, [m.stranger && "You have no connection to " + from + " yet." + (m.with_adult ? " You would come along the first time." : ""), when], "View the request", thread);
     case "accepted":
       return mail(about + " can babysit for you", [from + " accepted your request.", when], "See the details", thread);
     case "declined":
@@ -170,17 +175,17 @@ function write(env, site, m) {
       "Read the report", "/admin/reports");
     }
     case "school":
-      return mail(subjectFrom + " would like to add " + school, [[["From", who(site, { id: m.from_id, name: m.from })], [{ faith: "Place of worship", sports: "Sports group", other: "Group" }[m.what] || "School", esc(school)], ["Town", name(m.city, 80) + ", " + name(m.state, 2) + " " + name(m.zip, 5)],
-        ["Address", '<a href="https://www.google.com/maps/search/?api=1&amp;query=' + encodeURIComponent([school, oneLine(m.city, 80), oneLine(m.state, 2), oneLine(m.zip, 5)].join(" ")) + '" style="color:#0b7a6e">Find it on a map</a>']]], "Approve or decline", "/admin/schools");
+      return mail(subjectFrom + " added " + school, [[["From", who(site, { id: m.from_id, name: m.from })], [{ faith: "Place of worship", sports: "Sports group", other: "Group" }[m.what] || "School", esc(school)], ["Town", name(m.city, 80) + ", " + name(m.state, 2) + " " + name(m.zip, 5)],
+        ["Address", '<a href="https://www.google.com/maps/search/?api=1&amp;query=' + encodeURIComponent([school, oneLine(m.city, 80), oneLine(m.state, 2), oneLine(m.zip, 5)].join(" ")) + '" style="color:#0b7a6e">Find it on a map</a>']]], "Open Schools", "/admin/schools");
     case "digest": {
       const n = m.new || {};
       const open = m.open || {};
       const some = (heading, rows) => { const list = rows.filter(([, v]) => v && v !== "0"); return list.length ? ["<strong>" + heading + "</strong>", list] : []; };
-      const news = some({ daily: "New since the last summary", weekly: "The past week", monthly: "The past month" }[m.period], [["Joined the waitlist", n.waiting], ["New members", n.members], ["Students listed", n.sitters],
+      const news = some({ daily: "New since the last summary", weekly: "The past week", monthly: "The past month" }[m.period], [["New members", n.members], ["Students listed", n.sitters],
         ["Schools added", n.schools], ["Booking requests", n.requests], ["Bookings accepted", n.booked], ["Concerns reported", n.reports]]);
       return mail({ daily: "Daily", weekly: "Weekly", monthly: "Monthly" }[m.period] + " summary", [...(news.length ? news : ["Nothing new."]),
-        ...some("On the waitlist", (m.who || []).map((w) => [name(w.name, 80), name(w.school, 120) || "No school yet"])),
-        ...some("Waiting for you", [["Parents to approve", open.waiting], ["Schools to approve", open.schools], ["Reports to read", open.reports]])], "Open Admin", "/admin");
+        ...some("New members", (m.who || []).map((w) => [name(w.name, 80), name(w.school, 120) || "No school yet"])),
+        ...some("Waiting for you", [["Reports to read", open.reports]])], "Open Admin", "/admin");
     }
     default:
       return null;
@@ -230,7 +235,7 @@ export async function deliver(env, request, m) {
 }
 
 // The emails a member may turn off, by the name each has under Notifications.
-const TURNED_OFF_BY = { request: "requests", accepted: "requests", declined: "requests", changed: "requests", message: "messages", remind: "reminders", after: "after", referral: "referrals", joined: "links" };
+const TURNED_OFF_BY = { says: "links", request: "requests", accepted: "requests", declined: "requests", changed: "requests", message: "messages", remind: "reminders", after: "after", referral: "referrals", joined: "links" };
 
 /** Sends several, each to the second parent on the account too when there is one. Either may have turned off that kind. */
 export async function deliverAll(env, request, mail) {

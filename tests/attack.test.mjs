@@ -44,12 +44,9 @@ test("yes and no answers about addresses do not lead to a student's home", async
   assert.equal(await ride(home.area_lat, home.area_lng), 0);
   assert.equal(await ride(home.area_lat + 3 / 69.1, home.area_lng), 3);
   assert.equal(await ride(null, null), null);
-  // How far away he is comes the same way for every sitter, and not at all for someone on the waitlist.
+  // How far away he is comes the same way for every sitter.
   const away = async (who, y, x) => (await w.one("select sbs_away(s, $2, $3, $4) m from sitters s where id = $1", [leo, who, y, x])).m;
   assert.deepEqual([await away(spy, home.area_lat, home.area_lng), await away(spy, home.area_lat + 2 / 69.1, home.area_lng), await away(dana, 40.7, -73.9)], [0, 2, null]);
-  await w.db.query("update accounts set by_link = true where id = $1", [spy]);
-  assert.equal(await away(spy, 40.7, -73.9), null);
-  await w.db.query("update accounts set by_link = false where id = $1", [spy]);
   // Over many families the point is spread out, never past a third of a mile or so.
   await w.db.exec("insert into accounts (email, name, lat, lng) select 'x' || g || '@example.com', 'X', 40.7, -73.9 from generate_series(1, 400) g");
   const s = await w.one("select max(sbs_miles(lat, lng, area_lat, area_lng)) far, avg(sbs_miles(lat, lng, area_lat, area_lng)) mid, count(distinct area_lat) n from accounts where email like 'x%'");
@@ -137,6 +134,7 @@ test("inviting a parent does not open the page she keeps for parents she knows",
 test("a parent takes unkind words off their student's page for good, and nobody else can", async () => {
   const { w, dana, tomas, hannah, sitter } = await scene("dana", "tomas", "hannah");
   const leo = await sitter("Leo");
+  await dana.api("know", { id: (await tomas.get("/auth/me")).data.me.id, on: true });
   const post = () => tomas.api("recommend", { sitter_id: leo, relation: "other", note: "Unkind" });
   await post();
   const rec = (await w.one("select id from recommendations where note = 'Unkind'")).id;
@@ -169,14 +167,18 @@ test("a last name and the schools not shared stay back until two families have t
   await w.db.query("insert into account_schools (account_id, school_id) select $1, id from schools where name in ('Maple Street School')", [a]);
   await w.db.query("insert into account_schools (account_id, school_id) select $1, id from schools where name in ('Maple Street School', 'Lincoln Middle School')", [b]);
   await w.db.query("update sitters set visible_to = 'everyone' where account_id = $1", [b]);
+  // Nor anyone they both know.
+  await w.db.exec("delete from connections; delete from invitations; delete from requests");
   const leo = await sitter("Leo");
-  const seen = async () => { const s = (await hannah.api("sitter", { id: leo })).data.sitter; const m = (await hannah.api("member", { id: b })).data.member; return [s.parent.name, s.schools.length, m.name, m.schools.length]; };
+  const seen = async () => { const s = (await hannah.api("sitter", { id: leo })).data.sitter; const m = (await hannah.api("member", { id: b })).data.member; return [s.parent.name, s.limited, m.name, m.schools.length]; };
   const every = async () => JSON.stringify([await hannah.api("sitter", { id: leo }), await hannah.api("sitters", {}), await hannah.api("member", { id: b }), await hannah.api("requests"), await hannah.api("people")]);
-  assert.deepEqual(await seen(), ["Dana R.", 1, "Dana R.", 1]);
+  assert.deepEqual(await seen(), ["Dana R.", true, "Dana R.", 1]);
   // Saying she knows her opens nothing.
   await hannah.api("know", { id: b, on: true });
-  assert.deepEqual(await seen(), ["Dana R.", 1, "Dana R.", 1]);
+  assert.deepEqual(await seen(), ["Dana R.", true, "Dana R.", 1]);
   assert.doesNotMatch(await every(), /Rivera/);
+  // She has the link to Leo's page from someone else.
+  await w.db.query("insert into link_visits (sitter_id, email, account_id) values ($1, 'hannah@example.com', $2)", [leo, a]);
   // Asking gives her name, and Dana's stays back, in a refusal and its email too.
   const day = at(14);
   const ask = async (start, end) => { const r = await hannah.api("send_request", { sitter_id: leo, day, start, end, who: { school: 1 } }); assert.equal(r.status, 200, JSON.stringify(r.data)); return r.data.id; };
@@ -189,7 +191,7 @@ test("a last name and the schools not shared stay back until two families have t
   assert.doesNotMatch(JSON.stringify(w.outbox) + JSON.stringify(await hannah.api("request", { id: r })) + await every(), /Rivera/);
   r = await ask("12:00", "14:00");
   await dana.api("decide_request", { id: r, accept: true });
-  assert.deepEqual(await seen(), ["Dana Rivera", 2, "Dana Rivera", 2]);
+  assert.deepEqual(await seen(), ["Dana Rivera", undefined, "Dana Rivera", 2]);
   assert.deepEqual((await w.db.query("select sbs_short(x) s from unnest(array['Marcus Chen', ' Mary  Jo Smith ', 'Cher', '', 'Ana de la Cruz']) x")).rows.map((x) => x.s), ["Marcus C.", "Mary S.", "Cher", "", "Ana C."]);
 });
 
