@@ -88,7 +88,7 @@ function untilOf(m) {
 const fill = (m) => "#email=" + encodeURIComponent(String(m.to || ""));
 
 // Sent whatever someone stopped: what they asked for, and what changes a booking or an account they have.
-const ALWAYS = ["signin", "change", "change_no", "lapsed", "canceled", "left"];
+const ALWAYS = ["signin", "change", "change_no", "lapsed", "canceled", "left", "site_message"];
 // To someone with no account, on another parent's word, about the site itself.
 const promotes = (m) => m.kind === "invite" || (m.kind === "referral" && !!m.joins);
 
@@ -161,6 +161,11 @@ function write(env, site, m) {
       return mail(about + "'s booking is canceled", [from + " deleted their account.", [["Date", dateOf(m)], ["Time", timeOf(m)]], m.repeats && "Any later date you had planned is canceled too."], "Open Bookings", "/bookings");
     case "message":
       return mail(subjectFrom + " sent a message" + (sitter ? " about " + about : ""), ["We do not put messages in emails. You can read it and reply on Student Babysitters."], "Read the message", "/messages/" + encodeURIComponent(String(m.from_id || "")), { title: from + " sent you a message" + (sitter ? " about " + sitter : "") });
+    // From the site itself, about their account or a concern. What it says is read there.
+    case "site_message":
+      return mail("A message from Student Babysitters", ["We sent you a message. You can read it and reply on Student Babysitters."], "Read the message", "/messages/support");
+    case "site_answer":
+      return mail(subjectFrom + " answered your message", [from + " wrote back to Student Babysitters."], "Read the message", "/admin/messages/" + encodeURIComponent(String(m.from_id || "")));
     case "claims":
       return mail(subjectFrom + " is new and has added several schools", [[["From", who(site, { id: m.from_id, name: m.from })], ["Schools and groups", (m.schools || []).map((x) => name(x, 120)).join("<br>")]], "They can see the names of parents there. If it looks wrong, suspend their account."], "Open Admin", "/admin/people");
     case "looks":

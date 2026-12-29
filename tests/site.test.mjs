@@ -868,6 +868,43 @@ test("a new parent shares a link, and confirms who came by it", async () => {
   assert.equal((await rae.get("/auth/me")).data.me.newcomer, false);
 });
 
+test("the admin writes to a parent as the site, who answers, and nobody is connected by it", async () => {
+  const w = await makeWorld();
+  const [admin, priya, marcus] = [await signedIn(w, ADMIN_EMAIL), await signedIn(w, "priya@example.com"), await signedIn(w, "marcus@example.com")];
+  const [me, id] = [await accountId(w, ADMIN_EMAIL), await accountId(w, "priya@example.com")];
+  assert.equal((await priya.api("support")).status, 404, "there is nothing until the site writes");
+  assert.equal((await priya.api("support_send", { body: "Hello?" })).status, 404);
+  assert.equal((await priya.api("admin_message", { id, body: "x" })).status, 404);
+  assert.equal((await admin.api("admin_message", { id, body: "" })).data.reason, "body");
+  const ties = async () => (await w.one("select (select count(*) from requests)::int r, (select count(*) from connections)::int c, sbs_knows($1, $2) k", [me, id]));
+  const before = await ties();
+  await w.db.query("insert into blocks (account_id, other_id) values ($1, $2)", [id, me]);
+  await priya.api("save_mail", { key: "all", on: false });
+  w.outbox.length = 0;
+  assert.equal((await admin.api("admin_message", { id, body: "Can you tell us more about Zoe?" })).status, 200);
+  await admin.api("admin_message", { id, body: "Any day is fine." });
+  assert.deepEqual(w.outbox.map((m) => [m.to, m.subject]), [["priya@example.com", "A message from Student Babysitters"]], "one email for both, though she blocked him and stopped emails");
+  assert.doesNotMatch(w.outbox[0].html, /Zoe|Evan/);
+  assert.equal((await priya.get("/auth/me")).data.me.unread.messages >= 1, true);
+  const { support } = (await priya.api("talks")).data;
+  assert.deepEqual([support.unread, support.mine, support.preview], [true, false, "Any day is fine."]);
+  const read = (await priya.api("support")).data;
+  assert.deepEqual(read.messages.map((m) => [m.mine, m.signed]), [[false, "Student Babysitters"], [false, "Student Babysitters"]]);
+  assert.doesNotMatch(JSON.stringify(read), /Evan|acct_/, "which admin wrote is not said");
+  assert.equal((await priya.api("talks")).data.support.unread, false);
+  w.outbox.length = 0;
+  await priya.api("support_send", { body: "She left at eight." });
+  assert.deepEqual([w.outbox[0].to, w.outbox[0].subject], ["evan@example.com", "Priya Shah answered your message"]);
+  assert.doesNotMatch(w.outbox[0].html, /left at eight/);
+  assert.equal((await admin.api("admin_overview")).data.talks[0].unread, true);
+  assert.deepEqual((await admin.api("admin_talk", { id })).data.messages.map((m) => m.mine), [true, true, false]);
+  assert.equal((await admin.api("admin_overview")).data.talks[0].unread, false);
+  assert.equal((await marcus.api("support")).status, 404);
+  assert.deepEqual(await ties(), before);
+  await admin.api("admin_set_account", { id, status: "suspended" });
+  assert.equal((await admin.api("admin_message", { id, body: "Hello" })).data.reason, "suspended");
+});
+
 test("a report reaches the admin, who can hide the sitter and close it", async () => {
   const w = await makeWorld();
   const priya = await signedIn(w, "priya@example.com");
@@ -879,7 +916,9 @@ test("a report reaches the admin, who can hide the sitter and close it", async (
   const report = (await admin.api("admin_overview")).data.reports.find((r) => r.sitter && r.sitter.first_name === "Zoe");
   assert.equal(report.reporter.name, "Priya Shah");
   assert.equal((await admin.api("admin_close_report", { id: report.id, note: "Spoke with both parents." })).status, 200);
-  assert.equal((await admin.api("admin_overview")).data.reports.length, 1);
+  const all = (await admin.api("admin_overview")).data.reports;
+  assert.equal(all.filter((r) => r.open).length, 1);
+  assert.equal(all.find((r) => r.id === report.id).note, "Spoke with both parents.", "what was done can be read again");
   const log = await w.one("select count(*)::int n from audit_log where action = 'admin_close_report'");
   assert.equal(log.n, 1);
 });

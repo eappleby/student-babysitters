@@ -287,7 +287,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 71.
+See ADR 8 to ADR 72.
 
 ## Architecture
 
@@ -503,6 +503,10 @@ has a case for each rule. Add a case with any new rule.
 * The pages behind the member's menu are grouped in `SECTIONS` in app.js. A
   new one goes in a section, not in the menu. See ADR 31. The menu is My students,
   My saved sitters, Parents and Settings. The first three have no other way in.
+* An admin writes to a parent as Student Babysitters, in `site_messages`, never in
+  `requests` and `messages`, which connect two parents (ADR 72). The parent has it in
+  Messages as `/messages/support` and can answer. Any admin reads the answer under
+  Messages in Admin. The pages never say who reported a concern.
 * Daily limits: 100 invitations, 20 referral requests, 50 new addresses
   from one link, 10 new requests, 200 messages, 10 reports,
   30 address lookups and 300 address suggestions per account, and 5 new schools
@@ -549,7 +553,7 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   cannot be skipped, which `sbs_save_sitter()` checks again on publishing. `choice()` is the large
   button with a picture from `PIC`, `picks()` the row of small ones.
 * `adminPage()` has four tabs, each with its own address, such as
-  `/admin/schools`: Waitlist, Schools, People, Reports.
+  `/admin/schools`: Schools, People, Reports, Messages.
   The number on a tab is what waits there. Emails link to the right one.
   Each list is `adminTable()`, run by DataTables 3 from `public/vendor/`,
   unchanged and loaded on this page alone. Evan asked for it by name. It

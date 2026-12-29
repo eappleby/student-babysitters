@@ -1981,7 +1981,7 @@ const ADMIN_MAILS = [["admin_school", "Schools", "When a parent adds one."], ["a
 const DIGESTS = [["daily", "Daily", "Only when there is something new."], ["weekly", "Weekly", "Mondays."], ["monthly", "Monthly", "The first of the month."]];
 
 // What goes to everyone, whatever they stopped.
-const ALWAYS_SENT = "sign-in codes, date changes to answer, and cancellations";
+const ALWAYS_SENT = "sign-in codes, date changes to answer, cancellations, and messages from us";
 
 /** Where the link at the foot of an email leads. It works signed in or out, and opening it changes nothing. */
 function unsubscribePage(token, done) {
@@ -2311,19 +2311,69 @@ const initialOf = (name) => '<span class="ava small all" aria-hidden="true"><spa
 
 /** Conversations, one line for each family, with one of them open beside the list. */
 async function messagesPage(id) {
-  const view = id && await talkPage(id);
-  const { talks } = await api("talks");
+  const view = id && await (id === "support" ? supportPage() : talkPage(id));
+  // The site's own conversation is a line like the others, in its place by when it was last written in.
+  const all = (d) => d.talks.concat(d.support ? { ...d.support, other: { key: "support", name: SITE } } : []).sort((a, b) => b.at.localeCompare(a.at));
+  const talks = all(await api("talks"));
   const keyOf = (t) => t.other.id || t.other.key;
   if (!id && talks.length && isWide()) return go("/messages/" + keyOf(talks[0]), true);
-  const row = (t) => paneRow({ href: "/messages/" + keyOf(t), on: view && keyOf(t) === view.id, unread: t.unread, at: t.at, face: initialOf(t.other.id ? t.other.name : "?"),
+  const row = (t) => paneRow({ href: "/messages/" + keyOf(t), on: view && keyOf(t) === view.id, unread: t.unread, at: t.at, face: t.other.key === "support" ? siteFace() : initialOf(t.other.id ? t.other.name : "?"),
     text: '<span class="thread-title">' + esc(capital(t.other.name)) + '</span><span class="thread-preview">' + (t.mine ? "You: " : "") + esc(t.preview) + "</span>" });
   // The names are here already. The words of the messages are looked up.
   const run = async (text) => {
-    const found = new Map((await api("talks", { q: text })).talks.map((x) => [keyOf(x), x]));
+    const found = new Map(all(await api("talks", { q: text })).map((x) => [keyOf(x), x]));
     return talks.filter((x) => found.has(keyOf(x)) || hasWords(x.other.name, text)).map((x) => row(found.get(keyOf(x)) || x)).join("").replace(/^(.+)$/s, '<ul class="threads">$1</ul>');
   };
   return panes("Messages", { view, find: { says: "Search messages", run }, list: talks.length ? '<ul class="threads">' + talks.map(row).join("") + "</ul>" : "", empty: "No messages yet." });
 }
+/** One message, with who wrote it and when over it. */
+const said = (m, at, who) => '<div class="said' + (m.mine ? " mine" : "") + '"><p class="said-by"><strong>' + esc(m.signed || (m.mine ? "You" : capital(who))) + "</strong> " + esc(fmtTime(at.getHours() + ":" + at.getMinutes())) +
+  (m.about && !m.about.booking && m.about.sitter ? ", about " + esc(m.about.sitter) : "") + '</p><p class="msg">' + esc(m.body) + "</p></div>";
+/** The newest is in view. Beside the list the messages scroll on their own, and on a phone the page does, after render() has put it at its top. */
+function toNewest() {
+  const talk = $("#talk");
+  talk.scrollTop = talk.scrollHeight;
+  if (!isWide()) requestAnimationFrame(() => window.scrollTo(0, document.documentElement.scrollHeight));
+}
+function bindSay(send) {
+  const say = $("#say");
+  if (say) onSubmit(say, async (v) => {
+    if (!v.body) throw new Error("Write a message first.");
+    await send(v.body);
+    await render();
+    const box = $("#say textarea");
+    if (box) box.focus();
+  });
+}
+const sayForm = () => '<form id="say" class="say" novalidate><textarea name="body" maxlength="2000" required aria-label="Message" placeholder="Write a message"></textarea><button class="btn primary" type="submit">Send</button><p class="error" role="alert" tabindex="-1" hidden></p></form>';
+
+// What the site is called where it writes to a parent, and the picture beside it.
+const SITE = "Student Babysitters";
+const siteFace = () => '<span class="ava small all">' + icon("messages") + "</span>";
+/** The messages between the site and a parent, for either of them. */
+function siteTalk({ title, head, who, messages, open, send }) {
+  let day = "";
+  const line = (m) => { const at = new Date(m.at); const on = ymd(at); const first = on !== day; day = on; return (first ? '<p class="day-line">' + esc(fmtSentDay(on)) + "</p>" : "") + said(m, at, who); };
+  return {
+    title,
+    html: '<div class="chat"><div class="pane-top">' + head + '</div><div class="talk" id="talk" tabindex="0" role="region" aria-label="Messages">' + (messages.length ? messages.map(line).join("") : '<p class="sub">No messages yet.</p>') + '</div><div class="chat-foot">' + (open ? sayForm() : '<p class="sub">This account is suspended.</p>') + "</div></div>",
+    bind() { toNewest(); bindSay(send); },
+  };
+}
+/** What the site wrote to this member, and their answers. */
+async function supportPage() {
+  const d = await api("support");
+  S.me.unread = d.unread;
+  drawNav();
+  return { id: "support", ...siteTalk({ title: "Messages with " + SITE, head: backTo("/messages", "messages", "phone-only") + siteFace() + "<div><h1>" + SITE + "</h1></div>", who: SITE, messages: d.messages, open: true, send: (body) => api("support_send", { body }) }) };
+}
+/** The same conversation, as an admin sees it. */
+async function adminTalkPage(id) {
+  if (!S.admin) return notFound();
+  const d = await api("admin_talk", { id });
+  return siteTalk({ title: "Messages with " + d.person.name, head: backTo("/admin/messages", "messages") + initialOf(d.person.name) + '<div><h1 class="names">' + person(d.person) + '</h1><p class="sub small">They see ' + SITE + ", not your name.</p></div>", who: d.person.name, messages: d.messages, open: d.open, send: (body) => api("admin_message", { id, body }) });
+}
+
 async function talkPage(id) {
   const d = await api("talk", { id });
   const t = d.talk;
@@ -2353,15 +2403,13 @@ async function talkPage(id) {
   let day = "";
   const box = (x) => '<div class="event' + (x.act ? " due" : "") + '"><a class="event-in" href="/bookings/' + esc(x.b.id) + '"><span><small>' + x.label + "</small><strong>" + esc(capital(x.b.sitter)) + "</strong><span>" + whenOf(x.b) + (x.more ? " and " + x.more + " more" : "") + "</span></span>" + (x.b.avatar ? bookingFace({ ...x.b, other: t.other }) : "") + "</a>" +
     (x.act ? '<a class="btn primary" href="/bookings/' + esc(x.b.id) + '">Answer</a>' : "") + "</div>";
-  const said = (m, at) => '<div class="said' + (m.mine ? " mine" : "") + '"><p class="said-by"><strong>' + esc(m.signed || (m.mine ? "You" : capital(who))) + "</strong> " + esc(fmtTime(at.getHours() + ":" + at.getMinutes())) +
-    (m.about && !m.about.booking && m.about.sitter ? ", about " + esc(m.about.sitter) : "") + '</p><p class="msg">' + esc(m.body) + "</p></div>";
   // A line with the date comes before the first of each day.
   const line = (x) => {
     const at = new Date(x.at);
     const on = ymd(at);
     const head = on === day ? "" : '<p class="day-line">' + esc(fmtSentDay(on)) + "</p>";
     day = on;
-    return head + (x.m ? said(x.m, at) : box(x));
+    return head + (x.m ? said(x.m, at, who) : box(x));
   };
   return {
     id: t.other.id || t.other.key,
@@ -2369,25 +2417,14 @@ async function talkPage(id) {
     html: '<div class="chat"><div class="pane-top">' + backTo("/messages", "messages", "phone-only") + initialOf(t.other.id ? t.other.name : "?") + '<div><h1 class="names">' + (t.other.id ? person(t.other) : esc(capital(t.other.name))) + "</h1>" + (t.other.id ? "" : '<p class="sub small">You see their name once they reply.</p>') + "</div></div>" +
       '<div class="talk" id="talk" tabindex="0" role="region" aria-label="Messages">' + (lines.length ? lines.map(line).join("") : '<p class="sub">No messages yet.</p>') +
       (t.unconfirmed ? '<div class="note guest"><p>' + esc(who) + " is new here. Do you know them?</p>" + confirmButtons(t.other) + "</div>" : "") + "</div>" +
-      '<div class="chat-foot">' + (t.blocked ? '<p class="note">You blocked ' + esc(who) + ".</p>" : t.open ? '<form id="say" class="say" novalidate><textarea name="body" maxlength="2000" required aria-label="Message" placeholder="Write a message"></textarea><button class="btn primary" type="submit">Send</button>' +
-        '<p class="error" role="alert" tabindex="-1" hidden></p></form>' : '<p class="sub">This conversation is closed.</p>') +
+      '<div class="chat-foot">' + (t.blocked ? '<p class="note">You blocked ' + esc(who) + ".</p>" : t.open ? sayForm() : '<p class="sub">This conversation is closed.</p>') +
       '<div class="chat-links">' + (t.other.id ? reportButton({ account_id: t.other.id }) + blockButton(t.other, t.blocked) : reportButton(t.bookings.length ? { request_id: t.bookings[0].id } : { sitter_id: t.other.key })) + "</div></div></div>",
     bind() {
       bindConfirm([t.other]);
-      // The newest is in view. Beside the list the messages scroll on their own, and on a phone the page does, after render() has put it at its top.
-      const talk = $("#talk");
-      talk.scrollTop = talk.scrollHeight;
-      if (!isWide()) requestAnimationFrame(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      toNewest();
       bindBlock(main);
       bindReport(main);
-      const say = $("#say");
-      if (say) onSubmit(say, async (v) => {
-        if (!v.body) throw new Error("Write a message first.");
-        await api("send_message", { ...(t.other.id ? { account_id: t.other.id } : { thread: t.other.key }), body: v.body });
-        await render();
-        const box = $("#say textarea");
-        if (box) box.focus();
-      });
+      bindSay((body) => api("send_message", { ...(t.other.id ? { account_id: t.other.id } : { thread: t.other.key }), body }));
     },
   };
 }
@@ -3340,9 +3377,9 @@ const DATATABLES = "/vendor/datatables-3.1.8.min.js";
  */
 const adminTables = {};
 const adminKept = {};
-function adminTable(key, heads, rows, { order, none, filters, top = "" }) {
-  adminTables[key] = { rows, order, none };
-  const kept = (adminKept[key] || {}).filters || {};
+function adminTable(key, heads, rows, { order, none, filters, top = "", start = {} }) {
+  adminTables[key] = { rows, order, none, start };
+  const kept = (adminKept[key] || {}).filters || start;
   return '<div class="admin-table" data-table="' + key + '"><div class="table-filters">' + filters.filter(([, , pairs]) => pairs.length > 1).map(([k, label, pairs]) =>
     '<label class="field"><span>' + label + '</span><select data-filter="' + k + '"><option value="">All</option>' + options(pairs, kept[k]) + "</select></label>").join("") + top + "</div>" +
     "<table><thead><tr>" + heads.map((h) => '<th scope="col">' + h + "</th>").join("") + '<th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>' +
@@ -3353,8 +3390,8 @@ function bindAdminTables() {
   if (!window.DataTable) return;
   window.DataTable.ext.errMode = "throw";
   for (const box of $$(".admin-table")) {
-    const { rows, order, none } = adminTables[box.dataset.table];
-    adminKept[box.dataset.table] ||= { search: "", order, page: 0, filters: {} };
+    const { rows, order, none, start } = adminTables[box.dataset.table];
+    adminKept[box.dataset.table] ||= { search: "", order, page: 0, filters: { ...start } };
     const kept = adminKept[box.dataset.table];
     const last = $$("th", $("thead", box)).length - 1;
     const table = new window.DataTable($("table", box), {
@@ -3398,15 +3435,20 @@ async function adminPage(tab) {
   const people = adminTable("people", ["Name", "Email", "Invited by", "Sitters", "Joined", "Last here", "Status"], d.people.map((p) => ({
     cells: [person(p), esc(p.email), esc(p.invited_by.map((x) => x.name).join(", ")), esc(p.sitters), when(p.at), when(p.seen_at),
       stands(p) === "active" ? "Active" : '<span class="mark off">' + STANDS[stands(p)] + "</span>"],
-    does: p.id === S.me.id ? "" : button(p.status === "active" ? "Suspend" : "Restore", p.name || p.email, 'data-account="' + esc(p.id) + '" data-status="' + (p.status === "active" ? "suspended" : "active") + '"'),
+    does: p.id === S.me.id ? "" : (p.status === "active" ? button("Message", p.name || p.email, 'data-write="' + esc(p.id) + '"') : "") + button(p.status === "active" ? "Suspend" : "Restore", p.name || p.email, 'data-account="' + esc(p.id) + '" data-status="' + (p.status === "active" ? "suspended" : "active") + '"'),
     is: { status: stands(p), sitters: p.sitters ? "yes" : "no" } })),
   { order: [[4, "desc"]], none: "Nobody yet.", filters: [["status", "Status", Object.entries(STANDS)], ["sitters", "Sitters", [["yes", "Has sitters"], ["no", "No sitters"]]]] });
   const reports = adminTable("reports", ["Report", "From", "About", "Sent"], d.reports.map((r) => ({
     cells: [esc(r.reason) + (r.note ? '<span class="sub block-line">' + esc(r.note) + "</span>" : ""), person(r.reporter), (r.sitter ? esc(r.sitter.first_name) + '<span class="sub block-line names">Parent: ' + person(r.sitter.parent) + "</span>" : person(r.account)) + (r.request_id ? '<span class="sub block-line names">' + (r.booking ? esc(r.booking.sitter) + " for " + person(r.booking.hirer) + ", " + esc(fmtSpan(r.booking)) + ", " + esc(r.booking.status === "sent" ? "not answered" : r.booking.status) : "About a booking") + "</span>" : ""), when(r.at)],
-    does: (r.sitter ? button(r.sitter.hidden ? "Show" : "Hide", r.sitter.first_name, 'data-hide="' + esc(r.sitter.id) + '" data-on="' + (r.sitter.hidden ? "" : "1") + '"') : "") + button("Close", "report", 'data-close-report="' + esc(r.id) + '"'),
-    is: { about: r.sitter ? "sitter" : "parent" } })),
-  { order: [[3, "asc"]], none: "No open reports.", filters: [["about", "About", [["sitter", "A sitter"], ["parent", "A parent"]]]] });
-  const PANES = [["schools", "Schools", schools, 0], ["people", "People", people, 0], ["reports", "Reports", reports, d.reports.length]];
+    does: !r.open ? "" : button("Message", "about this report", 'data-write-report="' + esc(r.id) + '"') + (r.sitter ? button(r.sitter.hidden ? "Show page" : "Hide page", r.sitter.first_name, 'data-hide="' + esc(r.sitter.id) + '" data-on="' + (r.sitter.hidden ? "" : "1") + '"') : "") + button("Close report", "", 'data-close-report="' + esc(r.id) + '"'),
+    is: { about: r.sitter ? "sitter" : "parent", state: r.open ? "open" : "closed" } })),
+  { order: [[3, "asc"]], none: "No reports.", start: { state: "open" }, filters: [["state", "Status", [["open", "Open"], ["closed", "Closed"]]], ["about", "About", [["sitter", "A sitter"], ["parent", "A parent"]]]] });
+  const talks = adminTable("messages", ["Parent", "Last message", "Sent"], d.talks.map((x) => ({
+    cells: ['<a href="/admin/messages/' + esc(x.person.id) + '">' + esc(x.person.name) + "</a>" + (x.unread ? ' <span class="mark wait">New</span>' : ""), (x.mine ? "You: " : "") + esc(x.preview), when(x.at)],
+    does: '<a class="btn" href="/admin/messages/' + esc(x.person.id) + '">Open<span class="sr"> messages with ' + esc(x.person.name) + "</span></a>", is: { state: x.unread ? "new" : "read" } })),
+  { order: [[2, "desc"]], none: "No messages yet.", filters: [["state", "Status", [["new", "New"], ["read", "Read"]]]] });
+  const PANES = [["schools", "Schools", schools, 0], ["people", "People", people, 0], ["reports", "Reports", reports, d.reports.filter((r) => r.open).length],
+    ["messages", "Messages", talks, d.talks.filter((x) => x.unread).length]];
   // With no tab in the address, the first with something to do.
   const on = PANES.some(([k]) => k === tab) ? tab : (PANES.find(([, , , n]) => n) || PANES[0])[0];
   history.replaceState(null, "", "/admin/" + on);
@@ -3430,7 +3472,29 @@ async function adminPage(tab) {
         const one = named(b.dataset.removeSchool);
         if (await confirmFirst("Remove " + one.name + "?", one.families ? plural(one.families, "family", "families") + " will no longer have it." : "", "Remove")) act("admin_remove_school", { id: one.id }, "Removed");
       });
-      for (const b of $$("[data-hide]")) b.addEventListener("click", () => act("admin_set_sitter", { id: b.dataset.hide, hidden: !!b.dataset.on }, b.dataset.on ? "Hidden" : "Shown"));
+      // To whoever a report is from or about, or to one parent. It goes on the conversation the site has with them.
+      const write = (to, note) => dialog({
+        title: to.length > 1 ? "Send a message" : "Message " + to[0][1],
+        body: (to.length > 1 ? picks("To", "id", to, null) : "") + field("Message", '<textarea name="body" maxlength="2000" required></textarea>', "It comes from " + SITE + ", not from you." + note),
+        submit: "Send",
+        work: async (v) => {
+          const id = to.length > 1 ? v.id : to[0][0];
+          if (!id) throw new Error("Choose who to write to.");
+          await api("admin_message", { id, body: v.body });
+          go("/admin/messages/" + id);
+        },
+      });
+      for (const b of $$("[data-write]")) b.addEventListener("click", () => { const p = d.people.find((x) => x.id === b.dataset.write); write([[p.id, p.name || p.email]], ""); });
+      for (const b of $$("[data-write-report]")) b.addEventListener("click", () => {
+        const r = d.reports.find((x) => x.id === b.dataset.writeReport);
+        const about = r.sitter ? r.sitter.parent : r.account || (r.booking && [r.booking.hirer, r.booking.parent].find((x) => x && x.id !== r.reporter.id));
+        const to = [[r.reporter, ", who reported it"], [about, r.sitter ? ", " + r.sitter.first_name + "'s parent" : ", who it is about"]].filter(([p]) => p && p.id && p.id !== S.me.id).map(([p, is]) => [p.id, p.name + is]);
+        if (to.length) write(to, " We do not say who reported a concern, so leave that out."); else toast("There is nobody to write to.");
+      });
+      for (const b of $$("[data-hide]")) b.addEventListener("click", async () => {
+        if (b.dataset.on && !(await confirmFirst("Hide this page?", "Other parents cannot find it, open it or ask to book until you show it again. Bookings already made stay. Their parent sees that it is hidden, and gets no email.", "Hide page"))) return;
+        act("admin_set_sitter", { id: b.dataset.hide, hidden: !!b.dataset.on }, b.dataset.on ? "Hidden" : "Shown");
+      });
       for (const b of $$("[data-account]")) {
         b.addEventListener("click", async () => {
           if (b.dataset.status === "suspended" && !(await confirmFirst("Suspend this account?", "Any booking coming up is canceled, and the other parent is told.", "Suspend"))) return;
@@ -3440,7 +3504,7 @@ async function adminPage(tab) {
       for (const b of $$("[data-close-report]")) {
         b.addEventListener("click", () => dialog({
           title: "Close this report",
-          body: field("What was done", '<textarea name="note" maxlength="1000"></textarea>', "Kept with the report."),
+          body: field("What was done", '<textarea name="note" maxlength="1000"></textarea>', "Kept with the report. Closing it takes it off the open list, and nobody is told."),
           submit: "Close report",
           work: async (v) => { await api("admin_close_report", { id: b.dataset.closeReport, note: v.note }); toast("Closed"); render(); },
         }));
@@ -3548,14 +3612,14 @@ function show(view) {
 
 const ROUTES = [
   [/^\/sitters$/, sittersPage], [new RegExp("^/sitters/" + ID + "(?:/(refer))?$"), sitterPage], [/^\/s\/([0-9A-Za-z]{16})$/, openLinkPage],
-  [/^\/bookings$/, bookingsPage], [/^\/bookings\/(calendar)$/, bookingsPage], [new RegExp("^/bookings/" + ID + "$"), bookingsPage], [/^\/messages$/, messagesPage], [new RegExp("^/messages/" + ID + "$"), messagesPage],
+  [/^\/bookings$/, bookingsPage], [/^\/bookings\/(calendar)$/, bookingsPage], [new RegExp("^/bookings/" + ID + "$"), bookingsPage], [/^\/messages(?:\/(support))?$/, messagesPage], [new RegExp("^/messages/" + ID + "$"), messagesPage],
   // Where both were together, for emails and calendars that still say so.
   [/^\/requests$/, () => go("/bookings", true)], [new RegExp("^/requests/" + ID + "$"), (id) => go("/bookings/" + id, true)],
   [/^\/family$/, familyPage], [/^\/family\/new$/, () => sitterFormPage()], [new RegExp("^/family/" + ID + "$"), availabilityPage],
   [new RegExp("^/family/" + ID + "/edit/([a-z]+)$"), sitterFormPage], [/^\/hired$/, () => go("/bookings/calendar", true)], [new RegExp("^/hired/" + ID + "$"), hiredPage], [/^\/welcome$/, welcomePage],
   [/^\/welcome\/student$/, () => sitterFormPage()], [new RegExp("^/welcome/student/" + ID + "/([a-z]+)$"), sitterFormPage], [/^\/welcome\/kids$/, welcomeKidsPage], [/^\/welcome\/groups$/, welcomeGroupsPage], [/^\/welcome\/parents$/, welcomeParentsPage], [/^\/saved$/, savedPage], [/^\/house$/, housePage], [/^\/emails$/, mailPage], [/^\/notifications(?:\/([\w-]+))?$/, noticesPage], [/^\/kids$/, kidsPage], [/^\/account$/, accountPage], [new RegExp("^/parents(?:/" + ID + ")?$"), (id) => parentsPage("/parents", id)], [new RegExp("^/parents/known(?:/" + ID + ")?$"), (id) => parentsPage("/parents/known", id)], [/^\/parents\/(?:grades|know-you|may-know)$/, () => go("/parents", true)], [/^\/parents\/invitations$/, invitationsPage],
   [/^\/classmates$/, () => go("/parents", true)], [/^\/(?:invites|people)$/, () => go("/parents/invitations", true)],
-  [new RegExp("^/members/" + ID + "$"), (id) => memberPage(id)], [/^\/admin(?:\/([a-z]+))?$/, adminPage],
+  [new RegExp("^/members/" + ID + "$"), (id) => memberPage(id)], [new RegExp("^/admin/messages/" + ID + "$"), adminTalkPage], [/^\/admin(?:\/([a-z]+))?$/, adminPage],
 ];
 
 // A half finished sign-in belongs to the page it was started on.

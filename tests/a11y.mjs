@@ -772,10 +772,27 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await check("emails-admin");
   await open("/admin");
   await check("admin");
-  for (const k of ["schools", "people", "reports"]) {
+  for (const k of ["schools", "people", "reports", "messages"]) {
     await page.click("#tab-" + k);
     await check("admin-" + k);
   }
+  await page.click("#tab-reports");
+  await page.click("[data-hide]");
+  await page.waitForSelector("dialog[open]");
+  await check("admin-hide");
+  await page.keyboard.press("Escape");
+  await page.click("[data-write-report] >> nth=0");
+  await page.waitForSelector("dialog[open] textarea");
+  await check("admin-write");
+  await page.click("dialog [name=id] >> nth=0");
+  await page.fill("dialog textarea", "Thank you for telling us. Can you say what day it was?");
+  await page.click("dialog button[type=submit]");
+  await page.waitForSelector("#talk .msg");
+  await check("admin-talk");
+  const wrote = (await page.innerText(".pane-top h1")).trim();
+  await open("/admin/messages");
+  await page.waitForSelector("#pane-messages a >> text=" + wrote);
+  await check("admin-messages");
   await page.click("#tab-schools");
   await page.click("#pane-schools tr:has-text('Lakeside') [data-edit-school]");
   await page.waitForSelector("dialog[open]");
@@ -816,16 +833,24 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await check("admin-people-none");
   await page.selectOption('#pane-people [data-filter="status"]', "active");
   const before = (await names()).length;
-  await page.click("#pane-people tbody tr:has-text('Tomas') button");
+  await page.click("#pane-people tbody tr:has-text('Tomas') [data-account]");
   await page.click("dialog button[type=submit]");
   await page.waitForFunction((n) => document.querySelectorAll("#pane-people tbody th").length === n - 1, before);
   if ((await page.inputValue('#pane-people [data-filter="status"]')) !== "active") problems.push(size + ": the filter was lost");
   await page.selectOption('#pane-people [data-filter="status"]', "suspended");
-  await page.click("#pane-people tbody button");
+  await page.click("#pane-people tbody [data-account]");
   await page.waitForSelector("#pane-people .dt-empty");
   await page.click("#tab-reports");
   await page.reload();
   await page.waitForSelector("#pane-reports:not([hidden])");
+  await as("hannah@example.com");
+  await open("/messages");
+  await page.click(".thread a >> text=Student Babysitters");
+  await page.waitForSelector(".chat h1 >> text=Student Babysitters");
+  await check("support");
+  await page.fill("#say textarea", "It was last Tuesday.");
+  await page.click("#say button");
+  await page.waitForSelector(".said.mine");
 
   await context.close();
 }

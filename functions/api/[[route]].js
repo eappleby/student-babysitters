@@ -44,6 +44,8 @@ const ACTIONS = new Map(Object.entries({
   sits: "sbs_sits",
   send_request: "sbs_send_request",
   decide_request: "sbs_decide_request",
+  support: "sbs_support",
+  support_send: "sbs_support_send",
   cancel_request: "sbs_cancel_request",
   send_message: "sbs_send_message",
   message_parent: "sbs_message_parent",
@@ -84,6 +86,8 @@ const ADMIN = new Map(Object.entries({
   admin_set_account: "sbs_admin_set_account",
   admin_set_sitter: "sbs_admin_set_sitter",
   admin_close_report: "sbs_admin_close_report",
+  admin_talk: "sbs_admin_talk",
+  admin_message: "sbs_admin_message",
 }));
 
 // The actions that take an address in `where`.
@@ -130,6 +134,7 @@ const SAY = {
   slow_down: "That is the limit for today. Try again tomorrow.",
   body: "Write a message first.",
   closed: "This conversation is closed.",
+  suspended: "That account is suspended, so they cannot sign in to read it.",
   going: "Say whether you will go along.",
   email: "Enter an email address.",
   self: "That is your own account.",

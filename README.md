@@ -102,9 +102,9 @@ sends. Nothing else needs to be installed. The data resets when it stops.
   menu.
 * **Schools** are offered as they are typed, the ones nearby first. One that is
   not listed can be added. It counts at once, and is offered to others.
-* **Admin** comes in tabs: schools, people and reports. Each is a
+* **Admin** comes in tabs: schools, people, reports and messages. Each is a
   table to search, filter and sort. Correct, merge or remove a school, read reports, hide a
-  sitter, suspend an account.
+  sitter's page, suspend an account, or write to a parent as Student Babysitters and read their answer.
 
 ## Setup
 
