@@ -455,6 +455,13 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.waitForSelector("#feedback [value=true]:checked");
   if (new URL(page.url()).search) problems.push(size + ": the answer from an email stays in the address");
   await check("booking-past");
+  for (const answer of ["false", "true"]) {
+    const saved = page.waitForResponse((r) => r.url().endsWith("/api/feedback"));
+    await page.click("#feedback [value=" + answer + "]");
+    await saved;
+  }
+  await page.waitForTimeout(200);
+  if (await page.$("dialog[open]")) problems.push(size + ": a private answer opens the public referral");
   await page.click("#review");
   await page.waitForSelector("dialog[open]");
   await check("booking-referral");

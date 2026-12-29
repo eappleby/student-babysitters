@@ -1819,7 +1819,8 @@ function bindConfirm(people) {
 const HOUSE = { contact: ["Emergency contacts", "Names and phone numbers.", 600], wifi: ["Wifi network", "", 80], wifi_password: ["Wifi password", "", 80],
   health: ["Allergies and medicines", "", 600], routine: ["Food and bedtime", "", 600], other: ["Anything else", "", 1000] };
 
-const SIT_INFO = { kids: ["Kids' names"], ...HOUSE };
+/** What a booking says about the house, and the kids asked for by name. */
+const sitInfo = (house) => [[/\n/.test(house.kids || "") ? "Kids' names" : "Kid's name", house.kids], ...Object.entries(HOUSE).map(([k, [label]]) => [label, house[k]])].filter(([, v]) => v);
 
 // A home is whole or not there, and schools are looked for near a whole one.
 const myZip = () => (S.me.home ? S.me.home.zip : "");
@@ -1893,7 +1894,7 @@ function keepKids(d) {
  */
 function kidsBox(box, changed = () => {}) {
   // Where a kid's page as a babysitter is, or where to make one.
-  const page = (k) => (S.joining ? "" : k.sitter ? '<a href="/family">Babysitter page<span class="sr"> of ' + esc(k.name) + "</span></a>" : k.babysits && mayBabysit(k) ? '<a href="/family/new?kid=' + esc(k.id) + '">Set up babysitter page<span class="sr">, ' + esc(k.name) + "</span></a>" : "");
+  const page = (k) => (S.joining ? "" : k.sitter ? '<a href="/sitters/' + esc(k.sitter) + '">Babysitter page<span class="sr"> of ' + esc(k.name) + "</span></a>" : k.babysits && mayBabysit(k) ? '<a href="/family/new?kid=' + esc(k.id) + '">Set up babysitter page<span class="sr">, ' + esc(k.name) + "</span></a>" : "");
   const line = (k) => [schoolLine(k), !S.joining ? "" : k.babysits ? "Babysits" : k.usual ? "Needs a babysitter" : ""].filter(Boolean);
   // on is the kid being changed, or "new".
   const draw = (on = S.me.kids.length ? "" : "new") => {
@@ -2179,6 +2180,10 @@ async function bookingPage(asked) {
   const hours = hoursBetween(r.start, r.end);
   const total = r.rate == null || !hours ? "" : "$" + Math.round(r.rate * hours);
   const fact = (label, value) => (value ? "<dt>" + label + "</dt><dd>" + value + "</dd>" : "");
+  // Once accepted, the kids are named in the details, when all of them are saved. Until then they are a count.
+  const info = r.sit ? sitInfo(r.sit.house) : [];
+  const infoLines = (lines) => lines.map(([label, v]) => fact(label, '<span class="prose">' + esc(v) + "</span>")).join("");
+  const named = booked && r.sit && r.sit.house.kids && r.sit.house.kids.split("\n").length === r.kids;
   const map = r.sit && r.sit.address ? '<a href="https://www.google.com/maps/search/?api=1&amp;query=' + encodeURIComponent(r.sit.address) + '" target="_blank" rel="noopener">' + esc(r.sit.address) + '<span class="sr">, opens a map in a new tab</span></a>' : "";
   const phones = phonesOf(r);
   const details = '<h2>Details</h2><dl class="facts">' + fact("Sitter", r.sitter_id ? '<a href="/sitters/' + esc(r.sitter_id) + '">' + esc(capital(r.sitter)) + "</a>" : esc(capital(r.sitter))) +
@@ -2186,7 +2191,7 @@ async function bookingPage(asked) {
     fact("Phone", phones.length ? phones.map((p) => (phones.length > 1 ? esc(first(p.name)) + ": " : "") + '<a href="tel:' + esc(p.phone.replace(/[^0-9+]/g, "")) + '">' + esc(p.phone) + "</a>").join("<br>") : booked && !over ? "None on file" : "") +
     (r.asked || answer ? "" : fact("Connection", tieLines(r.tie, who).map(esc).join("<br>"))) +
     fact("Date", esc(fmtDate(r.day))) + fact("Time", r.start && r.end ? esc(fmtHoursOf(r.start, r.end)) : "") +
-    fact("Price", total || (r.rate == null ? "" : "$" + esc(r.rate) + "/hr")) + fact("Kids", kidsSay(r)) +
+    fact("Price", total || (r.rate == null ? "" : "$" + esc(r.rate) + "/hr")) + (named ? infoLines(info.slice(0, 1)) : fact("Kids", kidsSay(r))) +
     fact("Location", map || (r.area ? esc(r.area) + (answer ? ' <span class="sub">(exact location hidden until you\'ve accepted)</span>' : "") : answer ? "Hidden until you've accepted" : "")) +
     fact("Getting home", r.level ? getsHome(r) : "") +
     fact("Comes along", r.with_adult ? (r.asked ? (role ? "Their " + esc(role.slice(r.sitter.length + 3)) : "Their parent") : "You") : "") +
@@ -2200,11 +2205,11 @@ async function bookingPage(asked) {
       (ahead.length > 1 && booked ? tool("close", "Cancel all " + ahead.length, 'data-do="cancel_all"', " danger") : "") : "");
   // The other box is the hiring parent's house info, the same for all their bookings. Anything for one date goes in a message.
   const editing = r.sit && r.asked && !over && (r.status === "sent" || booked);
-  const knows = !r.sit ? "" : Object.entries(SIT_INFO).map(([k, [label]]) => fact(label, r.sit.house[k] ? '<span class="prose">' + esc(r.sit.house[k]) + "</span>" : "")).join("");
-  const sit = !r.sit || (r.asked && !editing) || (!knows && over) ? "" : '<h2>House info</h2><p class="sub small">What ' + esc(r.sitter) + " needs to know at " + (r.asked ? "your house" : esc(who) + "'s house") + "</p>" +
+  const knows = infoLines(named ? info.slice(1) : info);
+  const sit = !r.sit || (r.asked && !editing) || (!knows && over) ? "" : '<h2>House info</h2>' +
     (knows ? '<dl class="facts">' + knows + "</dl>" : '<p class="sub block-s">' + (r.asked ? "Emergency contacts, wifi and bedtime." : esc(who) + " has not added anything yet.") + "</p>") +
-    (editing ? '<div class="actions block-s"><a class="btn" href="/house">' + (knows ? "Change" : "Add") + ' house info</a></div><p class="sub small block-s">' + esc(capital(who)) + " sees this and the address from when they accept until the day after the booking.</p>"
-      : knows && booked ? '<div class="actions block-s"><button type="button" class="btn" id="share-sit">Share with ' + esc(r.sitter) + "</button></div>" : "");
+    (editing ? '<div class="actions block-s"><a class="btn" href="/house">' + (knows ? "Change" : "Add") + " house info</a></div>"
+      : info.length && booked ? '<div class="actions block-s"><button type="button" class="btn" id="share-sit">Share with ' + esc(r.sitter) + "</button></div>" : "");
   // An email's Yes or No arrives with that answer picked, for the parent to save.
   const again = { yes: true, no: false }[new URLSearchParams(location.search).get("again")];
   const hire = r.hire_again === null && again !== undefined ? again : r.hire_again;
@@ -2251,7 +2256,7 @@ async function bookingPage(asked) {
       if ($("#ics")) $("#ics").addEventListener("click", () => toCalendar(r, ahead.length > 1 ? ahead : [r]));
       // The student is the one who needs it, and has no account.
       if ($("#share-sit")) $("#share-sit").addEventListener("click", async () => {
-        const text = [fmtSpan(r), r.sit.address, phoneLine(r, who)].concat(Object.entries(SIT_INFO).filter(([k]) => r.sit.house[k]).map(([k, [label]]) => label + ": " + r.sit.house[k])).filter(Boolean).join("\n");
+        const text = [fmtSpan(r), r.sit.address, phoneLine(r, who)].concat(info.map(([label, v]) => label + ": " + v)).filter(Boolean).join("\n");
         try {
           if (navigator.share) await navigator.share({ title: says, text });
           else { await navigator.clipboard.writeText(text); toast("Copied"); }
@@ -2270,8 +2275,7 @@ async function bookingPage(asked) {
         if (!v.hire_again) throw new Error("Choose yes or no.");
         await api("feedback", { id, hire_again: v.hire_again === "true" });
         toast("Saved");
-        // Whoever would hire them again is asked for the words other parents read.
-        if (v.hire_again === "true" && r.may_review) recommendDialog(about, null);
+        if (toSave) render();
       });
       bindReport(main);
     },

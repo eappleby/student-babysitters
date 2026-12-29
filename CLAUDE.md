@@ -210,9 +210,11 @@ Later that day:
   and a line under it. No sentence as a title.
 * The details of a booking go in the order Evan set: sitter, parent, phone, date,
   time, price, kids, location, getting home, parent at home, animals. The price
-  is the total alone, and kids are a count with ages: 1 (5-7 years old). They are
+  is the total alone, and kids are a count with ages, 1 (5-7 years old), until it is accepted, then their
+  names and ages when all of them are saved. They are
   in one box, with house info in another under it. What can be done is a row of
-  buttons with a picture and a word over both. Would you hire again is a thumb.
+  buttons with a picture and a word over both. Would you hire again is a thumb,
+  and private: it never opens a referral, which is public.
 * A parent who hired writes and changes their referral on the booking, never on the
   student's page (ADR 68).
 * Bookings completed are a percentage on a student's page, and what a family
