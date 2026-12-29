@@ -1,6 +1,6 @@
 # Student Babysitters
 
-Parents list their middle and high school students as babysitters. Other
+Parents list their 6th to 12th grade students as babysitters. Other
 parents find them through people they already know and ask the sitter's
 parent. Every account belongs to an adult.
 
@@ -187,7 +187,7 @@ https://images.unsplash.com/photo-1713942590283-59867d5e3f8d, used under
 the Unsplash License, which allows commercial use without credit.
 
 Two things to know about it. The sitter in it is a young adult, not a
-teenager: Unsplash has no free photo of a middle or high school student
+teenager: Unsplash has no free photo of a student that age
 babysitting that was found. And the Unsplash License covers the picture,
 not the two people in it, whose faces show. No model release comes with
 it. For a site about kids, a photo taken for the site, or a licensed

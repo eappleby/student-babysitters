@@ -541,7 +541,12 @@ test("kids are saved once, counted by age on the day, and named only once a sit 
   assert.deepEqual([(await seen(dana)).who, (await seen(dana)).kids], [{ school: 1 }, 1]);
   assert.doesNotMatch(JSON.stringify([await dana.api("request", { id }), await dana.api("talks"), w.outbox]), /Sam/, "no name before it is accepted, nor in an email");
   await ok(dana, "decide_request", { id, accept: true });
-  assert.equal((await seen(dana)).sit.house.kids, "Sam, 5", "the one of the age asked for, and how old");
+  assert.equal((await seen(dana)).sit.house.kids, "Sam (5)", "the one of the age asked for, and how old");
+  await w.db.query("update requests set who = '{\"school\": 2}', kids = 2 where id = $1", [id]);
+  assert.equal((await seen(dana)).sit.house.kids, "", "nobody is named when more were asked for");
+  await w.db.query("update requests set who = '{\"school\": 1, \"toddler\": 1}' where id = $1", [id]);
+  assert.equal((await seen(dana)).sit.house.kids, "", "nor when the ages differ");
+  await w.db.query("update requests set who = '{\"school\": 1}', kids = 1 where id = $1", [id]);
   assert.doesNotMatch(JSON.stringify(await seen(dana)), new RegExp("Nico|" + sam.born + "|" + sam.id));
   await ok(priya, "save_kids", { id: sam.id, remove: true });
   assert.equal((await seen(dana)).sit.house.kids, "");
@@ -897,8 +902,14 @@ test("every email says who sent it and how to stop, and stopping needs no accoun
   await ok(priya, "cancel_request", { id });
   assert.deepEqual(w.outbox.map((x) => x.to), ["dana@example.com"]);
   assert.deepEqual(w.outbox[0].headers, {}, "and has no button that would not stop it");
+  // Turning emails back on restores what was chosen, and turning one on gets that one alone.
   await ok(dana, "save_mail", { key: "all", on: true });
   assert.equal((await ok(dana, "mail")).stopped, false);
+  await ok(dana, "save_mail", { key: "all", on: false });
+  assert.deepEqual((await ok(dana, "save_mail", { key: "requests", on: false })).mail_off, ["requests"]);
+  assert.equal((await ok(dana, "mail")).stopped, true, "one more off leaves it stopped");
+  const one = await ok(dana, "save_mail", { key: "messages", on: true });
+  assert.deepEqual([one.mail_off.includes("messages"), one.mail_off.length, one.digest, (await ok(dana, "mail")).stopped], [false, 8, [], false]);
   // An address nobody wrote to for a while is dropped, and one that stopped is kept.
   await anyone.post(at);
   await w.db.query("update mail_addresses set sent_at = now() - interval '61 days'");

@@ -124,7 +124,7 @@ function write(env, site, m) {
   const mail = (subject, body, label, path, { title, ...more } = {}) => ({ to, subject: cap(subject), html: page(site, cap(title || esc(subject)), body.map(cap), label, path, more) });
   switch (m.kind) {
     case "invite":
-      return mail(subjectFrom + " invited you to Student Babysitters", [from + " is on Student Babysitters, where parents find babysitters through other parents they know, and invited you to join.", "The babysitters are middle and high school students. Their parents make their pages, answer every request and write every message. You can look for a babysitter, or list a student of your own."], "Join", "/login" + fill(m));
+      return mail(subjectFrom + " invited you to Student Babysitters", [from + " is on Student Babysitters, where parents find babysitters through other parents they know, and invited you to join.", "The babysitters are students in 6th to 12th grade. Their parents make their pages, answer every request and write every message. You can look for a babysitter, or list a student of your own."], "Join", "/login" + fill(m));
     case "partner":
       return mail(subjectFrom + " added you on Student Babysitters", ["You are the second parent on their family's account, so you can find sitters and answer messages together.", "Sign in within 14 days."], "Sign in", "/login" + fill(m));
     case "signin":

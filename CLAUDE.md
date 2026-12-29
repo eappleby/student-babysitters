@@ -2,8 +2,8 @@
 
 ## What this is
 
-Student Babysitters (studentbabysitters.com): parents list their middle and
-high school students as babysitters, and other parents ask those parents
+Student Babysitters (studentbabysitters.com): parents list their 6th to
+12th grade students as babysitters, and other parents ask those parents
 about them. Every account is an adult's. A student never signs in.
 
 Static site with no build step and no framework in `public/`, a few
@@ -65,7 +65,8 @@ others, on the profile, in the sitter form and when sharing a link, so do not br
   accounts managed by the student's parent, and parent accounts that
   contact those parents. Built as one kind of account, an adult's, which
   may keep sitter pages, plus `SUPERADMIN_EMAILS`.
-* Anyone can invite others. The inviters' names are always shown.
+* Anyone can invite others. Who invited a parent is
+  shown to the admin alone (ADR 69).
 * People can ask for a network for their school.
 * No school accounts, no default rates or modifiers, nothing for a PTA or
   class parents, no school directory check, no renewing of membership.
@@ -210,8 +211,9 @@ Later that day:
   and a line under it. No sentence as a title.
 * The details of a booking go in the order Evan set: sitter, parent, phone, date,
   time, price, kids, location, getting home, parent at home, animals. The price
-  is the total alone, and kids are a count with ages, 1 (5-7 years old), until it is accepted, then their
-  names and ages when all of them are saved. They are
+  is the total alone, and kids are a count with ages, 1 (5-7 years old), until it is accepted, then names
+  and ages on one line, Sam (6), Ila (4), when the saved kids are exactly those asked
+  for (`sbs_kids_say()`), and otherwise still the count. They are
   in one box, with house info in another under it. What can be done is a row of
   buttons with a picture and a word over both. Would you hire again is a thumb,
   and private: it never opens a referral, which is public.
@@ -220,7 +222,7 @@ Later that day:
 * Bookings completed are a percentage on a student's page, and what a family
   canceled is said to the parent answering them, from 5 bookings on (ADR 67).
 * A filter that is a button over the results is not in the Filters dialog too, as
-  Families I know. Grades are numbers, never middle or high school.
+  Families I know. Grades are numbers. Nothing on the site or in an email says middle or high school, but for the name of a school.
 * Beside the list of bookings is their calendar. A booking takes its place, with
   an arrow in its bar that leads back. On a phone the list comes
   first, and the calendar opens from an icon beside the search.
@@ -278,7 +280,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 68.
+See ADR 8 to ADR 69.
 
 ## Architecture
 
@@ -397,8 +399,7 @@ has a case for each rule. Add a case with any new rule.
   know know, and `sbs_find_parent()` finds one by a whole name. See ADR 40 and ADR 57.
 * A member is shown another as `sbs_person(p_me, id)`: Marcus C., until
   `sbs_open_to()` says the two have something to do with each other. The
-  same goes for `sbs_named()`, `sbs_family_schools(p_me, id)` and
-  `sbs_invited_by(p_me, id)`. The forms that take one id give everything,
+  same goes for `sbs_named()` and `sbs_family_schools(p_me, id)`. The forms that take one id give everything,
   and are for admins and for a name given on purpose. See ADR 22.
 * `referral_asks` is who was asked for a referral. `sbs_asks()` gives a
   member their own open ones. Those and the parents waiting to be

@@ -749,11 +749,12 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await as("priya@example.com");
   await open("/emails");
   await check("emails");
-  await page.click("[data-all]");
-  await page.waitForSelector("[data-all='1']");
+  await page.click("#all-mail");
+  await page.waitForSelector("#all-mail >> text=Turn emails back on");
+  if (await page.$("[data-mail]:checked")) problems.push(size + ": unsubscribed, and an email still shows as on");
   await check("emails-off");
-  await page.click("[data-all]");
-  await page.waitForSelector("[data-all='']");
+  await page.click("#all-mail");
+  await page.waitForSelector("#all-mail >> text=Unsubscribe from all");
   await open("/unsubscribe/mail_0000000000000000");
   await check("unsubscribe");
 

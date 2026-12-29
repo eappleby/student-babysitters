@@ -47,11 +47,12 @@ test("the first sign in makes the account and names who invited them", async () 
   assert.equal(me.me.name, "Sam Patel");
   assert.equal(me.me.welcomed, false);
   assert.equal(me.admin, false);
-  const page = (await sam.api("member", { id: me.me.id })).data.member;
-  assert.deepEqual(page.invited_by.map((p) => p.name), ["Dana Rivera"]);
-  // Two people invited Leah, and both are named.
-  const leah = (await sam.api("member", { id: await accountId(w, "leah@example.com") })).data.member;
-  assert.deepEqual(leah.invited_by.map((p) => p.name).sort(), ["Hannah G.", "Priya S."]);
+  const by = async (id) => (await w.one("select sbs_invited_by($1) x", [id])).x.map((p) => p.name).sort();
+  assert.deepEqual(await by(me.me.id), ["Dana Rivera"]);
+  // Two people invited Leah. The admin sees both, and other parents neither.
+  const leah = await accountId(w, "leah@example.com");
+  assert.equal((await by(leah)).length, 2);
+  assert.equal((await sam.api("member", { id: leah })).data.member.invited_by, undefined);
 });
 
 test("the link signs in once, and a wrong code does not", async () => {
@@ -147,9 +148,6 @@ test("the list shows other families' sitters, with who vouches for them", async 
   // No email or phone of anyone is in the list.
   assert.doesNotMatch(JSON.stringify(list), /example\.com|555/);
   const page = (await priya.api("sitter", { id: maya.id })).data.sitter;
-  // Who invited them is on the parent's own page, one click away.
-  assert.equal(page.invited_by, undefined);
-  assert.deepEqual((await priya.api("member", { id: page.parent.id })).data.member.invited_by.map((p) => p.name), ["Evan A."]);
   assert.equal(page.parent_is, "mom");
   assert.equal(page.recommendations.length, 2);
   assert.doesNotMatch(JSON.stringify(page), /example\.com|555/);
@@ -469,9 +467,7 @@ test("inviting names the inviter, and someone already here is not invited again"
   const people = (await priya.api("people")).data;
   assert.ok(people.known.some((p) => p.name === "Tomas O."));
   assert.ok(people.invited.some((i) => i.email === "new.parent@example.com" && !i.account_id));
-  assert.deepEqual(people.invited_by.map((p) => p.name), ["Dana Rivera"]);
-  const tomas = (await priya.api("member", { id: there.data.member.id })).data.member;
-  assert.deepEqual(tomas.invited_by.map((p) => p.name), ["Marcus C."], "Priya is not added to his page");
+  assert.equal((await w.one("select sbs_invited_by($1) x", [there.data.member.id])).x.length, 1, "Priya is not added as one who invited him");
 });
 
 test("an invitation's name cannot inject markup into the email", async () => {
