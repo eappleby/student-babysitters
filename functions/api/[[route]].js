@@ -130,6 +130,7 @@ const SAY = {
   slow_down: "That is the limit for today. Try again tomorrow.",
   body: "Write a message first.",
   closed: "This conversation is closed.",
+  going: "Say whether you will go along.",
   email: "Enter an email address.",
   self: "That is your own account.",
   reason: "Say what happened.",

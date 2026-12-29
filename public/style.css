@@ -624,6 +624,7 @@ form.went { justify-content: space-between; }
 .status.sent { background: none; border: 1px solid var(--ink); }
 .status h2 { font-size: 1.0625rem; }
 .status .actions { margin-top: 12px; }
+.status .picks { margin-top: 18px; }
 .talk { display: flex; flex-direction: column; gap: 10px; }
 .talk:focus-visible { outline-offset: -3px; }
 .day-line { margin: 14px 0 4px; font-size: 0.875rem; font-weight: 700; display: flex; align-items: center; gap: 14px; }

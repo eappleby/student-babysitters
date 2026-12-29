@@ -172,6 +172,7 @@ function ask(name, from, day, start, end, who, status, days, messages, more = {}
 const saturday = (after) => { let n = after; while (dow(dayFrom(n)) !== 6) n++; return dayFrom(n); };
 const weekday = (after) => { let n = after; while ([0, 5, 6].includes(dow(dayFrom(n)))) n++; return dayFrom(n); };
 ask("Maya", "Hannah", weekday(3), "15:30", "17:30", { school: 1 }, "sent", 0.1, [["Hannah", 0.1, "Hi Alex! Could Maya come play with Sam after school while I finish some work? I will be home the whole time."]], { seen: false });
+ask("Maya", "Grace", saturday(10), "11:00", "14:00", { school: 1 }, "sent", 0.6, [["Grace", 0.6, "Hi, I'm Grace. We moved here this month and have a daughter who is 6. We would love to meet you both first."]], { stranger: true, with_adult: false, seen: false });
 ask("Zoe", "Alex", saturday(4), "18:00", "21:30", { preschool: 1, school: 1 }, "accepted", 3, [["Alex", 3, "Hi Marcus, we have a dinner on Saturday. Is Zoe free?"], ["Marcus", 2.9, "She is, and she is excited. I will drop her off a little before 6."], ["Alex", 2.8, "Great. I will drive her home."]], { pets: { medium_dog: 1 } });
 ask("Nora", "Alex", dayFrom(-6), "18:00", "22:00", { preschool: 1, school: 1 }, "accepted", 12, [["Alex", 12, "Could Nora do bedtime for our two?"], ["Leah", 11, "Yes! She will drive herself over."]]);
 ask("Asha", "Alex", dayFrom(-27), "17:30", "21:00", { preschool: 1, school: 1 }, "accepted", 33, [["Alex", 33, "Is Asha around for our anniversary dinner?"], ["Priya", 32, "She would love to."]], { hire_again: true });
@@ -332,7 +333,7 @@ const HANDLE = {
     const [y, m, d] = p.day.split("-").map(Number);
     for (let n = 0; n < Math.max(1, Number(p.repeat) || 1); n++) {
       const day = ymd(new Date(y, m - 1, d + 7 * n));
-      if (stranger || free(s, day, p.start, p.end)) all.push({ id: id("rqst"), stranger, with_adult: stranger, sitter: s, from: ME, to: s.parent, day, start: p.start, end: p.end, who: copy(p.who), kids, pets: copy(p.pets || {}), rate: s.rate + s.rate_extra * (kids - 1), status: "sent", at: now, last: now,
+      if (stranger || free(s, day, p.start, p.end)) all.push({ id: id("rqst"), stranger, with_adult: stranger && s.level === "with_adult", sitter: s, from: ME, to: s.parent, day, start: p.start, end: p.end, who: copy(p.who), kids, pets: copy(p.pets || {}), rate: s.rate + s.rate_extra * (kids - 1), status: "sent", at: now, last: now,
       parent_home: s.level === "helper" || !!p.parent_home, hire_again: null, seen: true, address: p.address || HOME, change: null, series: null, messages: [] });
       else skipped.push(day);
     }
@@ -343,7 +344,7 @@ const HANDLE = {
     // Nobody is there to answer, so the made up parent says yes after a moment.
     setTimeout(() => {
       if (r.status !== "sent") return;
-      for (const x of all) if (x.status === "sent") x.status = "accepted";
+      for (const x of all) if (x.status === "sent") Object.assign(x, { status: "accepted", with_adult: x.stranger });
       r.seen = false;
       say(r, s.parent, "Yes, " + s.first_name + " can do it. " + (r.with_adult ? "I will come along." : "See you then!"));
       document.dispatchEvent(new CustomEvent("demo", { detail: r.id }));
@@ -381,7 +382,12 @@ const HANDLE = {
         return { id: r.id, sitter: f.sitter, avatar: f.avatar, color: f.color, asked: r.from === ME, series: r.series || null, at: r.messages.length ? r.messages[0].at : r.at, state_at: r.status === "sent" ? r.at : talk(r).last, over: isOver(r), day: r.day, start: r.start, end: r.end, status: r.status, who: r.who, kids: r.kids, rate: r.rate, area: "Fairview, NY", change: r.change ? (r.change.by === ME ? "mine" : "theirs") : null }; }),
       messages: written(all).map((m) => ({ id: m.id, mine: m.by === ME, body: m.body, at: m.at, signed: "", about: m.opens ? { sitter: faceOf(m.r).sitter, booking: m.r.status === "chat" ? null : m.r.id, day: m.r.day, start: m.r.start, end: m.r.end } : null })) } };
   },
-  decide_request(p) { const r = mineRequest(p.id); r.status = p.accept ? "accepted" : "declined"; return {}; },
+  decide_request(p) { const r = mineRequest(p.id); 
+    if (p.accept && r.stranger && !r.with_adult && typeof p.with_adult !== "boolean" && !KNOWN.has(r.from.id)) throw new No("Say whether you will go along.");
+    r.with_adult = !!(r.with_adult || p.with_adult);
+    r.status = p.accept ? "accepted" : "declined";
+    return {};
+  },
   cancel_request(p) {
     const r = mineRequest(p.id);
     const was = r.status;

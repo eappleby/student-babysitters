@@ -69,9 +69,9 @@ sends. Nothing else needs to be installed. The data resets when it stops.
   parent wrote and the hours they are free that day. Filters
   narrow the tiles after that.
 * **Asking with no connection.** A family that sees the short page can still ask
-  for a date. The sitter's parent comes along, at least the first time, unless they chose
-  otherwise or take no such requests, and sees the family's name, town and
-  shared schools before answering. The parent's name is given once they reply, and the student's once accepted.
+  for a date. The sitter's parent sees the family's name, town and
+  shared schools before answering, and to accept has to say whether they will go along
+  or the student may go without them. The parent's name is given once they reply, and the student's once accepted.
 * **Asking.** On a sitter's page a parent picks a free date and hours and
   the kids by age, sees the total, and sends a request with a message,
   whether an adult will be home, and any animals. The sitter's parent

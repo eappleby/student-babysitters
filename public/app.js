@@ -960,7 +960,7 @@ const homeMore = () => {
     '<section class="about"><h2>Questions</h2><div class="asked">' +
     ask("Who are the babysitters?", "Students in 6th through 12th grade. Some watch kids on their own, some help while an adult is home, and some bring a parent along.") +
     ask("Who can join?", "Parents and other adults who are 18 or older.") +
-    ask("My student babysits. What do the parents do?", "The parents do everything, except the babysitting. They go along the first time with a family they do not know, and any other time they like. Parents manage the accounts and respond to every request. All communication on Student Babysitters is parent to parent.") +
+    ask("My student babysits. What do the parents do?", "The parents do everything, except the babysitting. They can go along too, and before accepting a family they do not know they say whether they will. Parents manage the accounts and respond to every request. All communication on Student Babysitters is parent to parent.") +
     ask("What do other parents see about a student?", "Families the parents know, or know through another family, see the student's first name, schools, calendar, referrals and what the parents wrote. Families with no connection see none of that unless a parent accepts their request. They see only the grade, price, ages, training and about how far away, and not the parent's name. The student's photo and home address are never shown.") +
     ask("Are babysitters or parents background checked?", "No. You see which families you know, how often a student has sat here, and referrals by name. Talk with the student's parent before you decide.") + "</div></section>";
 };
@@ -1324,7 +1324,7 @@ function requestDialog(s, pick) {
   const comes = s.limited && s.level !== "with_adult";
   const d = dialog({
     title: "Request " + calledAs(s),
-    body: (comes ? '<p class="note before">Their parent comes along, at least the first time.</p>' : "") +
+    body: (comes ? '<p class="note before">Their parent may come along, at least for the first time.</p>' : "") +
       '<dl class="bill">' + bill() + "</dl>" +
       field("Address", '<input type="text" name="address" maxlength="200" autocomplete="street-address" required value="' + esc([S.q.where, S.me.address].find((x) => /^\d+\S*\s+\S/.test(x || "")) || "") + '">', capital(who) + " sees the town and ZIP code now, and the rest once they accept.") +
       field("Message to " + (s.limited ? who : parentOf(s.first_name, s.parent_is) + ", " + who), '<textarea name="note" maxlength="1000"></textarea>', s.limited ? "Say who you are and who is in your family. You see their name once they reply." : "") +
@@ -1549,7 +1549,7 @@ function limitedPage(s) {
       '<div class="profile-side"><div class="sticky"><div class="book">' + box.html + "</div></div></div>" +
       '<div class="profile-body">' + trainingTags(s.training.map((k) => TRAINING[k])) +
       '<ul class="rows boxed block-s">' + sitterRow(LEVEL_ICON[s.level], "Up to " + plural(s.max_kids, "kid", "kids") + " at once", LEVEL_SAYS[s.level].trim()) + sitterRow("clock", "Up to " + fmtHours(s.max_hours) + " at a time", "") +
-      (comes ? sitterRow("people", "Their parent comes along", "At least the first time") : "") +
+      (comes ? sitterRow("people", "Their parent may come along", "At least for the first time") : "") +
       (s.away == null ? "" : sitterRow("pin", esc(awaySay(s.away)), "")) + (s.hired_at ? sitterRow("handshake", esc(hiredSay(s)), "") : "") + "</ul>" + agesBlock(s) + reportButton({ sitter_id: s.id }) + "</div></div>",
     bind() {
       box.bind();
@@ -2147,7 +2147,7 @@ function askerSays(r) {
   const who = first(r.other.name);
   const says = [a.schools.length ? "Also at " + a.schools.join(" and ") : "", a.hired ? plural(a.hired, "booking", "bookings") + " here before" : "No bookings here yet", a.canceled && keptSay(a.hired, a.canceled) ? "Canceled " + a.canceled + " of " + (a.hired + a.canceled) : "", "Joined " + fmtMonth(a.since)].filter(Boolean);
   return '<p class="block-s">' + esc(says.join(". ")) + ".</p>" + (r.usual === false ? "<p>This is outside " + esc(r.sitter) + "'s usual hours.</p>" : "") +
-    (r.stranger ? "<p>" + (r.with_adult ? "You come along. " : "") + "Message or meet " + esc(who) + " first.</p>" : "");
+    (r.stranger ? "<p>Message or meet " + esc(who) + " first.</p>" : "");
 }
 
 const AGED = { infant: "under 1", toddler: "1-2", preschool: "3-4", school: "5-7", older: "8 and up" };
@@ -2183,8 +2183,11 @@ async function bookingPage(asked) {
     (until ? "<p>" + (r.change.mine ? esc(who) + " has until " + esc(until) + " to accept, or the booking is canceled." : "Accept by " + esc(until) + ", or the booking is canceled.") + "</p>" : "") + '<div class="actions">' +
     (r.change.mine ? '<button type="button" class="btn" data-change="">Take it back</button>' : '<button type="button" class="btn primary" data-change="1">Accept</button><button type="button" class="btn danger" data-change="">Cancel booking</button>') + "</div></div>" : "";
   const ahead = r.dates.filter((x) => x.status === r.status && !isOver(x));
+  // A family the parent does not know, and a student who may go alone.
+  const goes = answer && r.stranger && !r.tie.known && !r.with_adult;
   const act = over ? "" : move ? move : answer
-    ? '<div class="status sent"><h2>Can ' + esc(r.sitter) + " babysit?</h2>" + '<div class="tie-row">' + tieList(r.tie, who) + (r.tie.known ? "" : knowButton(r.other, r.tie)) + "</div>" + (r.note ? '<p class="rec-note">' + esc(r.note) + "</p>" : "") + askerSays(r) + '<div class="actions"><button type="button" class="btn primary" data-do="accept">Yes, ' + esc(r.sitter) + ' can babysit</button><button type="button" class="btn" data-do="decline">No, decline</button>' + "</div></div>"
+    ? '<div class="status sent"><h2>Can ' + esc(r.sitter) + " babysit?</h2>" + '<div class="tie-row">' + tieList(r.tie, who) + (r.tie.known ? "" : knowButton(r.other, r.tie)) + "</div>" + (r.note ? '<p class="rec-note">' + esc(r.note) + "</p>" : "") + askerSays(r) +
+      (goes ? picks("Will you go along?", "going", [["true", "Yes, I will go along"], ["false", capital(r.sitter) + " can go without me"]], null) + '<p class="error" id="going-error" role="alert" hidden>Say whether you will go along.</p>' : "") + '<div class="actions"><button type="button" class="btn primary" data-do="accept">Yes, ' + esc(r.sitter) + ' can babysit</button><button type="button" class="btn" data-do="decline">No, decline</button>' + "</div></div>"
     : r.status === "sent" ? '<div class="status sent"><h2>Waiting for ' + esc(role || who) + " to answer</h2></div>" : "";
   const hours = hoursBetween(r.start, r.end);
   const total = r.rate == null || !hours ? "" : "$" + Math.round(r.rate * hours);
@@ -2202,7 +2205,7 @@ async function bookingPage(asked) {
     fact("Price", total || (r.rate == null ? "" : "$" + esc(r.rate) + "/hr")) + fact("Kids", names ? esc(names) : kidsSay(r)) +
     fact("Location", map || (r.area ? esc(r.area) + (answer ? ' <span class="sub">(exact location hidden until you\'ve accepted)</span>' : "") : answer ? "Hidden until you've accepted" : "")) +
     fact("Getting home", r.level ? getsHome(r) : "") +
-    fact("Comes along", r.with_adult ? (r.asked ? (role ? "Their " + esc(role.slice(r.sitter.length + 3)) : "Their parent") : "You") : "") +
+    fact("Comes along", booked && r.stranger && !r.with_adult ? "Nobody" : r.with_adult ? (r.asked ? (role ? "Their " + esc(role.slice(r.sitter.length + 3)) : "Their parent") : "You") : "") +
     fact("Parent at home", r.parent_home ? "Yes" : "No") + fact("Animals", r.pets ? esc(inWords(r.pets, PETS)) || "None" : "") + "</dl>" +
     (r.dates.length > 1 ? '<h3 class="block">All the dates</h3><ul class="people">' + r.dates.map((x) => "<li>" + (x.id === r.id ? "<strong>" + esc(fmtSpan(x)) + "</strong>" : '<a href="/bookings/' + esc(x.id) + '">' + esc(fmtSpan(x)) + "</a>") + "<span>" + wordOf({ ...x, asked: r.asked }).replace(DOT, "") + "</span></li>").join("") + "</ul>" : "") +
     "";
@@ -2240,11 +2243,13 @@ async function bookingPage(asked) {
           const what = b.dataset.do;
           if (what === "cancel_all" && !(await confirmFirst("Cancel all " + ahead.length + " bookings?", "", "Cancel them all", "Keep them"))) return;
           if (what === "cancel" && !(await confirmFirst(booked ? "Cancel this booking?" : "Cancel this request?", "", booked ? "Cancel booking" : "Cancel request", "Keep it"))) return;
+          const going = $('[name="going"]:checked');
+          if (what === "accept" && goes && !going) { $("#going-error").hidden = false; $('[name="going"]').focus(); return; }
           b.disabled = true;
           try {
             if (what === "cancel" || what === "cancel_all") await api("cancel_request", { id, all: what === "cancel_all" });
             else {
-              const done = await api("decide_request", { id, accept: what === "accept", day: r.day, start: r.start, end: r.end });
+              const done = await api("decide_request", { id, accept: what === "accept", day: r.day, start: r.start, end: r.end, ...(going ? { with_adult: going.value === "true" } : {}) });
               // Of several dates, the one shown may be one that could not be had.
               if (done.id && done.id !== id) { toast(r.sitter + " is booked"); go("/bookings/" + done.id, true); return; }
             }
@@ -2253,6 +2258,7 @@ async function bookingPage(asked) {
           render();
         });
       }
+      for (const x of $$('[name="going"]')) x.addEventListener("change", () => { $("#going-error").hidden = true; });
       bindBlock(main);
       for (const b of $$("[data-change]")) b.addEventListener("click", async () => {
         if (!b.dataset.change && !r.change.mine && !(await confirmFirst("Cancel this booking?", "", "Cancel booking", "Keep it"))) return;
@@ -2526,7 +2532,7 @@ const STEPS = [
     html: (v) => choices("", choice("radio", "level", "helper", v.level === "helper", "helper", "peach", "Mother's Helper", "A parent is at home the whole time.") +
       choice("radio", "level", "sitter", v.level === "sitter", "sitter", "mint", "Babysitter", "In charge while the parents are out.") +
       choice("radio", "level", "with_adult", v.level === "with_adult", "with_adult", "lilac", "Student + Parent", "You go along and stay.")) +
-      '<p class="note">With a family you do not know, you go along too, at least the first time.</p>',
+      '<p class="note">When a family you do not know asks, you say whether you will go along before you accept.</p>',
     ask: (f) => { if (!f.level) throw new Error("Choose one."); return f; } },
   { key: "kids", label: "Ages", title: (n) => "Which kids can " + n + " watch?",
     html: (v) => choices("", Object.keys(WHO).map((k) => choice("checkbox", "ages", k, v.ages.includes(k), k, AGE_COLOR[k], WHO[k][0], WHO[k][1])).join(""), "small") +

@@ -283,7 +283,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 70.
+See ADR 8 to ADR 71.
 
 ## Architecture
 
@@ -428,8 +428,9 @@ has a case for each rule. Add a case with any new rule.
   limited one every date is open, since whether the student is free is not told.
   The limited one says over it why the name and the rest are hidden.
 * A family that gets only the limited page may still ask (ADR 56). The request
-  has `stranger` and `with_adult`, since a parent comes along. The sitter's parent is
-  told so at Kind of sitter, in the request and in the FAQ. There is no setting
+  has `stranger`. Before accepting it the sitter's parent says whether they go along
+  or the student may go without them, kept in `with_adult` (ADR 71), and both parents
+  see which. Kind of sitter, the FAQ and the email say it is asked. There is no setting
   for it: who may ask is who sees the page (ADR 65). Until it is accepted the asker is
   told the student as `sbs_called()` has it, the 10th grader, in every
   answer and email, and never that a time is taken.

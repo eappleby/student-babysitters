@@ -604,7 +604,7 @@ test("a parent says who babysits, and changing their mind takes away only a page
   assert.equal(Number((await w.one("select count(*) n from sitters where id = $1", [again])).n), 0);
 });
 
-test("a family with no connection asks without learning who or when, and a parent comes along", async () => {
+test("a family with no connection asks without learning who or when, and a parent says whether they come along", async () => {
   const w = await makeWorld();
   const id = await sitterId(w, "Leo");
   const danaId = await accountId(w, "dana@example.com");
@@ -623,9 +623,9 @@ test("a family with no connection asks without learning who or when, and a paren
   w.outbox.length = 0;
   const first = (await ask({ start: "08:00", end: "11:00", repeat: 4 })).data;
   assert.equal(first.skipped.length, 0);
-  assert.match(w.outbox.at(-1).html, /Nina New is a parent on Student Babysitters\. You have no connection to them yet\. You would come along if you accept\./);
+  assert.match(w.outbox.at(-1).html, /Nina New is a parent on Student Babysitters\. You have no connection to them yet\. Before you accept, you say whether you will go along\./);
   const seen = (await dana.api("request", { id: first.id })).data.request;
-  assert.deepEqual([seen.sitter, seen.stranger, seen.with_adult, seen.usual, seen.dates.length, seen.about.hired, seen.about.schools, seen.tie.mutual], ["Leo", true, true, false, 0, 0, [], 0]);
+  assert.deepEqual([seen.sitter, seen.stranger, !seen.with_adult, seen.usual, seen.dates.length, seen.about.hired, seen.about.schools, seen.tie.mutual], ["Leo", true, true, false, 0, 0, [], 0]);
   assert.equal((await b.api("sitter", { id })).data.sitter.my_request, first.id);
   assert.equal((await b.api("sitter", { id })).data.sitter.limited, true, "asking opens nothing");
   assert.equal((await ask()).data.reason, "asked", "one at a time");
@@ -668,7 +668,10 @@ test("a family with no connection asks without learning who or when, and a paren
   assert.doesNotMatch(await all(first.id), /Leo\b|Rivera|"calendar"|swim|lifeguard/i);
   // Once accepted she knows who is coming.
   const next = (await ask()).data.id;
-  assert.equal((await dana.api("decide_request", { id: next, accept: true })).status, 200);
+  assert.equal((await dana.api("decide_request", { id: next, accept: true })).data.reason, "going", "she says first whether she goes along");
+  assert.equal((await dana.api("decide_request", { id: next, accept: true, with_adult: "yes" })).data.reason, "going");
+  assert.equal((await dana.api("decide_request", { id: next, accept: true, with_adult: true })).status, 200);
+  assert.match(w.outbox.find((m) => m.to === "new@example.com" && /can babysit/.test(m.subject)).html, /They will come along\./);
   const booked = (await b.api("request", { id: next })).data.request;
   assert.deepEqual([booked.sitter, booked.with_adult, booked.parent_is, booked.other.name], ["Leo", true, "mom", "Dana Rivera"]);
   // After it has happened the two know each other, and nobody comes along.
