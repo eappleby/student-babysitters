@@ -287,7 +287,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 72.
+See ADR 8 to ADR 73.
 
 ## Architecture
 
@@ -552,11 +552,33 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   `sitters.steps` and in `sbs_save_sitter()`. `NEEDED` is the steps that
   cannot be skipped, which `sbs_save_sitter()` checks again on publishing. `choice()` is the large
   button with a picture from `PIC`, `picks()` the row of small ones.
-* `adminPage()` has four tabs, each with its own address, such as
-  `/admin/schools`: Schools, People, Reports, Messages.
-  The number on a tab is what waits there. Emails link to the right one.
-  Each list is `adminTable()`, run by DataTables 3 from `public/vendor/`,
-  unchanged and loaded on this page alone. Evan asked for it by name. It
+* Admin is an area of its own, `/admin` and under (ADR 73). It is laid out as a parent's
+  pages are: Bookings, Messages and Reports are pictures at the top with what waits,
+  and Overview, Parents, Sitters, Schools, Invitations and Activity are under the face,
+  with Parent view to go back. An admin lands on `/admin`. `ADMIN_ROUTES` holds its
+  pages, and `asAdmin()` asks for one and keeps `S.waiting` for the numbers.
+* Reports, Messages, Parents and Bookings in Admin are `panes()`, a list with the open
+  one beside it. A report shows what it says, who and what it is about, where it was
+  sent from (`reports.sent_from`), and the site's conversation with each of its two
+  parents. Suspending is on the parent's page alone. Sitters, Schools, Invitations
+  and Activity are tables.
+* Each admin page asks its own function, `sbs_admin_home()`, `sbs_admin_reports()`,
+  `sbs_admin_person()` and so on. None of them may return what parents wrote to
+  each other, house info, a kid's name, a phone number or a street address, and a test
+  holds them to it. A booking's town is the most an admin sees of where it is.
+* An admin can cancel a booking or move it (`sbs_admin_cancel_booking()`,
+  `sbs_admin_move_booking()`). Both parents get an email that Student Babysitters did
+  it, it is news to both on Bookings, and it is in `audit_log`, which Activity lists.
+* Overview is for a range of dates, chosen in a row of buttons over it: 30, 60 and 90
+  days and 12 months (`RANGES`, 90 days at first), and Choose dates, which opens a
+  start, an end and `calendar()` with Cancel and Apply. A phone has 30d, 90d and
+  Choose dates. The choice is kept in `S.range`. The page has the totals at the end of the range with how
+  many came within it, `growthChart()` with a point a day, or a week past a month, and
+  the schools and parents with the most. The browser sends its time zone, so a day is
+  the admin's day and not the database's. The chart is SVG lines with no words in it. The numbers and
+  the key for each line are in the boxes over it.
+  Each table is `adminTable()`, run by DataTables 3 from `public/vendor/`,
+  unchanged and loaded on those pages alone. Evan asked for it by name. It
   needs no jQuery, and its look is ours, at the end of `style.css`. A new
   version is a new file with its number in the name.
 * `sitsCalendar()` draws the calendar on Bookings and on a sitter's `/hired/ID`.

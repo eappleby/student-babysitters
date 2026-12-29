@@ -532,7 +532,6 @@ a.chip { color: var(--ink); text-decoration: none; }
 .tabs button:hover, .tabs a:hover { color: var(--ink); }
 .tabs [aria-selected="true"], .tabs [aria-current="page"] { color: var(--ink); box-shadow: inset 0 -3px 0 var(--ink); }
 .tabs button:focus-visible, .tabs a:focus-visible { outline-offset: -3px; }
-.tab-n { color: var(--ink-2); font-weight: 400; }
 /* A list at the left and one of its lines at the right, each scrolling on its own. On a phone they are two pages. */
 .pane-list .thread a { position: relative; display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 14px; align-items: start; padding: 14px 12px; border-radius: 16px; color: var(--ink); text-decoration: none; }
 /* Not read yet is a faint teal, and under the pointer or open is gray. */
@@ -854,11 +853,6 @@ td .btn { padding: 0 14px; }
 .admin-table tbody th { font-size: 1rem; color: var(--ink); }
 .admin-table td .actions { flex-wrap: nowrap; justify-content: flex-end; margin: 0; }
 .admin-table td .btn { white-space: nowrap; }
-/* What a report says is as long as it is, so it wraps and the names and the date do not. */
-[data-table="reports"] table { min-width: 1040px; }
-[data-table="reports"] tbody th { min-width: 260px; font-weight: 400; white-space: normal; }
-[data-table="reports"] td { white-space: nowrap; }
-[data-table="reports"] td .block-line + .block-line { max-width: 200px; white-space: normal; }
 .admin-table th.dt-orderable-asc, .admin-table th.dt-orderable-desc { cursor: pointer; }
 .dt-column-header { display: flex; align-items: center; gap: 6px; }
 .dt-column-order { display: inline-block; width: 8px; height: 12px; flex: none; color: var(--ink-2); }
@@ -873,3 +867,47 @@ td .btn { padding: 0 14px; }
 .dt-paging-button:hover:not(.disabled) { background: var(--wash); }
 .dt-paging-button.current { border-color: var(--ink); }
 .dt-paging-button.disabled { color: #77858f; cursor: default; }
+/* Admin: its sections under the site's name, and what its pages have that a parent's do not. */
+.nav > .mark { margin-right: 4px; }
+@media (max-width: 480px) { .nav > .mark { display: none; } }
+.ranges { position: relative; }
+.range-set { display: flex; padding: 3px; border: 1px solid var(--edge); border-radius: 999px; background: #fff; }
+.range { min-height: 48px; padding: 0 18px; border: 0; border-radius: 999px; background: none; color: var(--ink-2); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.range:hover { color: var(--ink); }
+.range[aria-pressed="true"] { background: var(--wash); color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
+.in-short { display: none; }
+.pop-range { right: 0; top: calc(100% + 8px); width: min(380px, calc(100vw - 32px)); }
+.pop-range .field + .field { margin-top: 14px; }
+@media (max-width: 759px) {
+  .ranges { width: 100%; }
+  .range-set { width: fit-content; max-width: 100%; }
+  .in-full { display: none; }
+  .in-short { display: inline; }
+  .pop-range { right: auto; left: 0; }
+}
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.stats > div { padding: 14px 18px; border: 1px solid var(--line); border-radius: 16px; }
+.stats dt { color: var(--ink-2); font-size: 0.875rem; }
+.stats dd { font-size: 1.5rem; font-weight: 800; }
+.stats dd .sub { font-weight: 400; }
+/* How the site grew, as lines. Each has a color and a stroke of its own, shown beside its number. */
+.chart { position: relative; margin-top: 12px; padding: 20px 20px 12px; border: 1px solid var(--line); border-radius: 20px; }
+.chart svg { display: block; width: 100%; height: 220px; overflow: visible; }
+.chart path, .chart polyline { fill: none; vector-effect: non-scaling-stroke; }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart polyline { stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.chart .line-1 { stroke: var(--teal); }
+.chart .line-2 { stroke: var(--ink); stroke-dasharray: 7 5; }
+.chart .line-3 { stroke: var(--wait); stroke-dasharray: 1 6; }
+.chart-top { position: absolute; left: 24px; top: 22px; padding: 0 6px; background: #fff; color: var(--ink-2); font-size: 0.875rem; }
+.chart-days { display: flex; justify-content: space-between; margin-top: 8px; }
+.tops tbody th { color: var(--ink); font-size: 1rem; white-space: normal; }
+.tops th + th, .tops td { width: 1%; padding-left: 12px; text-align: right; white-space: nowrap; }
+.key { display: inline-block; width: 20px; margin-right: 8px; vertical-align: middle; border-top: 3px solid var(--teal); }
+.key.line-2 { border-top: 3px dashed var(--ink); }
+.key.line-3 { border-top: 3px dotted var(--wait); }
+/* What a report says, cut off after two lines in a list. */
+.thread-text > .two-lines, .hire span .two-lines { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.thread-text > .word { margin-top: 2px; font-size: 0.875rem; }
+.party h2 .for { font-size: 1rem; }
+.party .talk { max-height: 360px; overflow-y: auto; padding: 14px 4px 4px; }

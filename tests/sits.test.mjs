@@ -245,7 +245,9 @@ test("a deleted account leaves nothing behind but the report about it", async ()
   assert.ok(!w.users.has("dana@example.com") && !w.users.has("sam@example.net"), "nor a sign-in");
   const evan = w.browser();
   await evan.signIn(ADMIN_EMAIL);
-  assert.match((await ok(evan, "admin_overview")).reports.map((x) => x.note).join(), /About Dana Rivera, dana@example\.com/);
+  const notes = [];
+  for (const x of (await ok(evan, "admin_reports")).reports) notes.push((await ok(evan, "admin_report", { id: x.id })).report.note);
+  assert.match(notes.join(), /About Dana Rivera, dana@example\.com/);
 });
 
 test("each email says when, and what is asked", async () => {

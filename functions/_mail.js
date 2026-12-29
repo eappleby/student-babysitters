@@ -88,7 +88,7 @@ function untilOf(m) {
 const fill = (m) => "#email=" + encodeURIComponent(String(m.to || ""));
 
 // Sent whatever someone stopped: what they asked for, and what changes a booking or an account they have.
-const ALWAYS = ["signin", "change", "change_no", "lapsed", "canceled", "left", "site_message"];
+const ALWAYS = ["signin", "change", "change_no", "lapsed", "canceled", "left", "site_message", "site_canceled", "site_moved"];
 // To someone with no account, on another parent's word, about the site itself.
 const promotes = (m) => m.kind === "invite" || (m.kind === "referral" && !!m.joins);
 
@@ -161,15 +161,20 @@ function write(env, site, m) {
       return mail(about + "'s booking is canceled", [from + " deleted their account.", [["Date", dateOf(m)], ["Time", timeOf(m)]], m.repeats && "Any later date you had planned is canceled too."], "Open Bookings", "/bookings");
     case "message":
       return mail(subjectFrom + " sent a message" + (sitter ? " about " + about : ""), ["We do not put messages in emails. You can read it and reply on Student Babysitters."], "Read the message", "/messages/" + encodeURIComponent(String(m.from_id || "")), { title: from + " sent you a message" + (sitter ? " about " + sitter : "") });
+    // What an admin did with a booking, told to both of its parents.
+    case "site_canceled":
+      return mail("Student Babysitters canceled " + about + "'s booking", ["We canceled this booking. It was not the other parent.", [["Date", dateOf(m)], ["Time", timeOf(m)]]], "See the details", thread);
+    case "site_moved":
+      return mail("Student Babysitters changed " + about + "'s booking", ["We changed the date or time of this booking. It was not the other parent.", [["Old", both(m.was || {})], ["New", both(m)]]], "See the details", thread);
     // From the site itself, about their account or a concern. What it says is read there.
     case "site_message":
       return mail("A message from Student Babysitters", ["We sent you a message. You can read it and reply on Student Babysitters."], "Read the message", "/messages/support");
     case "site_answer":
       return mail(subjectFrom + " answered your message", [from + " wrote back to Student Babysitters."], "Read the message", "/admin/messages/" + encodeURIComponent(String(m.from_id || "")));
     case "claims":
-      return mail(subjectFrom + " is new and has added several schools", [[["From", who(site, { id: m.from_id, name: m.from })], ["Schools and groups", (m.schools || []).map((x) => name(x, 120)).join("<br>")]], "They can see the names of parents there. If it looks wrong, suspend their account."], "Open Admin", "/admin/people");
+      return mail(subjectFrom + " is new and has added several schools", [[["From", who(site, { id: m.from_id, name: m.from })], ["Schools and groups", (m.schools || []).map((x) => name(x, 120)).join("<br>")]], "They can see the names of parents there. If it looks wrong, suspend their account."], "Open Admin", "/admin/parents/" + encodeURIComponent(String(m.from_id || "")));
     case "looks":
-      return mail(subjectFrom + " has looked at a lot of students today", [from + " opened 200 lists and pages today, the most allowed. If you do not know why, suspend their account."], "Open Admin", "/admin/people");
+      return mail(subjectFrom + " has looked at a lot of students today", [from + " opened 200 lists and pages today, the most allowed. If you do not know why, suspend their account."], "Open Admin", "/admin/parents/" + encodeURIComponent(String(m.from_id || "")));
     case "report": {
       const b = m.booking;
       const s = m.student;
@@ -179,7 +184,7 @@ function write(env, site, m) {
         ["About", s ? (s.id ? at(site, "/sitters/" + encodeURIComponent(s.id), child) : child) : m.about && who(site, m.about)],
         ...(s ? [[child + "'s parent", who(site, s.parent)]] : []),
         ...(b ? [["Booking", name(b.sitter, 40) + " for " + who(site, b.hirer)], ["Date", dateOf(b)], ["Time", timeOf(b)], ["Status", STANDS[b.status]], [name(b.sitter, 40) + "'s parent", who(site, b.parent)]] : [])]],
-      "Read the report", "/admin/reports");
+      "Read the report", "/admin/reports/" + encodeURIComponent(String(m.id || "")));
     }
     case "school":
       return mail(subjectFrom + " added " + school, [[["From", who(site, { id: m.from_id, name: m.from })], [{ faith: "Place of worship", sports: "Sports group", other: "Group" }[m.what] || "School", esc(school)], ["Town", name(m.city, 80) + ", " + name(m.state, 2) + " " + name(m.zip, 5)],

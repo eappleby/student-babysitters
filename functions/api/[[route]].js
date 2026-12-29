@@ -78,7 +78,20 @@ const ACTIONS = new Map(Object.entries({
 
 // Only for an address in SUPERADMIN_EMAILS.
 const ADMIN = new Map(Object.entries({
-  admin_overview: "sbs_admin_overview",
+  admin_home: "sbs_admin_home",
+  admin_reports: "sbs_admin_reports",
+  admin_report: "sbs_admin_report",
+  admin_people: "sbs_admin_people",
+  admin_person: "sbs_admin_person",
+  admin_sitters: "sbs_admin_sitters",
+  admin_bookings: "sbs_admin_bookings",
+  admin_booking: "sbs_admin_booking",
+  admin_cancel_booking: "sbs_admin_cancel_booking",
+  admin_move_booking: "sbs_admin_move_booking",
+  admin_schools: "sbs_admin_schools",
+  admin_talks: "sbs_admin_talks",
+  admin_invitations: "sbs_admin_invitations",
+  admin_log: "sbs_admin_log",
   admin_add_school: "sbs_admin_add_school",
   admin_edit_school: "sbs_admin_edit_school",
   admin_merge_school: "sbs_admin_merge_school",

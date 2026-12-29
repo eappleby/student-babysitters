@@ -85,6 +85,7 @@ const ICON = {
   // The handshake is Lucide's (ISC license).
   handshake: '<path d="m11 17 2 2a1 1 0 1 0 3-3"/><path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4"/><path d="m21 3 1 11h-2"/><path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3"/><path d="M3 4h8"/>',
   // So are the pencil and the thumbs.
+  flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/>',
   pencil: '<path d="M21.17 6.81a1 1 0 0 0-3.98-3.98L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/>',
   up: '<path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/>',
   down: '<path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/>',
@@ -706,33 +707,6 @@ const SECTIONS = {
 const section = (name, on, more = "") => '<div class="head"><h1>' + name + "</h1>" + more + '</div><nav class="tabs" aria-label="' + name + '">' +
   SECTIONS[name].map(([href, label]) => '<a href="' + href + '"' + (href === on ? ' aria-current="page"' : "") + ">" + label + "</a>").join("") + "</nav>";
 
-/** Tabs over panes. panes is [key, label, html, count]. The arrow keys move between them. */
-const tabs = (name, panes, on) => '<div class="tabs" role="tablist" aria-label="' + name + '">' + panes.map(([k, label, , n]) =>
-  '<button type="button" role="tab" id="tab-' + k + '" aria-controls="pane-' + k + '" aria-selected="' + (k === on) + '"' + (k === on ? "" : ' tabindex="-1"') + ">" + label + (n ? ' <span class="tab-n">' + n + "</span>" : "") + "</button>").join("") + "</div>" +
-  panes.map(([k, , html]) => '<div role="tabpanel" class="pane" id="pane-' + k + '" aria-labelledby="tab-' + k + '"' + (k === on ? "" : " hidden") + ">" + html + "</div>").join("");
-function bindTabs(root, onChange = () => {}) {
-  const all = $$("[role=tab]", root);
-  const pick = (t) => {
-    for (const x of all) {
-      x.setAttribute("aria-selected", x === t ? "true" : "false");
-      if (x === t) x.removeAttribute("tabindex"); else x.tabIndex = -1;
-      $("#" + x.getAttribute("aria-controls")).hidden = x !== t;
-    }
-    onChange(t.id.slice(4));
-  };
-  all.forEach((t, i) => {
-    t.addEventListener("click", () => pick(t));
-    t.addEventListener("keydown", (e) => {
-      const by = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-      if (!by) return;
-      e.preventDefault();
-      const next = all[(i + by + all.length) % all.length];
-      pick(next);
-      next.focus();
-    });
-  });
-}
-
 // ---- a month of days to pick from ----
 
 const dateOf = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
@@ -852,7 +826,7 @@ function bindReport(root) {
       body: field("What happened", '<textarea name="reason" maxlength="1000" required></textarea>', "Only the site's admin reads this."),
       submit: "Send report",
       work: async (v) => {
-        await api("report", { ...JSON.parse(b.dataset.report), reason: v.reason });
+        await api("report", { ...JSON.parse(b.dataset.report), reason: v.reason, from: here() });
         toast("Report sent to the admin");
       },
     }));
@@ -1670,7 +1644,7 @@ function panes(name, { view, list, more = "", find, empty, bind, key = name }) {
   const top = '<div class="head pane-head"><' + h + ' class="pane-name">' + name + "</" + h + ">" + more;
   const head = top + "</div>";
   const glass = () => '<button type="button" class="find" aria-expanded="false" aria-label="' + find.says + '">' + icon("sitters") + "</button>";
-  if (!list && !view) return { title: name, html: head + '<p class="empty">' + empty + "</p>" };
+  if (!list && !view) return { title: name, html: head + '<p class="empty">' + empty + "</p>", bind };
   return {
     title: view ? view.title : name,
     paned: true,
@@ -2367,11 +2341,10 @@ async function supportPage() {
   drawNav();
   return { id: "support", ...siteTalk({ title: "Messages with " + SITE, head: backTo("/messages", "messages", "phone-only") + siteFace() + "<div><h1>" + SITE + "</h1></div>", who: SITE, messages: d.messages, open: true, send: (body) => api("support_send", { body }) }) };
 }
-/** The same conversation, as an admin sees it. */
-async function adminTalkPage(id) {
-  if (!S.admin) return notFound();
-  const d = await api("admin_talk", { id });
-  return siteTalk({ title: "Messages with " + d.person.name, head: backTo("/admin/messages", "messages") + initialOf(d.person.name) + '<div><h1 class="names">' + person(d.person) + '</h1><p class="sub small">They see ' + SITE + ", not your name.</p></div>", who: d.person.name, messages: d.messages, open: d.open, send: (body) => api("admin_message", { id, body }) });
+/** The same conversation, as an admin sees it, beside the list of them. */
+async function adminTalkView(id) {
+  const d = await asAdmin("admin_talk", { id });
+  return { id, ...siteTalk({ title: "Messages with " + d.person.name, head: backTo("/admin/messages", "messages", "phone-only") + initialOf(d.person.name) + '<div><h1 class="names">' + parentLink(d.person) + '</h1><p class="sub small">They see ' + SITE + ", not your name.</p></div>", who: d.person.name, messages: d.messages, open: d.open, send: (body) => api("admin_message", { id, body }) }) };
 }
 
 async function talkPage(id) {
@@ -3414,53 +3387,333 @@ function bindAdminTables() {
 }
 
 // One tab to an address, such as /admin/schools, so an email opens the right one and a reload stays there.
-async function adminPage(tab) {
-  if (!S.admin) return notFound();
-  const d = await api("admin_overview");
+// The pages of Admin under the face. Bookings, Messages and Reports are pictures beside it.
+const ADMIN_MENU = [["/admin", "Overview"], ["/admin/parents", "Parents"], ["/admin/sitters", "Sitters"], ["/admin/schools", "Schools"], ["/admin/invitations", "Invitations"], ["/admin/activity", "Activity"]];
+const inAdmin = (path) => path === "/admin" || path.startsWith("/admin/");
+/** Asks as an admin, and keeps how much waits for one, which the links show. */
+async function asAdmin(action, body) {
+  const d = await api(action, body);
+  if (d.waiting) { S.waiting = d.waiting; drawNav(); }
+  return d;
+}
+const adminHead = (title) => '<div class="head"><h1>' + title + "</h1></div>";
+/** A parent's name, leading to their page in Admin. */
+const parentLink = (p) => (p && p.id ? '<a href="/admin/parents/' + esc(p.id) + '">' + esc(p.name || "No name yet") + "</a>" : "");
+const adminButton = (label, name, data) => '<button type="button" class="btn" ' + data + ">" + label + (name ? '<span class="sr"> ' + esc(name) + "</span>" : "") + "</button>";
+const adminTool = (pic, label, attrs, cls = "") => '<button type="button" class="btn tool' + cls + '" ' + attrs + ">" + icon(pic) + label + "</button>";
+const adminWhen = (at) => [at ? esc(fmtStamp(at)) : "", at || ""];
+const adminFact = (label, value) => (value ? "<dt>" + label + "</dt><dd>" + value + "</dd>" : "");
+/** How a booking stands, in a word after a dot. */
+function adminWord(b) {
+  const [cls, says] = b.status === "accepted" ? ["accepted", b.over ? "Completed" : "Accepted"] : b.status === "sent" ? ["sent", b.over ? "Not answered" : "Waiting"] : ["", STATUS[b.status]];
+  return DOT + '<span class="word ' + cls + '">' + says + "</span>";
+}
+const openWord = (open) => DOT + '<span class="word' + (open ? " sent" : "") + '">' + (open ? "Open" : "Closed") + "</span>";
+const SITTER_STATE = { shown: "Shown", draft: "Not finished", hidden: "Hidden", paused: "Paused", graduated: "Past 12th grade" };
+const hideData = (s) => 'data-hide="' + esc(s.id) + '" data-on="' + (s.state === "hidden" || s.hidden ? "" : "1") + '"';
+const hideSays = (s) => (s.state === "hidden" || s.hidden ? "Show page" : "Hide page");
+/** Takes a student's page down, or puts it back, saying first what that does. */
+function bindHide() {
+  for (const b of $$("[data-hide]")) b.addEventListener("click", async () => {
+    if (b.dataset.on && !(await confirmFirst("Hide this page?", "Other parents cannot find it, open it or ask to book until you show it again. Bookings already made stay. Their parent sees that it is hidden, and gets no email.", "Hide page"))) return;
+    try { await api("admin_set_sitter", { id: b.dataset.hide, hidden: !!b.dataset.on }); toast(b.dataset.on ? "Hidden" : "Shown"); } catch (x) { if (!(x instanceof Halt)) toast(x.message); }
+    render();
+  });
+}
+/** A page of Admin that is one table. */
+async function tablePage(title, table, bind = () => {}) {
+  if (!window.DataTable) await loadScript(DATATABLES, "The tables could not be loaded.").catch((x) => toast(x.message));
+  return { title, html: adminHead(title) + table, bind() { bind(); bindAdminTables(); } };
+}
+
+// What the chart draws, and the line each has: how many there are in all at the end of each day or week.
+const GROWTH = [["parents", "Parents", "line-1"], ["sitters", "Students listed", "line-2"], ["done", "Bookings completed", "line-3"]];
+/** A range of dates as lines, a point for each day or week of it. The numbers are beside it, so the picture itself has no words. */
+function growthChart(points, totals) {
+  const old = [...points].reverse();
+  // What there was at the end of a day is what there is at the end of the range less what came after.
+  const lines = GROWTH.map(([k]) => { let n = totals[k]; const back = points.map((w) => { const was = n; n -= w[k]; return was; }); return [n].concat(back.reverse()); });
+  const top = Math.max(4, ...lines.flat());
+  const [W, H] = [600, 200];
+  const at = (v, i) => ((i * W) / old.length).toFixed(1) + "," + (H - (v * H) / top).toFixed(1);
+  const says = GROWTH.map(([, label], i) => label + " went from " + lines[i][0] + " to " + lines[i][lines[i].length - 1]).join(", ");
+  return '<div class="chart"><span class="chart-top">' + top + '</span><svg viewBox="0 -4 ' + W + " " + (H + 8) + '" preserveAspectRatio="none" role="img" aria-label="' + esc(says) + '">' +
+    [0, 0.5, 1].map((f) => '<path class="grid" d="M0 ' + H * f + "H" + W + '"/>').join("") +
+    lines.map((l, i) => '<polyline class="' + GROWTH[i][2] + '" points="' + l.map(at).join(" ") + '"/>').join("") + '</svg><p class="chart-days sub small"><span>' + esc(fmtDay(old[0].day)) + "</span><span>" + esc(fmtDay(points[0].day)) + "</span></p></div>";
+}
+// The dates Overview can be for, as how many days back they go, each with what a phone calls it. A phone offers only those with a short name.
+const RANGES = [["30", "30 days", "30d"], ["60", "60 days"], ["90", "90 days", "90d"], ["365", "12 months"]];
+/** How the site is doing over a range of dates: what there is of everything at its end, how it grew, and who has the most. */
+async function adminHomePage() {
+  const now = S.range || { is: "90" };
+  const [from, to] = now.is === "own" ? [now.from, now.to] : [addDays(today(), 1 - Number(now.is)), today()];
+  // The days are days here, where the admin is, so the browser says which time zone that is.
+  const d = await asAdmin("admin_home", { from, to, zone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+  const t = d.totals;
+  const came = (k) => d.points.reduce((n, w) => n + w[k], 0);
+  const stat = ([k, label, key]) => "<div><dt>" + (key ? '<span class="key ' + key + '"></span>' : "") + label + "</dt><dd>" + esc(t[k]) + ' <span class="sub small">+' + esc(came(k)) + "</span></dd></div>";
+  // The most of each, as a small table. The first of a row is what it is, and the rest are numbers.
+  const top = (title, heads, rows) => (rows.length ? "<section><h2>" + title + '</h2><table class="tops block-s"><thead><tr>' + heads.map((h) => '<th scope="col">' + h + "</th>").join("") + "</tr></thead><tbody>" +
+    rows.map(([name, ...n]) => '<tr><th scope="row">' + name + "</th>" + n.map((x) => "<td>" + esc(x) + "</td>").join("") + "</tr>").join("") + "</tbody></table></section>" : "");
+  const pressed = (is) => ' aria-pressed="' + (now.is === is ? "true" : "false") + '"';
+  const early = addDays(today(), -730);
+  return {
+    title: "Admin",
+    html: '<div class="head"><h1>Overview</h1><div class="ranges" id="ranges"><div class="range-set" role="group" aria-label="Dates">' +
+      RANGES.map(([is, full, short]) => '<button type="button" class="range' + (short ? "" : " in-full") + '" data-range="' + is + '"' + pressed(is) + ">" + (short ? '<span class="in-full">' + full + '</span><span class="in-short">' + short + "</span>" : full) + "</button>").join("") +
+      // Dates of one's own are what their button says once they are chosen.
+      '<button type="button" class="range" id="range-own" aria-expanded="false" aria-controls="pop-range"' + pressed("own") + ">" + (now.is === "own" ? esc(fmtDay(d.from) + " to " + fmtDay(d.to)) : "Choose dates") + "</button></div>" +
+      '<form class="pop pop-range" id="pop-range" aria-label="Dates of your own" novalidate hidden>' +
+      field("Start", '<input type="date" name="from" required min="' + early + '" max="' + today() + '" value="' + esc(d.from) + '">') +
+      field("End", '<input type="date" name="to" required min="' + early + '" max="' + today() + '" value="' + esc(d.to) + '">') +
+      '<div id="range-cal" class="block-s"></div><p class="error" role="alert" tabindex="-1" hidden></p>' +
+      '<div class="actions"><button type="button" class="btn" id="range-no">Cancel</button><button type="submit" class="btn primary">Apply</button></div></form></div></div>' +
+      '<dl class="stats">' + GROWTH.concat([["invitations", "Invitations"], ["requests", "Requests"], ["canceled", "Bookings canceled"]]).map(stat).join("") + "</dl>" +
+      '<p class="sub small block-s">Each is the number on ' + esc(fmtDay(d.to)) + ", and how many of them came since " + esc(fmtDay(d.from)) + ".</p>" +
+      '<section class="block"><h2>Growth</h2>' + growthChart(d.points, t) + "</section>" +
+      '<div class="split block">' + top("Top schools and groups", ["Name", "Families", "Students listed"], d.schools.map((x) => [esc(x.name), x.families, x.sitters])) +
+      top("Top parents", ["Name", "Hired", "Their students hired"], d.parents.map((x) => ['<span class="names">' + parentLink(x) + "</span>", x.hired, x.sat])) + "</div>",
+    bind() {
+      const [box, pop, own] = [$("#ranges"), $("#pop-range"), $("#range-own")];
+      for (const b of $$("[data-range]", box)) b.addEventListener("click", () => { S.range = { is: b.dataset.range }; render(); });
+      // Choose dates opens a start, an end and a calendar under it. Nothing changes until Apply.
+      const ok = (v) => v.from && v.to && v.from <= v.to && v.to <= today() && v.from >= early;
+      const cal = calendar($("#range-cal"), { picked: d.from, range: true, from: early, months: 1, state: (day) => ({ open: day >= early && day <= today() }),
+        onPick: (a, b) => { pop.elements.from.value = a; pop.elements.to.value = b; } });
+      // One button is the chosen one: Choose dates while it is open, and what the page shows once it is shut again.
+      const choose = (b) => { for (const x of $$(".range", box)) x.setAttribute("aria-pressed", x === b ? "true" : "false"); };
+      const shut = (refocus) => { pop.hidden = true; own.setAttribute("aria-expanded", "false"); choose(now.is === "own" ? own : $('[data-range="' + now.is + '"]', box)); if (refocus) own.focus(); };
+      own.addEventListener("click", () => {
+        if (!pop.hidden) return shut();
+        pop.elements.from.value = d.from;
+        pop.elements.to.value = d.to;
+        cal.set(d.from, d.to);
+        pop.hidden = false;
+        own.setAttribute("aria-expanded", "true");
+        choose(own);
+        pop.elements.from.focus();
+      });
+      // A date typed in is shown on the calendar once the two make a range.
+      for (const x of [pop.elements.from, pop.elements.to]) x.addEventListener("change", () => { const v = Object.fromEntries(new FormData(pop)); if (ok(v)) cal.set(v.from, v.to); });
+      $("#range-no").addEventListener("click", () => shut(true));
+      box.addEventListener("keydown", (e) => { if (e.key === "Escape" && !pop.hidden) { e.preventDefault(); shut(true); } });
+      box.addEventListener("focusout", (e) => { if (!pop.hidden && e.relatedTarget && !box.contains(e.relatedTarget)) shut(); });
+      onSubmit(pop, async (v) => {
+        if (!v.from || !v.to) throw new Error("Choose both dates.");
+        if (v.from > v.to) throw new Error("The end has to be on or after the start.");
+        if (!ok(v)) throw new Error("Choose dates in the last two years.");
+        S.range = { is: "own", from: v.from, to: v.to };
+        render();
+      });
+    },
+  };
+}
+
+// What a report was sent from, by the address of the page.
+const SENT_FROM = [[/^\/sitters\//, "A student's page"], [/^\/bookings\//, "A booking"], [/^\/messages/, "Messages"], [/^\/(?:members|parents|notifications)/, "A parent's page"]];
+/** Reports, the open ones first, with one of them open beside the list. */
+async function adminReportsPage(id) {
+  const view = id && await adminReportView(id);
+  const { reports } = await asAdmin("admin_reports");
+  if (!id && reports.length && isWide()) return go("/admin/reports/" + reports[0].id, true);
+  const row = (x) => paneRow({ href: "/admin/reports/" + x.id, on: x.id === id, unread: x.open && "open", at: x.at, face: '<span class="ava small all">' + icon("flag") + "</span>",
+    text: '<span class="thread-title">' + esc(x.about || "A parent") + '</span><span class="two-lines">' + esc(x.reason) + "</span>" + (x.open ? "" : '<span class="word">Closed</span>') });
+  const lines = (some) => (some.length ? '<ul class="threads">' + some.map(row).join("") + "</ul>" : "");
+  return panes("Reports", { view, key: "/admin/reports", find: { says: "Search reports", run: (text) => lines(reports.filter((x) => hasWords([x.about, x.from, x.reason].join(" "), text))) }, list: lines(reports), empty: "No reports." });
+}
+async function adminReportView(id) {
+  const { report: x } = await asAdmin("admin_report", { id });
+  const b = x.booking;
+  const about = x.sitter ? x.sitter.first_name : x.account ? x.account.name : b ? b.sitter : "A parent";
+  const from = (SENT_FROM.find(([re]) => re.test(x.sent_from)) || [])[1];
+  // The site has one conversation with each parent, and a report shows the one with each of its two.
+  const partyIs = (p) => (p.as === "reporter" ? "reported it" : x.sitter ? x.sitter.first_name + "'s parent" : "who it is about");
+  const thread = (p) => { let day = ""; return p.messages.map((m) => { const at = new Date(m.at); const on = ymd(at); const head = on === day ? "" : '<p class="day-line">' + esc(fmtSentDay(on)) + "</p>"; day = on; return head + said(m, at, p.person.name); }).join(""); };
+  const party = (p) => '<section class="boxed party"><h2><span class="names">' + parentLink(p.person) + '</span> <span class="for">' + esc(partyIs(p)) + "</span></h2>" +
+    (p.messages.length ? '<div class="talk" tabindex="0" role="region" aria-label="Messages with ' + esc(p.person.name) + '">' + thread(p) + "</div>" : "") +
+    (p.open ? '<form class="say block-s" data-to="' + esc(p.person.id) + '" novalidate><textarea name="body" maxlength="2000" required aria-label="Message to ' + esc(p.person.name) + '" placeholder="Write to ' + esc(first(p.person.name)) + '"></textarea>' +
+      '<button class="btn primary" type="submit">Send<span class="sr"> to ' + esc(p.person.name) + '</span></button><p class="error" role="alert" tabindex="-1" hidden></p></form>' + (p.as === "about" ? '<p class="sub small block-s">Leave out who reported it.</p>' : "")
+      : '<p class="sub block-s">This account is suspended.</p>') + "</section>";
+  return {
+    id, title: "Report about " + about,
+    html: '<div class="pane-top">' + backTo("/admin/reports", "reports", "phone-only") + '<span class="ava small all">' + icon("flag") + "</span><div><h1>" + esc(about) + '</h1><p class="sub">' + esc(fmtStamp(x.at)) + openWord(x.open) + "</p></div></div>" +
+      '<div class="actions tools">' + (x.sitter ? adminTool(x.sitter.hidden ? "plus" : "minus", hideSays(x.sitter), hideData(x.sitter)) : "") + (x.open ? adminTool("check", "Close report", 'id="close-report"') : adminTool("back", "Open again", 'id="reopen-report"')) + "</div>" +
+      '<div class="pair"><section class="boxed"><h2>Report</h2><p class="prose block-s">' + esc(x.reason) + '</p><dl class="facts">' +
+      adminFact("From", '<span class="names">' + parentLink(x.reporter) + "</span>") + adminFact("About", x.sitter ? esc(x.sitter.first_name) : '<span class="names">' + parentLink(x.account) + "</span>") +
+      (x.sitter ? adminFact("Parent", '<span class="names">' + parentLink(x.sitter.parent) + "</span>") : "") +
+      adminFact("Booking", b ? '<span class="names"><a href="/admin/bookings/' + esc(x.request_id) + '">' + esc(b.sitter) + " for " + esc(b.hirer.name) + "</a></span><br>" + esc(fmtSpan(b)) : "") +
+      adminFact("Sent from", from) + adminFact("Closed", x.closed_at ? esc(fmtStamp(x.closed_at)) : "") + adminFact("What was done", esc(x.note)) + "</dl></section>" + x.parties.map(party).join("") + "</div>",
+    bind() {
+      for (const box of $$(".party .talk")) box.scrollTop = box.scrollHeight;
+      for (const f of $$("form.say[data-to]")) onSubmit(f, async (v) => {
+        if (!v.body) throw new Error("Write a message first.");
+        await api("admin_message", { id: f.dataset.to, body: v.body });
+        await render();
+      });
+      bindHide();
+      if ($("#close-report")) $("#close-report").addEventListener("click", () => dialog({
+        title: "Close this report",
+        body: field("What was done", '<textarea name="note" maxlength="1000"></textarea>', "Kept with the report. Nobody is told."),
+        submit: "Close report",
+        work: async (v) => { await api("admin_close_report", { id, note: v.note }); toast("Closed"); render(); },
+      }));
+      if ($("#reopen-report")) $("#reopen-report").addEventListener("click", () => orToast(api("admin_close_report", { id, reopen: true }).then(() => render())));
+    },
+  };
+}
+
+/** Writes to any active parent, found by a name or an email as it is typed. */
+async function newMessageDialog() {
+  const { people } = await api("admin_people");
+  const known = new Map(people.filter((p) => p.status === "active" && p.id !== S.me.id).map((p) => [(p.name ? p.name + ", " : "") + p.email, p.id]));
+  dialog({
+    title: "New message",
+    body: field("To", '<input type="text" name="to" list="all-people" autocomplete="off" required placeholder="Name or email">') +
+      field("Message", '<textarea name="body" maxlength="2000" required></textarea>', "It comes from " + SITE + ", not from you.") + '<datalist id="all-people">' + [...known.keys()].map((x) => '<option value="' + esc(x) + '"></option>').join("") + "</datalist>",
+    submit: "Send",
+    work: async (v) => {
+      const typed = v.to.trim().toLowerCase();
+      const some = [...known].filter(([x]) => x.toLowerCase().includes(typed));
+      const to = known.get(v.to.trim()) || (typed && some.length === 1 && some[0][1]);
+      if (!to) throw new Error(some.length > 1 && typed ? "More than one parent matches. Choose one from the list." : "Choose a parent from the list.");
+      await api("admin_message", { id: to, body: v.body });
+      go("/admin/messages/" + to);
+    },
+  });
+}
+/** The conversations the site has with parents, with one of them open beside the list. */
+async function adminMessagesPage(id) {
+  const view = id && await adminTalkView(id);
+  const { talks } = await asAdmin("admin_talks");
+  if (!id && talks.length && isWide()) return go("/admin/messages/" + talks[0].person.id, true);
+  const row = (x) => paneRow({ href: "/admin/messages/" + x.person.id, on: x.person.id === id, unread: x.unread, at: x.at, face: initialOf(x.person.name),
+    text: '<span class="thread-title">' + esc(x.person.name) + '</span><span class="thread-preview">' + (x.mine ? "You: " : "") + esc(x.preview) + "</span>" });
+  const lines = (some) => (some.length ? '<ul class="threads">' + some.map(row).join("") + "</ul>" : "");
+  return panes("Messages", { view, key: "/admin/messages", more: '<button type="button" class="find" id="new-message" aria-label="New message">' + icon("pencil") + "</button>",
+    find: { says: "Search messages", run: (text) => lines(talks.filter((x) => hasWords(x.person.name + " " + x.preview, text))) }, list: lines(talks), empty: "No messages yet.",
+    bind() { $("#new-message").addEventListener("click", () => orToast(newMessageDialog())); } });
+}
+
+/** Every parent, the newest first, with one of them open beside the list. */
+async function adminParentsPage(id) {
+  const view = id && await adminParentView(id);
+  const { people } = await asAdmin("admin_people");
+  if (!id && people.length && isWide()) return go("/admin/parents/" + people[0].id, true);
+  const row = (p) => paneRow({ href: "/admin/parents/" + p.id, on: p.id === id, face: initialOf(p.name || p.email),
+    text: '<span class="thread-title">' + esc(p.name || "No name yet") + '</span><span class="thread-preview">' + esc(p.email) + "</span>" + (p.status === "suspended" ? '<span class="word">Suspended</span>' : "") });
+  const lines = (some) => (some.length ? '<ul class="threads">' + some.map(row).join("") + "</ul>" : "");
+  return panes("Parents", { view, key: "/admin/parents", find: { says: "Search parents", run: (text) => lines(people.filter((p) => hasWords(p.name + " " + p.email + " " + p.email.replace(/[@.]/g, " "), text))) }, list: lines(people), empty: "Nobody yet." });
+}
+const bookingLine = (b) => '<li><a class="hire" href="/admin/bookings/' + esc(b.id) + '"><span><strong>' + esc(b.sitter) + " for " + esc(b.hirer ? b.hirer.name : "a parent") + "</strong><span>" + whenOf(b) + adminWord(b) + "</span></span></a></li>";
+const reportLine = (x, says) => '<li><a class="hire" href="/admin/reports/' + esc(x.id) + '"><span><strong>' + says + '</strong><span class="two-lines">' + esc(x.reason) + "</span></span></a>" + (x.open ? '<span class="mark wait">Open</span>' : "") + "</li>";
+async function adminParentView(id) {
+  const { person: p } = await asAdmin("admin_person", { id });
+  const off = p.status === "suspended";
+  const rows = (title, items) => (items.length ? '<section class="block"><h2>' + title + '</h2><ul class="people block-s">' + items.join("") + "</ul></section>" : "");
+  return {
+    id, title: p.name || p.email,
+    html: '<div class="pane-top">' + backTo("/admin/parents", "parents", "phone-only") + initialOf(p.name || p.email) + "<div><h1>" + esc(p.name || "No name yet") + '</h1><p class="sub">' + esc(p.email) + (off ? DOT + '<span class="word">Suspended</span>' : "") + "</p></div></div>" +
+      (p.id === S.me.id ? "" : '<div class="actions tools">' + (off ? "" : '<a class="btn tool" href="/admin/messages/' + esc(p.id) + '">' + icon("messages") + "Message</a>") +
+        adminTool(off ? "check" : "close", off ? "Restore" : "Suspend", 'id="suspend"', off ? "" : " danger") + "</div>") +
+      '<div class="pair"><section class="boxed"><h2>Account</h2><dl class="facts">' + adminFact("Joined", esc(fmtStamp(p.at))) + adminFact("Last here", p.seen_at ? esc(fmtStamp(p.seen_at)) : "") + adminFact("Town", esc(p.town)) +
+      adminFact("Second parent", p.second ? esc(p.second.name) + "<br>" + esc(p.second.email) + (p.second.agreed ? "" : "<br>Not joined yet") : "") + adminFact("Kids", p.kids || "") + adminFact("Schools", p.schools.map(esc).join("<br>")) +
+      adminFact("Invited by", p.invited_by.length ? '<span class="names">' + p.invited_by.map(parentLink).join(", ") + "</span>" : "") + adminFact("Says they know", p.knows ? plural(p.knows, "parent", "parents") : "") + adminFact("Known by", p.known_by ? plural(p.known_by, "parent", "parents") : "") +
+      adminFact("New here", p.newcomer ? "Yes, no parent has said they know them" : "") + "</dl></section></div>" +
+      rows("Students", p.sitters.map((s) => "<li><span><strong>" + esc(s.first_name) + '</strong><span class="sub block-line">' + esc([s.grade > 12 ? "" : gradeOf(s), LEVEL[s.level], s.rate == null ? "" : "$" + s.rate + "/hr", s.state === "shown" ? "" : SITTER_STATE[s.state]].filter(Boolean).join(DOT)) + "</span></span>" +
+        (s.state === "draft" ? "" : adminButton(hideSays(s), "of " + s.first_name, hideData(s))) + "</li>")) +
+      rows("Bookings", p.bookings.map(bookingLine)) +
+      rows("Reports", p.reports.map((x) => reportLine(x, x.theirs ? "They reported" : "About them"))) +
+      rows("Invitations", p.invited.map((i) => "<li><span>" + (i.joined ? '<span class="names">' + parentLink(i.joined) + "</span>" : esc(i.name || i.email)) + '<span class="sub block-line">' + esc(i.email) + DOT + esc(fmtStamp(i.at)) + "</span></span>" + (i.joined ? "" : '<span class="mark wait">Pending</span>') + "</li>")),
+    bind() {
+      bindHide();
+      if ($("#suspend")) $("#suspend").addEventListener("click", async () => {
+        if (!off && !(await confirmFirst("Suspend " + (p.name || "this account") + "?", "They cannot sign in. Any booking coming up is canceled, and the other parent is told.", "Suspend"))) return;
+        try { await api("admin_set_account", { id, status: off ? "active" : "suspended" }); toast(off ? "Restored" : "Suspended"); } catch (x) { if (!(x instanceof Halt)) toast(x.message); }
+        render();
+      });
+    },
+  };
+}
+
+/** Every booking asked for, the latest date first, with one of them open beside the list. */
+async function adminBookingsPage(id) {
+  const view = id && await adminBookingView(id);
+  const { bookings } = await asAdmin("admin_bookings");
+  if (!id && bookings.length && isWide()) return go("/admin/bookings/" + bookings[0].id, true);
+  const row = (b) => paneRow({ href: "/admin/bookings/" + b.id, on: b.id === id, face: initialOf(b.sitter),
+    text: '<span class="thread-title">' + esc(b.sitter) + adminWord(b) + "</span><span>" + whenOf(b) + '</span><span class="thread-preview">For ' + esc(b.hirer ? b.hirer.name : "a parent") + "</span>" });
+  const lines = (some) => (some.length ? '<ul class="threads">' + some.map(row).join("") + "</ul>" : "");
+  const words = (b) => [b.sitter, b.hirer && b.hirer.name, b.parent && b.parent.name, dateOf(b.day).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" }), b.status].join(" ");
+  return panes("Bookings", { view, key: "/admin/bookings", find: { says: "Search bookings", run: (text) => lines(bookings.filter((b) => hasWords(words(b), text))) }, list: lines(bookings), empty: "No bookings yet." });
+}
+// What the site did with a booking, as its page says it.
+const SITE_DID = { admin_cancel_booking: "Canceled by " + SITE, admin_move_booking: "Date or time changed by " + SITE };
+async function adminBookingView(id) {
+  const { booking: b } = await asAdmin("admin_booking", { id });
+  const live = ["sent", "accepted"].includes(b.status) && !b.over;
+  const hours = hoursBetween(b.start, b.end);
+  const names = (html) => (html ? '<span class="names">' + html + "</span>" : "");
+  return {
+    id, title: "Booking of " + b.sitter,
+    html: '<div class="pane-top">' + backTo("/admin/bookings", "bookings", "phone-only") + initialOf(b.sitter) + "<div><h1>" + esc(b.sitter) + '</h1><p class="sub">' + whenOf(b) + adminWord(b) + "</p></div></div>" +
+      (live ? '<div class="actions tools">' + adminTool("clock", "Change", 'id="move"') + adminTool("close", "Cancel", 'id="cancel"', " danger") + "</div>" : "") +
+      '<div class="pair"><section class="boxed"><h2>Details</h2><dl class="facts">' + adminFact("Sitter", esc(b.sitter)) + adminFact("Sitter's parent", names(parentLink(b.parent))) + adminFact("Hired by", names(parentLink(b.hirer))) +
+      adminFact("Date", esc(fmtDate(b.day))) + adminFact("Time", b.start && b.end ? esc(fmtHoursOf(b.start, b.end)) : "") + adminFact("Price", b.rate == null ? "" : hours ? "$" + Math.round(b.rate * hours) : "$" + esc(b.rate) + "/hr") +
+      adminFact("Kids", kidsSay(b)) + adminFact("Town", esc(b.area)) + adminFact("Comes along", b.with_adult ? "The sitter's parent" : b.stranger && b.status === "accepted" ? "Nobody" : "") + adminFact("Parent at home", b.parent_home ? "Yes" : "No") +
+      adminFact("Asked", esc(fmtStamp(b.at))) + adminFact("Answered", b.decided_at ? esc(fmtStamp(b.decided_at)) : "") +
+      adminFact("Change asked", b.change ? esc(b.change.by || "A parent") + " asked for " + esc(fmtSpan(b.change)) : "") +
+      adminFact("Other dates", b.dates.map((x) => '<a href="/admin/bookings/' + esc(x.id) + '">' + esc(fmtSpan(x)) + "</a>").join("<br>")) +
+      adminFact("By the site", b.log.map((l) => esc(SITE_DID[l.action] || "") + DOT + esc(fmtStamp(l.at))).join("<br>")) + "</dl></section></div>" +
+      (b.reports.length ? '<section class="block"><h2>Reports</h2><ul class="people block-s">' + b.reports.map((x) => reportLine(x, "Report")).join("") + "</ul></section>" : ""),
+    bind() {
+      if (!live) return;
+      $("#cancel").addEventListener("click", async () => {
+        if (!(await confirmFirst("Cancel this booking?", "Both parents get an email that " + SITE + " canceled it.", "Cancel booking", "Keep it"))) return;
+        try { await api("admin_cancel_booking", { id }); toast("Canceled"); } catch (x) { if (!(x instanceof Halt)) toast(x.message); }
+        render();
+      });
+      $("#move").addEventListener("click", () => dialog({
+        title: "Change date or time",
+        body: field("Date", '<input type="date" name="day" min="' + today() + '" max="' + addDays(today(), 365) + '" required value="' + esc(b.day) + '">') +
+          '<div class="row">' + field("Start", '<select name="start">' + startOptions(b.start) + "</select>") + field("End", '<select name="end">' + endOptions(b.end, b.start) + "</select>") + "</div>" +
+          '<p class="sub small block-s">Both parents get an email that ' + SITE + " changed it.</p>",
+        submit: "Change",
+        work: async (v) => {
+          if (!v.day) throw new Error("Choose a date.");
+          if (!hoursBetween(v.start, v.end)) throw new Error("The end has to be after the start.");
+          await api("admin_move_booking", { id, ...v });
+          toast("Changed");
+          render();
+        },
+      }));
+    },
+  };
+}
+
+async function adminSittersPage() {
+  const { sitters } = await asAdmin("admin_sitters");
+  return tablePage("Sitters", adminTable("sitters", ["Student", "Parent", "Grade", "Kind", "Price", "Bookings", "Listed", "Status"], sitters.map((s) => ({
+    cells: [esc(s.first_name), parentLink(s.parent), s.grade > 12 ? "" : esc(s.grade), LEVEL[s.level], s.rate == null ? "" : ["$" + esc(s.rate), s.rate], esc(s.sits), adminWhen(s.at), s.state === "shown" ? "Shown" : '<span class="mark off">' + SITTER_STATE[s.state] + "</span>"],
+    does: s.state === "draft" ? "" : adminButton(hideSays(s), "of " + s.first_name, hideData(s)), is: { state: s.state } })),
+  { order: [[6, "desc"]], none: "No students yet.", filters: [["state", "Status", Object.entries(SITTER_STATE)]] }), bindHide);
+}
+
+async function adminSchoolsPage() {
+  const { schools } = await asAdmin("admin_schools");
   const act = async (action, body, done) => {
     try { await api(action, body); toast(done); } catch (x) { if (!(x instanceof Halt)) toast(x.message); }
     render();
   };
-  if (!window.DataTable) await loadScript(DATATABLES, "The tables could not be loaded.").catch((x) => toast(x.message));
-  const button = (label, name, data, cls = "") => '<button type="button" class="btn' + cls + '" ' + data + ">" + label + '<span class="sr"> ' + esc(name) + "</span></button>";
-  const when = (at) => [at ? esc(fmtStamp(at)) : "", at || ""];
   const uniq = (list) => [...new Set(list.filter(Boolean))].sort().map((x) => [x, x]);
-  const by = (q) => (q.by ? '<span class="names">' + person(q.by) + "</span>" : "");
-  const schools = adminTable("schools", ["Name", "Type", "City", "State", "ZIP code", "Families", "Added by", "Added"], d.schools.map((x) => ({
-    cells: [esc(x.name), WHAT[x.kind], esc(x.city), esc(x.state), esc(x.zip), esc(x.families), by(x), when(x.at)],
-    does: button("Edit", x.name, 'data-edit-school="' + esc(x.id) + '"') + button("Merge", x.name, 'data-merge-school="' + esc(x.id) + '"') + button("Remove", x.name, 'data-remove-school="' + esc(x.id) + '"'), is: { state: x.state, kind: x.kind } })),
-  { top: '<button type="button" class="btn" id="new-school">Add a school or group</button>', order: [[7, "desc"], [0, "asc"]], none: "No schools yet.", filters: [["kind", "Type", Object.entries(WHAT)], ["state", "State", uniq(d.schools.map((x) => x.state))]] });
-  const STANDS = { active: "Active", suspended: "Suspended" };
-  const stands = (p) => (p.status === "suspended" ? "suspended" : "active");
-  const people = adminTable("people", ["Name", "Email", "Invited by", "Sitters", "Joined", "Last here", "Status"], d.people.map((p) => ({
-    cells: [person(p), esc(p.email), esc(p.invited_by.map((x) => x.name).join(", ")), esc(p.sitters), when(p.at), when(p.seen_at),
-      stands(p) === "active" ? "Active" : '<span class="mark off">' + STANDS[stands(p)] + "</span>"],
-    does: p.id === S.me.id ? "" : (p.status === "active" ? button("Message", p.name || p.email, 'data-write="' + esc(p.id) + '"') : "") + button(p.status === "active" ? "Suspend" : "Restore", p.name || p.email, 'data-account="' + esc(p.id) + '" data-status="' + (p.status === "active" ? "suspended" : "active") + '"'),
-    is: { status: stands(p), sitters: p.sitters ? "yes" : "no" } })),
-  { order: [[4, "desc"]], none: "Nobody yet.", filters: [["status", "Status", Object.entries(STANDS)], ["sitters", "Sitters", [["yes", "Has sitters"], ["no", "No sitters"]]]] });
-  const reports = adminTable("reports", ["Report", "From", "About", "Sent"], d.reports.map((r) => ({
-    cells: [esc(r.reason) + (r.note ? '<span class="sub block-line">' + esc(r.note) + "</span>" : ""), person(r.reporter), (r.sitter ? esc(r.sitter.first_name) + '<span class="sub block-line names">Parent: ' + person(r.sitter.parent) + "</span>" : person(r.account)) + (r.request_id ? '<span class="sub block-line names">' + (r.booking ? esc(r.booking.sitter) + " for " + person(r.booking.hirer) + ", " + esc(fmtSpan(r.booking)) + ", " + esc(r.booking.status === "sent" ? "not answered" : r.booking.status) : "About a booking") + "</span>" : ""), when(r.at)],
-    does: !r.open ? "" : button("Message", "about this report", 'data-write-report="' + esc(r.id) + '"') + (r.sitter ? button(r.sitter.hidden ? "Show page" : "Hide page", r.sitter.first_name, 'data-hide="' + esc(r.sitter.id) + '" data-on="' + (r.sitter.hidden ? "" : "1") + '"') : "") + button("Close report", "", 'data-close-report="' + esc(r.id) + '"'),
-    is: { about: r.sitter ? "sitter" : "parent", state: r.open ? "open" : "closed" } })),
-  { order: [[3, "asc"]], none: "No reports.", start: { state: "open" }, filters: [["state", "Status", [["open", "Open"], ["closed", "Closed"]]], ["about", "About", [["sitter", "A sitter"], ["parent", "A parent"]]]] });
-  const talks = adminTable("messages", ["Parent", "Last message", "Sent"], d.talks.map((x) => ({
-    cells: ['<a href="/admin/messages/' + esc(x.person.id) + '">' + esc(x.person.name) + "</a>" + (x.unread ? ' <span class="mark wait">New</span>' : ""), (x.mine ? "You: " : "") + esc(x.preview), when(x.at)],
-    does: '<a class="btn" href="/admin/messages/' + esc(x.person.id) + '">Open<span class="sr"> messages with ' + esc(x.person.name) + "</span></a>", is: { state: x.unread ? "new" : "read" } })),
-  { order: [[2, "desc"]], none: "No messages yet.", top: '<button type="button" class="btn" id="new-message">New message</button>', filters: [["state", "Status", [["new", "New"], ["read", "Read"]]]] });
-  const PANES = [["schools", "Schools", schools, 0], ["people", "People", people, 0], ["reports", "Reports", reports, d.reports.filter((r) => r.open).length],
-    ["messages", "Messages", talks, d.talks.filter((x) => x.unread).length]];
-  // With no tab in the address, the first with something to do.
-  const on = PANES.some(([k]) => k === tab) ? tab : (PANES.find(([, , , n]) => n) || PANES[0])[0];
-  history.replaceState(null, "", "/admin/" + on);
-  return {
-    title: "Admin",
-    html: '<div class="head"><h1>Admin</h1></div>' + tabs("Admin", PANES, on),
-    bind() {
-      bindTabs(main, (k) => history.replaceState(null, "", "/admin/" + k));
-      const named = (id) => d.schools.find((y) => y.id === id);
+  return tablePage("Schools", adminTable("schools", ["Name", "Type", "City", "State", "ZIP code", "Families", "Added by", "Added"], schools.map((x) => ({
+    cells: [esc(x.name), WHAT[x.kind], esc(x.city), esc(x.state), esc(x.zip), esc(x.families), parentLink(x.by), adminWhen(x.at)],
+    does: adminButton("Edit", x.name, 'data-edit-school="' + esc(x.id) + '"') + adminButton("Merge", x.name, 'data-merge-school="' + esc(x.id) + '"') + adminButton("Remove", x.name, 'data-remove-school="' + esc(x.id) + '"'), is: { state: x.state, kind: x.kind } })),
+  { top: '<button type="button" class="btn" id="new-school">Add a school or group</button>', order: [[7, "desc"], [0, "asc"]], none: "No schools yet.", filters: [["kind", "Type", Object.entries(WHAT)], ["state", "State", uniq(schools.map((x) => x.state))]] }),
+  () => {
+      const named = (id) => schools.find((y) => y.id === id);
       for (const b of $$("[data-merge-school]")) b.addEventListener("click", () => {
         const from = named(b.dataset.mergeSchool);
-        const others = d.schools.filter((y) => y.id !== from.id).sort((a, c) => (c.state === from.state) - (a.state === from.state) || a.name.localeCompare(c.name));
+        const others = schools.filter((y) => y.id !== from.id).sort((a, c) => (c.state === from.state) - (a.state === from.state) || a.name.localeCompare(c.name));
         dialog({
           title: "Merge " + from.name,
           body: field("Into", '<select name="into"><option value=""></option>' + options(others.map((y) => [y.id, y.name + ", " + y.city + ", " + y.state])) + "</select>") + '<p class="sub block-s">' + plural(from.families, "family moves", "families move") + " to it, and " + esc(from.name) + " is removed.</p>",
@@ -3472,61 +3725,6 @@ async function adminPage(tab) {
         const one = named(b.dataset.removeSchool);
         if (await confirmFirst("Remove " + one.name + "?", one.families ? plural(one.families, "family", "families") + " will no longer have it." : "", "Remove")) act("admin_remove_school", { id: one.id }, "Removed");
       });
-      // To whoever a report is from or about, or to one parent. It goes on the conversation the site has with them.
-      const write = (to, note) => dialog({
-        title: to.length > 1 ? "Send a message" : "Message " + to[0][1],
-        body: (to.length > 1 ? picks("To", "id", to, null) : "") + field("Message", '<textarea name="body" maxlength="2000" required></textarea>', "It comes from " + SITE + ", not from you." + note),
-        submit: "Send",
-        work: async (v) => {
-          const id = to.length > 1 ? v.id : to[0][0];
-          if (!id) throw new Error("Choose who to write to.");
-          await api("admin_message", { id, body: v.body });
-          go("/admin/messages/" + id);
-        },
-      });
-      // Anyone active, found by a name or an email as it is typed.
-      $("#new-message").addEventListener("click", () => {
-        const known = new Map(d.people.filter((p) => p.status === "active" && p.id !== S.me.id).map((p) => [(p.name ? p.name + ", " : "") + p.email, p.id]));
-        dialog({
-          title: "New message",
-          body: field("To", '<input type="text" name="to" list="all-people" autocomplete="off" required placeholder="Name or email">') +
-            field("Message", '<textarea name="body" maxlength="2000" required></textarea>', "It comes from " + SITE + ", not from you.") + '<datalist id="all-people">' + [...known.keys()].map((x) => '<option value="' + esc(x) + '"></option>').join("") + "</datalist>",
-          submit: "Send",
-          work: async (v) => {
-            const typed = v.to.trim().toLowerCase();
-            const some = [...known].filter(([x]) => x.toLowerCase().includes(typed));
-            const id = known.get(v.to.trim()) || (typed && some.length === 1 && some[0][1]);
-            if (!id) throw new Error(some.length > 1 && typed ? "More than one parent matches. Choose one from the list." : "Choose a parent from the list.");
-            await api("admin_message", { id, body: v.body });
-            go("/admin/messages/" + id);
-          },
-        });
-      });
-      for (const b of $$("[data-write]")) b.addEventListener("click", () => { const p = d.people.find((x) => x.id === b.dataset.write); write([[p.id, p.name || p.email]], ""); });
-      for (const b of $$("[data-write-report]")) b.addEventListener("click", () => {
-        const r = d.reports.find((x) => x.id === b.dataset.writeReport);
-        const about = r.sitter ? r.sitter.parent : r.account || (r.booking && [r.booking.hirer, r.booking.parent].find((x) => x && x.id !== r.reporter.id));
-        const to = [[r.reporter, ", who reported it"], [about, r.sitter ? ", " + r.sitter.first_name + "'s parent" : ", who it is about"]].filter(([p]) => p && p.id && p.id !== S.me.id).map(([p, is]) => [p.id, p.name + is]);
-        if (to.length) write(to, " We do not say who reported a concern, so leave that out."); else toast("There is nobody to write to.");
-      });
-      for (const b of $$("[data-hide]")) b.addEventListener("click", async () => {
-        if (b.dataset.on && !(await confirmFirst("Hide this page?", "Other parents cannot find it, open it or ask to book until you show it again. Bookings already made stay. Their parent sees that it is hidden, and gets no email.", "Hide page"))) return;
-        act("admin_set_sitter", { id: b.dataset.hide, hidden: !!b.dataset.on }, b.dataset.on ? "Hidden" : "Shown");
-      });
-      for (const b of $$("[data-account]")) {
-        b.addEventListener("click", async () => {
-          if (b.dataset.status === "suspended" && !(await confirmFirst("Suspend this account?", "Any booking coming up is canceled, and the other parent is told.", "Suspend"))) return;
-          act("admin_set_account", { id: b.dataset.account, status: b.dataset.status }, "Saved");
-        });
-      }
-      for (const b of $$("[data-close-report]")) {
-        b.addEventListener("click", () => dialog({
-          title: "Close this report",
-          body: field("What was done", '<textarea name="note" maxlength="1000"></textarea>', "Kept with the report. Closing it takes it off the open list, and nobody is told."),
-          submit: "Close report",
-          work: async (v) => { await api("admin_close_report", { id: b.dataset.closeReport, note: v.note }); toast("Closed"); render(); },
-        }));
-      }
       for (const b of $$("[data-edit-school]")) b.addEventListener("click", () => {
         const id = b.dataset.editSchool;
         const x = named(id);
@@ -3543,10 +3741,24 @@ async function adminPage(tab) {
         submit: "Add",
         work: async (v) => { await api("admin_add_school", v); toast("Added"); render(); },
       }));
-      // Last, so that every row's buttons work on whichever page of the table it lands.
-      bindAdminTables();
-    },
-  };
+  });
+}
+
+async function adminInvitationsPage() {
+  const { invitations } = await asAdmin("admin_invitations");
+  return tablePage("Invitations", adminTable("invitations", ["Name", "Email", "Invited by", "Sent", "Status"], invitations.map((i) => ({
+    cells: [i.joined ? parentLink(i.joined) : esc(i.name), esc(i.email), parentLink(i.by), adminWhen(i.at), i.joined ? "Joined" : '<span class="mark wait">Pending</span>'], does: "", is: { state: i.joined ? "joined" : "pending" } })),
+  { order: [[3, "desc"]], none: "No invitations yet.", filters: [["state", "Status", [["joined", "Joined"], ["pending", "Pending"]]]] }));
+}
+
+// What an admin did, in a few words before who or what it was done to.
+const ADMIN_DID = { admin_set_account: (d) => (d.status === "suspended" ? "Suspended" : "Restored"), admin_set_sitter: (d) => (d.hidden ? "Hid the page of" : "Showed the page of"), admin_close_report: () => "Closed a report", admin_reopen_report: () => "Opened a report again",
+  admin_message: () => "Wrote to", admin_cancel_booking: () => "Canceled the booking of", admin_move_booking: () => "Changed the booking of", admin_add_school: () => "Added", admin_edit_school: () => "Edited", admin_merge_school: () => "Merged", admin_remove_school: () => "Removed a school" };
+async function adminActivityPage() {
+  const { log } = await asAdmin("admin_log");
+  return tablePage("Activity", adminTable("activity", ["What", "Admin", "When"], log.map((l) => ({
+    cells: [esc(((ADMIN_DID[l.action] || (() => capital(l.action.replace(/^admin_/, "").replace(/_/g, " "))))(l.detail || {}) + " " + l.about).trim()), esc(l.by ? l.by.name : ""), adminWhen(l.at)], does: "", is: {} })),
+  { order: [[2, "desc"]], none: "Nothing yet.", filters: [] }));
 }
 
 /** A dead end: what is missing, what to do if there is anything, and the way back. */
@@ -3581,15 +3793,19 @@ function drawNav() {
   document.body.classList.toggle("signed-in", signed);
   if (!signed) { nav.innerHTML = out ? '<a class="btn" href="/login">Log in</a>' : ""; return; }
   const at = (key) => (path === "/" + key || path.startsWith("/" + key + "/") ? ' aria-current="page"' : "");
+  // Admin is laid out as a parent's pages are: three pictures for what is opened most, with how much waits, and the rest under the face.
+  const admin = S.admin && inAdmin(path);
+  const waits = S.waiting || {};
+  const tops = admin ? [["admin/bookings", "Bookings", "bookings", 0], ["admin/messages", "Messages", "messages", waits.messages], ["admin/reports", "Reports", "flag", waits.reports]]
+    : [["bookings", "Bookings", "bookings", S.me.unread.bookings], ["messages", "Messages", "messages", S.me.unread.messages], ["notifications", "Notifications", "notifications", S.me.unread.notices]];
   const initial = (S.me.called || S.me.name || S.me.email || "?").trim().charAt(0).toUpperCase();
-  nav.innerHTML =
-    [["bookings", "Bookings"], ["messages", "Messages"], ["notifications", "Notifications"]].map(([key, label]) => { const n = S.me.unread[key === "notifications" ? "notices" : key]; return '<a class="top-link" href="/' + key + '"' + at(key) + ' aria-label="' + label + (n ? ", " + n + " new" : "") + '">' + icon(key) +
-      (n ? '<span class="count" aria-hidden="true">' + esc(n) + "</span>" : "") + "</a>"; }).join("") +
+  nav.innerHTML = (admin ? '<span class="mark">Admin</span>' : "") + tops.map(([key, label, pic, n]) => '<a class="top-link" href="/' + key + '"' + at(key) + ' aria-label="' + label + (n ? ", " + n + (admin ? " waiting" : " new") : "") + '">' + icon(pic) +
+      (n ? '<span class="count" aria-hidden="true">' + esc(n) + "</span>" : "") + "</a>").join("") +
     '<div class="menu"><button type="button" class="me" id="me" aria-expanded="false" aria-controls="me-list" aria-label="Your account">' + icon("menu") +
     '<span class="face" aria-hidden="true">' + esc(initial) + (BASE ? "" : '<img src="/auth/avatar?of=' + faceKey(S.me.login) + '" alt="" width="36" height="36">') + "</span></button>" +
     '<div class="menu-list" id="me-list" hidden><p class="menu-name">' + esc(S.me.called || S.me.name || S.me.email) + "</p>" +
-    Object.entries({ "My students": [["/family"]], "My saved sitters": [["/saved"]], [PARENTS]: [["/parents"]], ...SECTIONS }).map(([name, pages]) => '<a href="' + pages[0][0] + '"' + (pages.some(([href]) => at(href.slice(1))) ? ' aria-current="page"' : "") + ">" + name + "</a>").join("") +
-    (S.admin ? '<a href="/admin"' + at("admin") + ">Admin</a>" : "") + '<button type="button" id="out">' + (BASE ? "Leave the demo" : "Sign out") + "</button></div></div>";
+    (admin ? ADMIN_MENU.map(([href, label]) => '<a href="' + href + '"' + ((href === "/admin" ? path === href : path.startsWith(href)) ? ' aria-current="page"' : "") + ">" + label + "</a>").join("") + '<a href="/sitters">Parent view</a>' : Object.entries({ "My students": [["/family"]], "My saved sitters": [["/saved"]], [PARENTS]: [["/parents"]], ...SECTIONS }).map(([name, pages]) => '<a href="' + pages[0][0] + '"' + (pages.some(([href]) => at(href.slice(1))) ? ' aria-current="page"' : "") + ">" + name + "</a>").join("") +
+    (S.admin ? '<a href="/admin">Admin</a>' : "")) + '<button type="button" id="out">' + (BASE ? "Leave the demo" : "Sign out") + "</button></div></div>";
   const me = $("#me");
   me.addEventListener("click", () => {
     const open = me.getAttribute("aria-expanded") !== "true";
@@ -3628,6 +3844,10 @@ function show(view) {
   if (on) { const row = on.parentElement; row.scrollLeft = on.offsetLeft + on.offsetWidth - row.offsetLeft - row.clientWidth; }
 }
 
+// Admin's pages are an admin's alone.
+const ADMIN_ROUTES = [[/^\/admin$/, adminHomePage], [new RegExp("^/admin/reports(?:/" + ID + ")?$"), adminReportsPage], [new RegExp("^/admin/messages(?:/" + ID + ")?$"), adminMessagesPage], [new RegExp("^/admin/parents(?:/" + ID + ")?$"), adminParentsPage],
+  [new RegExp("^/admin/bookings(?:/" + ID + ")?$"), adminBookingsPage], [/^\/admin\/sitters$/, adminSittersPage], [/^\/admin\/schools$/, adminSchoolsPage], [/^\/admin\/invitations$/, adminInvitationsPage], [/^\/admin\/activity$/, adminActivityPage],
+  [/^\/admin\/people$/, () => go("/admin/parents", true)]].map(([re, page]) => [re, (...at) => (S.admin ? page(...at) : notFound())]);
 const ROUTES = [
   [/^\/sitters$/, sittersPage], [new RegExp("^/sitters/" + ID + "(?:/(refer))?$"), sitterPage], [/^\/s\/([0-9A-Za-z]{16})$/, openLinkPage],
   [/^\/bookings$/, bookingsPage], [/^\/bookings\/(calendar)$/, bookingsPage], [new RegExp("^/bookings/" + ID + "$"), bookingsPage], [/^\/messages(?:\/(support))?$/, messagesPage], [new RegExp("^/messages/" + ID + "$"), messagesPage],
@@ -3637,7 +3857,7 @@ const ROUTES = [
   [new RegExp("^/family/" + ID + "/edit/([a-z]+)$"), sitterFormPage], [/^\/hired$/, () => go("/bookings/calendar", true)], [new RegExp("^/hired/" + ID + "$"), hiredPage], [/^\/welcome$/, welcomePage],
   [/^\/welcome\/student$/, () => sitterFormPage()], [new RegExp("^/welcome/student/" + ID + "/([a-z]+)$"), sitterFormPage], [/^\/welcome\/kids$/, welcomeKidsPage], [/^\/welcome\/groups$/, welcomeGroupsPage], [/^\/welcome\/parents$/, welcomeParentsPage], [/^\/saved$/, savedPage], [/^\/house$/, housePage], [/^\/emails$/, mailPage], [/^\/notifications(?:\/([\w-]+))?$/, noticesPage], [/^\/kids$/, kidsPage], [/^\/account$/, accountPage], [new RegExp("^/parents(?:/" + ID + ")?$"), (id) => parentsPage("/parents", id)], [new RegExp("^/parents/known(?:/" + ID + ")?$"), (id) => parentsPage("/parents/known", id)], [/^\/parents\/(?:grades|know-you|may-know)$/, () => go("/parents", true)], [/^\/parents\/invitations$/, invitationsPage],
   [/^\/classmates$/, () => go("/parents", true)], [/^\/(?:invites|people)$/, () => go("/parents/invitations", true)],
-  [new RegExp("^/members/" + ID + "$"), (id) => memberPage(id)], [new RegExp("^/admin/messages/" + ID + "$"), adminTalkPage], [/^\/admin(?:\/([a-z]+))?$/, adminPage],
+  [new RegExp("^/members/" + ID + "$"), (id) => memberPage(id)], ...ADMIN_ROUTES,
 ];
 
 // A half finished sign-in belongs to the page it was started on.
@@ -3668,7 +3888,7 @@ async function render(firstLoad) {
       if (!["/", "/login", "/join"].includes(path) && !path.startsWith("/welcome/")) keepAfter(path);
       return go("/welcome", true);
     }
-    else if (["/", "/login", "/join"].includes(path)) return go("/sitters", true);
+    else if (["/", "/login", "/join"].includes(path)) return go(S.admin ? "/admin" : "/sitters", true);
     else {
       const hit = ROUTES.map(([re, fn]) => [path.match(re), fn]).find(([m]) => m);
       view = hit ? await hit[1](hit[0][1], hit[0][2]) : notFound();

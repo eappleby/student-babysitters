@@ -102,9 +102,15 @@ sends. Nothing else needs to be installed. The data resets when it stops.
   menu.
 * **Schools** are offered as they are typed, the ones nearby first. One that is
   not listed can be added. It counts at once, and is offered to others.
-* **Admin** comes in tabs: schools, people, reports and messages. Each is a
-  table to search, filter and sort. Correct, merge or remove a school, read reports, hide a
-  sitter's page, suspend an account, or write to a parent as Student Babysitters and read their answer.
+* **Admin** is an area of its own for the people who run the site, with a link back to
+  the parent view. Its overview is for the last 30, 60 or 90 days or 12 months, or dates of your own,
+  with the totals, a chart of how they grew and the schools and parents with the most. Reports, messages, parents and bookings are each a
+  list with the open one beside it. A report shows who and what it is about and where
+  it was sent from, with a conversation with each parent. A parent's page has their
+  students, bookings, invitations and reports, and is where an account is suspended.
+  A booking can be canceled or moved for its parents, who are both told by email.
+  Sitters, schools, invitations and what the admins did are tables. Admin never
+  shows messages between parents, house info or a street address.
 
 ## Setup
 
