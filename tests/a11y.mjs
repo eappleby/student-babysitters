@@ -782,7 +782,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.waitForSelector("dl.stats");
   if (!page.url().endsWith("/admin")) problems.push(size + ": an admin landed on " + page.url());
   await check("admin");
-  if (!(await page.$(".view-bar a[href='/sitters']"))) problems.push(size + ": Admin has no way back to the parent view");
+  if (await page.isChecked("#view")) problems.push(size + ": the switch says Parent in Admin");
   // Pointing at the chart shows a date and its numbers, inside the chart at either end, and so do the arrow keys.
   const plot = await page.locator(".chart-in").boundingBox();
   for (const x of [2, plot.width - 2]) {
@@ -987,18 +987,32 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.waitForTimeout(1300);
   if (!page.url().includes("/admin/bookings")) problems.push(size + ": a late list took the reader to " + page.url());
   await page.unroute("**/api/admin_people");
-  await page.click(".view-bar a");
+  await page.click("#view");
   await page.waitForSelector("#bar");
+  await check("parent-view");
   if ((await page.getAttribute(".brand", "href")) !== "/sitters") problems.push(size + ": the name of the site leads from the parent view back to Admin");
-  if (await page.$(".view-bar")) problems.push(size + ": the bar of Admin stayed in the parent view");
+  if (!(await page.isChecked("#view"))) problems.push(size + ": the switch says Admin in the parent view");
+  if (await page.$("#me-list a[href='/admin']")) problems.push(size + ": the parent's menu leads to Admin");
   if (!(await page.$("#nav a.top-link[href='/notifications']"))) problems.push(size + ": the parent view kept the admin's top");
+  // The switch waits for an answer when something is not saved, and stays where it was if the parent keeps editing.
+  await open("/account");
+  await page.waitForSelector("main input[name=name]");
+  await page.fill("main input[name=name]", "Someone Else");
+  await page.click("#view");
+  await page.waitForSelector("dialog[open]");
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector("dialog[open]") && document.querySelector("#view").checked);
+  await open("/sitters");
   // Signed out from Admin, nothing of it is left.
-  await open("/admin");
+  await page.click("#view");
+  await page.waitForSelector("dl.stats");
   await page.waitForSelector(".view-bar");
   await page.click("#me");
   await page.click("#out");
   await page.waitForSelector(".hero-card");
   if (await page.$(".view-bar")) problems.push(size + ": the bar of Admin is over the homepage");
+  await as("hannah@example.com");
+  if (await page.$(".view-bar")) problems.push(size + ": a parent who is not an admin has the switch");
   await as("hannah@example.com");
   await open("/messages");
   await page.click(".thread a >> text=Student Babysitters");

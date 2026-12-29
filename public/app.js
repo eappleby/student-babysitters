@@ -3859,16 +3859,26 @@ async function signOut() {
   go("/", true);
 }
 
+/** An admin is a parent too, so a bar over every page says which of the two they are looking at, and switches between them. */
+function drawViewBar(show, admin) {
+  if (!show) { const old = $(".view-bar"); if (old) old.remove(); return; }
+  if (!$(".view-bar")) {
+    $(".top").insertAdjacentHTML("beforebegin", '<div class="view-bar"><label class="switch"><span>Admin</span><input type="checkbox" role="switch" id="view" aria-label="Parent view, or Admin when off"><span>Parent</span></label></div>');
+    $("#view").addEventListener("change", async (e) => {
+      const box = e.target;
+      if (await mayLeave()) await go(box.checked ? "/sitters" : "/admin");
+      else box.checked = !box.checked;
+    });
+  }
+  $("#view").checked = !admin;
+}
 function drawNav() {
   const path = here();
   const signed = !!(S.me && S.me.welcomed && S.me.agreed !== false);
   const out = !S.me && !S.down && path !== "/login";
   const admin = signed && S.admin && inAdmin(path);
   if (!admin) S.kept = null;
-  // Over the top of Admin a bar says that this is it, with the way back to the pages of a parent.
-  const bar = $(".view-bar");
-  if (bar && !admin) bar.remove();
-  if (admin && !bar) $(".top").insertAdjacentHTML("beforebegin", '<div class="view-bar"><p>Admin view</p><a class="btn" href="/sitters">Switch to parent view</a></div>');
+  drawViewBar(signed && S.admin, admin);
   // From the parent view the name of the site leads to the parent's own first page, and not back to Admin.
   $(".brand").setAttribute("href", BASE + (signed && S.admin && !admin ? "/sitters" : "/"));
   nav.hidden = !signed && !out;
@@ -3886,8 +3896,7 @@ function drawNav() {
     '<div class="menu"><button type="button" class="me" id="me" aria-expanded="false" aria-controls="me-list" aria-label="Your account">' + icon("menu") +
     '<span class="face" aria-hidden="true">' + esc(initial) + (BASE ? "" : '<img src="/auth/avatar?of=' + faceKey(S.me.login) + '" alt="" width="36" height="36">') + "</span></button>" +
     '<div class="menu-list" id="me-list" hidden><p class="menu-name">' + esc(S.me.called || S.me.name || S.me.email) + "</p>" +
-    (admin ? ADMIN_MENU.map(([href, label]) => '<a href="' + href + '"' + ((href === "/admin" ? path === href : path.startsWith(href)) ? ' aria-current="page"' : "") + ">" + label + "</a>").join("") : Object.entries({ "My students": [["/family"]], "My saved sitters": [["/saved"]], [PARENTS]: [["/parents"]], ...SECTIONS }).map(([name, pages]) => '<a href="' + pages[0][0] + '"' + (pages.some(([href]) => at(href.slice(1))) ? ' aria-current="page"' : "") + ">" + name + "</a>").join("") +
-    (S.admin ? '<a href="/admin">Admin</a>' : "")) + '<button type="button" id="out">' + (BASE ? "Leave the demo" : "Sign out") + "</button></div></div>";
+    (admin ? ADMIN_MENU.map(([href, label]) => '<a href="' + href + '"' + ((href === "/admin" ? path === href : path.startsWith(href)) ? ' aria-current="page"' : "") + ">" + label + "</a>").join("") : Object.entries({ "My students": [["/family"]], "My saved sitters": [["/saved"]], [PARENTS]: [["/parents"]], ...SECTIONS }).map(([name, pages]) => '<a href="' + pages[0][0] + '"' + (pages.some(([href]) => at(href.slice(1))) ? ' aria-current="page"' : "") + ">" + name + "</a>").join("")) + '<button type="button" id="out">' + (BASE ? "Leave the demo" : "Sign out") + "</button></div></div>";
   const me = $("#me");
   me.addEventListener("click", () => {
     const open = me.getAttribute("aria-expanded") !== "true";

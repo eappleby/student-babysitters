@@ -103,8 +103,8 @@ sends. Nothing else needs to be installed. The data resets when it stops.
   menu.
 * **Schools** are offered as they are typed, the ones nearby first. One that is
   not listed can be added. It counts at once, and is offered to others.
-* **Admin** is an area of its own for the people who run the site, under a bar that
-  leads back to the parent view. Its overview is for the last 30, 60 or 90 days or 12
+* **Admin** is an area of its own for the people who run the site. A switch
+  in a bar over every page goes between it and the parent view. Its overview is for the last 30, 60 or 90 days or 12
   months, or dates of your own, with the totals, a chart that shows any date's numbers
   and the schools and parents with the most. Reports, messages, parents, sitters and
   bookings are each a list with the open one beside it, and parents and sitters can be

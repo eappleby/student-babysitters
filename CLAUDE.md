@@ -558,9 +558,9 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   button with a picture from `PIC`, `picks()` the row of small ones.
 * Admin is an area of its own, `/admin` and under (ADR 73 and 74). It is laid out as a
   parent's pages are: Bookings, Messages and Reports are pictures at the top with what
-  waits, and Overview, Parents, Sitters and Schools are under the face. A bar over the
-  top, like the demo's, says it is the admin view and leads to the parent view. An
-  admin lands on `/admin`. `ADMIN_ROUTES` holds its pages, and `asAdmin()` asks for one
+  waits, and Overview, Parents, Sitters and Schools are under the face. An
+  admin has a bar over every page, `drawViewBar()`, with a switch between Admin and
+  Parent, and no link to the other in either menu. An admin lands on `/admin`. `ADMIN_ROUTES` holds its pages, and `asAdmin()` asks for one
   and keeps `S.waiting` for the numbers.
 * Reports, Messages, Parents, Sitters and Bookings in Admin are `panes()`, a list with
   the open one beside it. Schools is a table. `narrowed()` is the filter button on

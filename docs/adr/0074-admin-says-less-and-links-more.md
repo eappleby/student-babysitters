@@ -14,8 +14,8 @@ could be done in more than one place, and names that led nowhere.
 * The lists of invitations and of what the admins did are gone, from the pages and the
   database functions. A parent's page still has whom they invited, and `audit_log` is
   still written.
-* A bar over Admin, like the demo's, says it is the admin view and switches to the
-  parent view. The Admin tag at the top and Parent view in the menu are gone.
+* An admin has a bar over every page, like the demo's, with a switch between Admin and
+  Parent. The Admin tag at the top, and the links between the two in the menus, are gone.
 * A student has a page in Admin, and every student's name leads to it. Their page is
   hidden there and nowhere else, as an account is suspended only on the parent's.
 * A report has a tab for each conversation in place of both on one page.
