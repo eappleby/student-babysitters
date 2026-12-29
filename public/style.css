@@ -422,7 +422,6 @@ a.chip { color: var(--ink); text-decoration: none; }
 .rows .know { flex: none; margin-left: auto; }
 .know { min-width: 172px; white-space: nowrap; }
 .when { font-weight: 400; }
-.tie-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 8px; }
 .check small { display: block; color: var(--ink-2); font-weight: 400; }
 .tile-foot { grid-column: 1 / -1; align-self: end; position: relative; z-index: 1; margin-top: 18px; display: flex; gap: 8px; }
 .tile-foot .btn { flex: 1 1 auto; min-width: 0; padding: 0 8px; }
@@ -624,7 +623,10 @@ form.went { justify-content: space-between; }
 .status.sent { background: none; border: 1px solid var(--ink); }
 .status h2 { font-size: 1.0625rem; }
 .status .actions { margin-top: 12px; }
-.status .picks { margin-top: 18px; }
+/* A question whose answers are its buttons, with neither put forward. */
+.dlg-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.dlg .dlg-top h2 { margin: 0; }
+.two-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-top: 16px; }
 .talk { display: flex; flex-direction: column; gap: 10px; }
 .talk:focus-visible { outline-offset: -3px; }
 .day-line { margin: 14px 0 4px; font-size: 0.875rem; font-weight: 700; display: flex; align-items: center; gap: 14px; }

@@ -217,6 +217,10 @@ Later that day:
   in one box, with house info in another under it. What can be done is a row of
   buttons with a picture and a word over both. Would you hire again is a thumb,
   and private: it never opens a referral, which is public.
+* The box that asks can Maya babysit is the question, the message that came with it, and
+  Accept and Decline. Who asks is in Details: the connection and past bookings.
+  Whether the parent goes along is asked after Accept, in a dialog whose buttons are the two answers.
+* A question with two answers has them as its buttons, never radios over a second Accept.
 * A parent who hired writes and changes their referral on the booking, never on the
   student's page (ADR 68).
 * Bookings completed are a percentage on a student's page, and what a family

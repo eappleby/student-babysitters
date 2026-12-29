@@ -397,7 +397,6 @@ const mutualSay = (tie) => (tie.mutual ? plural(tie.mutual, "parent", "parents")
 /** The ways a family is connected to the reader, the closest first. A grade is only ever what they say. */
 const tieLines = (tie, who) => [tie.known ? "You know " + who : tie.says ? who + " says they know you" : "", mutualSay(tie), parentsSay(tie)]
   .concat(classSay(tie)).filter(Boolean);
-const tieList = (tie, who) => { const l = tieLines(tie, who); return '<ul class="tie">' + (l.length ? l : ["You have no connection to " + who + " yet"]).map((x) => "<li>" + esc(x) + "</li>").join("") + "</ul>"; };
 const knowSays = (on) => (on ? "I know them" : "Know them?");
 const knowButton = (p, tie) => '<button type="button" class="btn know" data-know="' + esc(p.id) + '" data-name="' + esc(p.name) + '" aria-pressed="' + tie.known + '" aria-label="' + knowSays(tie.known) + " " + esc(p.name) + '"' + (tie.known && !tie.tapped ? " disabled" : "") + ">" + icon("known_mark") + "<span>" + knowSays(tie.known) + "</span></button>";
 const setKnown = (b, on) => { b.setAttribute("aria-pressed", String(on)); b.setAttribute("aria-label", knowSays(on) + " " + b.dataset.name); $("span", b).textContent = knowSays(on); };
@@ -2137,18 +2136,27 @@ function toCalendar(r, sits) {
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 
-/** For a parent answering a family they do not know: what there is to know of who asks. */
+/** Before accepting a family the parent does not know: whether they go along. Each answer is a button, and accepts. */
+function goingDialog(r, decide) {
+  const d = document.createElement("dialog");
+  d.className = "dlg";
+  d.setAttribute("aria-labelledby", "dlg-title");
+  d.innerHTML = '<div class="dlg-in"><div class="dlg-top"><h2 id="dlg-title">Will you go along?</h2><button type="button" class="find" data-close aria-label="Close">' + icon("close") + "</button></div>" +
+    '<div class="two-ways"><button type="button" class="btn" data-going="1">I will go along</button><button type="button" class="btn" data-going="">' + esc(capital(r.sitter)) + " can go without me</button></div></div>";
+  document.body.append(d);
+  d.addEventListener("close", () => d.remove());
+  $("[data-close]", d).addEventListener("click", () => d.close());
+  for (const b of $$("[data-going]", d)) b.addEventListener("click", async () => {
+    for (const x of $$("[data-going]", d)) x.disabled = true;
+    try { await decide(true, { with_adult: !!b.dataset.going }); } catch (x) { if (!(x instanceof Halt)) toast(x.message); }
+    d.close();
+  });
+  d.showModal();
+}
+
 /** How much of what was booked happened, once there is enough of it to say. */
 const ENOUGH = 5;
 const keptSay = (done, off) => (done + off < ENOUGH ? "" : Math.round((100 * done) / (done + off)) + "% of bookings completed");
-function askerSays(r) {
-  if (r.tie.known) return "";
-  const a = r.about;
-  const who = first(r.other.name);
-  const says = [a.schools.length ? "Also at " + a.schools.join(" and ") : "", a.hired ? plural(a.hired, "booking", "bookings") + " here before" : "No bookings here yet", a.canceled && keptSay(a.hired, a.canceled) ? "Canceled " + a.canceled + " of " + (a.hired + a.canceled) : "", "Joined " + fmtMonth(a.since)].filter(Boolean);
-  return '<p class="block-s">' + esc(says.join(". ")) + ".</p>" + (r.usual === false ? "<p>This is outside " + esc(r.sitter) + "'s usual hours.</p>" : "") +
-    (r.stranger ? "<p>Message or meet " + esc(who) + " first.</p>" : "");
-}
 
 const AGED = { infant: "under 1", toddler: "1-2", preschool: "3-4", school: "5-7", older: "8 and up" };
 /** How many kids and how old: 1 (5-7 years old), or 3 (1 aged 3-4, 2 aged 5-7). */
@@ -2186,8 +2194,7 @@ async function bookingPage(asked) {
   // A family the parent does not know, and a student who may go alone.
   const goes = answer && r.stranger && !r.tie.known && !r.with_adult;
   const act = over ? "" : move ? move : answer
-    ? '<div class="status sent"><h2>Can ' + esc(r.sitter) + " babysit?</h2>" + '<div class="tie-row">' + tieList(r.tie, who) + (r.tie.known ? "" : knowButton(r.other, r.tie)) + "</div>" + (r.note ? '<p class="rec-note">' + esc(r.note) + "</p>" : "") + askerSays(r) +
-      (goes ? picks("Will you go along?", "going", [["true", "Yes, I will go along"], ["false", capital(r.sitter) + " can go without me"]], null) + '<p class="error" id="going-error" role="alert" hidden>Say whether you will go along.</p>' : "") + '<div class="actions"><button type="button" class="btn primary" data-do="accept">Yes, ' + esc(r.sitter) + ' can babysit</button><button type="button" class="btn" data-do="decline">No, decline</button>' + "</div></div>"
+    ? '<div class="status sent"><h2>Can ' + esc(r.sitter) + " babysit?</h2>" + (r.note ? '<p class="rec-note">' + esc(r.note) + "</p>" : "") + '<div class="actions"><button type="button" class="btn primary" data-do="accept">Accept</button><button type="button" class="btn" data-do="decline">Decline</button></div></div>'
     : r.status === "sent" ? '<div class="status sent"><h2>Waiting for ' + esc(role || who) + " to answer</h2></div>" : "";
   const hours = hoursBetween(r.start, r.end);
   const total = r.rate == null || !hours ? "" : "$" + Math.round(r.rate * hours);
@@ -2200,8 +2207,10 @@ async function bookingPage(asked) {
   const details = '<h2>Details</h2><dl class="facts">' + fact("Sitter", r.sitter_id ? '<a href="/sitters/' + esc(r.sitter_id) + '">' + esc(capital(r.sitter)) + "</a>" : esc(capital(r.sitter))) +
     fact("Parent", r.other.id ? '<span class="names">' + person(r.other) + "</span>" : "You see their name once they reply or accept") +
     fact("Phone", phones.length ? phones.map((p) => (phones.length > 1 ? esc(first(p.name)) + ": " : "") + '<a href="tel:' + esc(p.phone.replace(/[^0-9+]/g, "")) + '">' + esc(p.phone) + "</a>").join("<br>") : booked && !over ? "None on file" : "") +
-    (r.asked || answer ? "" : fact("Connection", tieLines(r.tie, who).map(esc).join("<br>"))) +
-    fact("Date", esc(fmtDate(r.day))) + fact("Time", r.start && r.end ? esc(fmtHoursOf(r.start, r.end)) : "") +
+    (r.asked ? "" : fact("Connection", tieLines(r.tie, who).concat(answer && !r.tie.known && r.about.schools.length ? "Also at " + r.about.schools.join(" and ") : []).map(esc).join("<br>") || (answer ? "None yet" : ""))) +
+    // For a parent answering a family they do not know, how it has gone with others.
+    (answer && !r.tie.known ? fact("Past bookings", (r.about.hired || "None yet") + (r.about.canceled && keptSay(r.about.hired, r.about.canceled) ? " and " + r.about.canceled + " canceled" : "")) : "") +
+    fact("Date", esc(fmtDate(r.day))) + fact("Time", r.start && r.end ? esc(fmtHoursOf(r.start, r.end)) + (answer && r.usual === false ? ' <span class="sub">(outside ' + esc(r.sitter) + "'s usual hours)</span>" : "") : "") +
     fact("Price", total || (r.rate == null ? "" : "$" + esc(r.rate) + "/hr")) + fact("Kids", names ? esc(names) : kidsSay(r)) +
     fact("Location", map || (r.area ? esc(r.area) + (answer ? ' <span class="sub">(exact location hidden until you\'ve accepted)</span>' : "") : answer ? "Hidden until you've accepted" : "")) +
     fact("Getting home", r.level ? getsHome(r) : "") +
@@ -2238,27 +2247,27 @@ async function bookingPage(asked) {
       '<div class="pair"><section class="boxed">' + details + "</section>" + (sit ? '<section class="boxed">' + sit + "</section>" : "") + "</div>" +
       '<div class="member-foot">' + reportButton({ request_id: r.id, account_id: r.other.id }) + (r.other.id ? blockButton(r.other, r.blocked) : "") + "</div>",
     bind() {
+      const decide = async (accept, more) => {
+        const done = await api("decide_request", { id, accept, day: r.day, start: r.start, end: r.end, ...more });
+        toast(accept ? r.sitter + " is booked" : "Declined");
+        // Of several dates, the one shown may be one that could not be had.
+        if (done.id && done.id !== id) go("/bookings/" + done.id, true); else render();
+      };
       for (const b of $$("[data-do]")) {
         b.addEventListener("click", async () => {
           const what = b.dataset.do;
+          if (what === "accept" && goes) return goingDialog(r, decide);
           if (what === "cancel_all" && !(await confirmFirst("Cancel all " + ahead.length + " bookings?", "", "Cancel them all", "Keep them"))) return;
           if (what === "cancel" && !(await confirmFirst(booked ? "Cancel this booking?" : "Cancel this request?", "", booked ? "Cancel booking" : "Cancel request", "Keep it"))) return;
-          const going = $('[name="going"]:checked');
-          if (what === "accept" && goes && !going) { $("#going-error").hidden = false; $('[name="going"]').focus(); return; }
           b.disabled = true;
           try {
-            if (what === "cancel" || what === "cancel_all") await api("cancel_request", { id, all: what === "cancel_all" });
-            else {
-              const done = await api("decide_request", { id, accept: what === "accept", day: r.day, start: r.start, end: r.end, ...(going ? { with_adult: going.value === "true" } : {}) });
-              // Of several dates, the one shown may be one that could not be had.
-              if (done.id && done.id !== id) { toast(r.sitter + " is booked"); go("/bookings/" + done.id, true); return; }
-            }
-            toast(what === "accept" ? r.sitter + " is booked" : what === "decline" ? "Declined" : "Canceled");
+            if (what === "accept" || what === "decline") return await decide(what === "accept");
+            await api("cancel_request", { id, all: what === "cancel_all" });
+            toast("Canceled");
           } catch (x) { if (!(x instanceof Halt)) toast(x.message); }
           render();
         });
       }
-      for (const x of $$('[name="going"]')) x.addEventListener("change", () => { $("#going-error").hidden = true; });
       bindBlock(main);
       for (const b of $$("[data-change]")) b.addEventListener("click", async () => {
         if (!b.dataset.change && !r.change.mine && !(await confirmFirst("Cancel this booking?", "", "Cancel booking", "Keep it"))) return;

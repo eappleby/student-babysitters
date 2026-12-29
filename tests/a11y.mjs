@@ -712,10 +712,9 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.waitForSelector("#yes, .status");
   await check("stranger-to-answer");
   await page.click("[data-do=accept]");
-  await page.waitForSelector("#going-error:not([hidden])");
+  await page.waitForSelector("dialog[open] [data-going]");
   await check("stranger-going");
-  await page.click("[name=going][value=true]");
-  await page.waitForSelector("#going-error", { state: "hidden" });
+  await page.keyboard.press("Escape");
   await open("/bookings");
   await page.waitForSelector("[data-view]");
   await page.click("[data-view] >> text=Leo");
