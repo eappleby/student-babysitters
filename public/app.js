@@ -2137,12 +2137,12 @@ function toCalendar(r, sits) {
 }
 
 /** Before accepting a family the parent does not know: whether they go along. Each answer is a button, and accepts. */
-function goingDialog(r, decide) {
+function goingDialog(r, who, decide) {
   const d = document.createElement("dialog");
   d.className = "dlg";
   d.setAttribute("aria-labelledby", "dlg-title");
   d.innerHTML = '<div class="dlg-in"><div class="dlg-top"><h2 id="dlg-title">Will you go along?</h2><button type="button" class="find" data-close aria-label="Close">' + icon("close") + "</button></div>" +
-    '<div class="two-ways"><button type="button" class="btn" data-going="1">I will go along</button><button type="button" class="btn" data-going="">' + esc(capital(r.sitter)) + " can go without me</button></div></div>";
+    '<p class="sub">You do not know ' + esc(who) + " yet, so you may want to be there the first time. " + esc(who) + ' will see your answer.</p><div class="two-ways"><button type="button" class="btn" data-going="1">I will go along</button><button type="button" class="btn" data-going="">' + esc(capital(r.sitter)) + " can go without me</button></div></div>";
   document.body.append(d);
   d.addEventListener("close", () => d.remove());
   $("[data-close]", d).addEventListener("click", () => d.close());
@@ -2256,7 +2256,7 @@ async function bookingPage(asked) {
       for (const b of $$("[data-do]")) {
         b.addEventListener("click", async () => {
           const what = b.dataset.do;
-          if (what === "accept" && goes) return goingDialog(r, decide);
+          if (what === "accept" && goes) return goingDialog(r, who, decide);
           if (what === "cancel_all" && !(await confirmFirst("Cancel all " + ahead.length + " bookings?", "", "Cancel them all", "Keep them"))) return;
           if (what === "cancel" && !(await confirmFirst(booked ? "Cancel this booking?" : "Cancel this request?", "", booked ? "Cancel booking" : "Cancel request", "Keep it"))) return;
           b.disabled = true;
