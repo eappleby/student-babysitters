@@ -330,6 +330,8 @@ See ADR 8 to ADR 70.
   log and never what was typed. The demo makes up its own list.
 * A start and an end chosen together are `start` and `end` in one form, or
   `s1` and `e1` in a `.dayrow`: one listener keeps the ends after the start.
+* Filters lists the member's own schools and groups, and leaves the question out for
+  one with none. Babysitter or Mother's Helper is a button over the results alone.
 * The buttons over the results are filters and only ever narrow them. Babysitter
   keeps `with_adult`, since the parents can go out. A
   Mother's Helper is listed with the rest, and `#b-home` on their page has to
@@ -422,8 +424,12 @@ has a case for each rule. Add a case with any new rule.
   them. Anything new about a sitter goes in `sbs_card()` and stays out of
   `sbs_brief()`. Every function that touches a
   sitter goes through it.
+* Both pages have the same box to choose a date, times and kids, `bookBox()`. On the
+  limited one every date is open, since whether the student is free is not told.
+  The limited one says over it why the name and the rest are hidden.
 * A family that gets only the limited page may still ask (ADR 56). The request
-  has `stranger` and `with_adult`, since a parent comes along. There is no setting
+  has `stranger` and `with_adult`, since a parent comes along. The sitter's parent is
+  told so at Kind of sitter, in the request and in the FAQ. There is no setting
   for it: who may ask is who sees the page (ADR 65). Until it is accepted the asker is
   told the student as `sbs_called()` has it, the 10th grader, in every
   answer and email, and never that a time is taken.

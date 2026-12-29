@@ -39,13 +39,6 @@ const AGE_COLOR = { infant: "butter", toddler: "pink", preschool: "lilac", schoo
 const PRONOUNS = { she: "she/her", he: "he/him", they: "they/them" };
 const WHO = { infant: ["Babies", "Under 1"], toddler: ["Toddlers", "Ages 1 and 2"], preschool: ["Preschoolers", "Ages 3 and 4"],
   school: ["Kids", "Ages 5 to 7"], older: ["Older kids", "Ages 8 and up"] };
-/** Ages in a few words, with ones in a row as one range: 1 and up, or Under 3, 5 to 7. */
-function agesSay(keys) {
-  const FROM = { infant: [0, 0], toddler: [1, 2], preschool: [3, 4], school: [5, 7], older: [8, 99] };
-  const runs = [];
-  for (const [k, [a, b]] of Object.entries(FROM)) if (keys.includes(k)) { const last = runs[runs.length - 1]; if (last && last[1] === a - 1) last[1] = b; else runs.push([a, b]); }
-  return runs.map(([a, b]) => (a === 0 ? (b === 99 ? "All ages" : "Under " + (b + 1)) : b === 99 ? a + " and up" : a + " to " + b)).join(", ");
-}
 // Who a parent lets see their sitter's page. Each choice takes in the ones after it.
 
 const LEVEL_TILE = { sitter: "", helper: LEVEL.helper, with_adult: LEVEL.with_adult };
@@ -967,7 +960,7 @@ const homeMore = () => {
     '<section class="about"><h2>Questions</h2><div class="asked">' +
     ask("Who are the babysitters?", "Students in 6th through 12th grade. Some watch kids on their own, some help while an adult is home, and some bring a parent along.") +
     ask("Who can join?", "Parents and other adults who are 18 or older.") +
-    ask("My student babysits. What do the parents do?", "The parents do everything, except the babysitting, but they can come along for that too. Parents manage the accounts and respond to every request. All communication on Student Babysitters is parent to parent.") +
+    ask("My student babysits. What do the parents do?", "The parents do everything, except the babysitting. They go along the first time with a family they do not know, and any other time they like. Parents manage the accounts and respond to every request. All communication on Student Babysitters is parent to parent.") +
     ask("What do other parents see about a student?", "Families the parents know, or know through another family, see the student's first name, schools, calendar, referrals and what the parents wrote. Families with no connection see none of that unless a parent accepts their request. They see only the grade, price, ages, training and about how far away, and not the parent's name. The student's photo and home address are never shown.") +
     ask("Are babysitters or parents background checked?", "No. You see which families you know, how often a student has sat here, and referrals by name. Talk with the student's parent before you decide.") + "</div></section>";
 };
@@ -1216,23 +1209,23 @@ document.addEventListener("click", (e) => {
 });
 
 function noFilters() { return { level: "", grade: "", max: "", training: [], helps: [], school: "", known: false }; }
-const filterCount = (f) => [f.level, f.grade, f.max, f.school].filter(Boolean).length + f.training.length + f.helps.length;
+/** How many are on behind Filters. What a chip turns on shows on the chip. */
+const filterCount = (f) => [f.grade, f.max, f.school].filter(Boolean).length + f.training.length + f.helps.length;
 
-function filtersDialog(schoolList, done) {
+function filtersDialog(done) {
   const f = S.f;
   const d = dialog({
     title: "Filters",
-    body: '<div class="row">' + field("Kind", '<select name="level"><option value="">Any kind</option>' + options(Object.entries(LEVEL), f.level) + "</select>") +
-      field("Minimum grade", '<select name="grade">' + options([["", "Any grade"]].concat([7, 8, 9, 10, 11, 12].map((n) => [String(n), n + "th grade"])), f.grade) + "</select>") +
+    body: '<div class="row">' + field("Minimum grade", '<select name="grade">' + options([["", "Any grade"]].concat([7, 8, 9, 10, 11, 12].map((n) => [String(n), n + "th grade"])), f.grade) + "</select>") +
       field("Max price", '<select name="max">' + options([["", "Any price"]].concat(["12", "15", "18", "20", "25"].map((n) => [n, "$" + n + "/hr"])), f.max) + "</select>") + "</div>" +
       checks("Training", "training", TRAINING, f.training, "inline") +
       checks("Can help with", "helps", HELPS, f.helps, "inline") +
-      field("Family's school or group", '<select name="school"><option value="">Any</option>' + options(schoolList.map((x) => [x.id, x.name]), f.school) + "</select>"),
+      (S.me.schools.length ? field("Family's school or group", '<select name="school"><option value="">Any</option>' + options(S.me.schools.map((x) => [x.id, x.name]), f.school) + "</select>") : ""),
     submit: "Show sitters",
     left: '<button type="button" class="btn left" id="f-clear">Clear all</button>',
     work: async (v) => { Object.assign(f, v); done(); },
   });
-  $("#f-clear", d).addEventListener("click", () => { Object.assign(f, noFilters(), { known: f.known }); d.close(); done(); });
+  $("#f-clear", d).addEventListener("click", () => { Object.assign(f, noFilters(), { known: f.known, level: f.level }); d.close(); done(); });
 }
 
 async function sittersPage() {
@@ -1258,17 +1251,13 @@ async function sittersPage() {
     drawNav();
   }
   const all = d.sitters;
-  const schools = new Map();
-  for (const s of all) for (const x of s.schools || []) schools.set(x.id, x);
-  const mine = new Set(S.me.schools.map((x) => x.id));
-  const schoolList = [...schools.values()].sort((a, b) => (mine.has(b.id) - mine.has(a.id)) || a.name.localeCompare(b.name));
   const f = S.f;
-  if (f.school && !schools.has(f.school)) f.school = "";
+  // One of the member's own that is no longer theirs.
+  if (f.school && !S.me.schools.some((x) => x.id === f.school)) f.school = "";
   const bar = searchBar();
   // The chips are the filters people reach for most. The rest are behind Filters.
   const kind = (k) => [LEVEL[k], () => f.level === k, () => { f.level = f.level === k ? "" : k; }];
   const CHIPS = [kind("sitter"), kind("helper"),
-    ["CPR trained", () => f.training.includes("cpr"), () => { f.training = f.training.includes("cpr") ? f.training.filter((t) => t !== "cpr") : f.training.concat("cpr"); }],
     ["Families I know", () => f.known, () => { f.known = !f.known; }]];
 
   // Babysitter means the parents can go out, which they can when a student comes with their own parent.
@@ -1284,7 +1273,7 @@ async function sittersPage() {
     const n = filterCount(f);
     $("#chips").innerHTML = '<button type="button" class="chip" id="more">' + icon("filters") + "Filters" + (n ? '<span class="count">' + n + '<span class="sr"> on</span></span>' : "") + "</button>" +
       CHIPS.map(([label, on], i) => '<button type="button" class="chip" data-chip="' + i + '" aria-pressed="' + (on() ? "true" : "false") + '">' + label + "</button>").join("");
-    $("#more").addEventListener("click", () => filtersDialog(schoolList, () => draw("#more")));
+    $("#more").addEventListener("click", () => filtersDialog(() => draw("#more")));
     for (const b of $$("[data-chip]")) b.addEventListener("click", () => { CHIPS[b.dataset.chip][2](); draw('[data-chip="' + b.dataset.chip + '"]'); });
     // Heard and not seen: a screen reader has no other way to know that the list changed.
     $("#tally").textContent = plural(rows.length, "sitter", "sitters");
@@ -1324,35 +1313,25 @@ function dayDialog(title, opts) {
 /** The last step of asking: the kids' ages and a note, then it goes to the sitter's parent to approve. */
 function requestDialog(s, pick) {
   const who = s.limited ? "their parent" : first(s.parent.name);
-  // A family with no connection is not told when the student is free, so the date, times and kids are asked for here.
-  const asks = !pick;
-  const q = S.q;
-  if (asks) { usualKids(q); pick = { day: q.day, start: q.start, end: q.end, who: {} }; for (const k of s.ages) pick.who[k] = Math.min(q.who[k], s.max_kids - total(pick.who)); }
   const pets = {};
   const line = (label, value, cls = "") => '<div class="' + cls + '"><dt>' + label + "</dt><dd>" + esc(value) + "</dd></div>";
   const bill = () => {
-    const hours = pick.start && pick.end ? hoursBetween(pick.start, pick.end) : 0;
-    const kids = kidsOf(pick);
-    const price = priceFor(s, kids);
-    return (asks ? "" : line("Date", fmtDate(pick.day)) + line("Time", fmtHoursOf(pick.start, pick.end)) + line("Kids", inWords(pick.who, WHO_ONE)) + (s.level === "helper" ? line("Parent at home", "Yes") : "")) +
-      line("Price", "$" + price + "/hr" + (hours ? ", " + fmtHours(hours) : "")) + (hours ? line("Total", "$" + Math.round(price * hours), "sum") : "");
+    const hours = hoursBetween(pick.start, pick.end);
+    const price = priceFor(s, kidsOf(pick));
+    return line("Date", fmtDate(pick.day)) + line("Time", fmtHoursOf(pick.start, pick.end)) + line("Kids", inWords(pick.who, WHO_ONE)) + (s.level === "helper" ? line("Parent at home", "Yes") : "") +
+      line("Price", "$" + price + "/hr, " + fmtHours(hours)) + line("Total", "$" + Math.round(price * hours), "sum");
   };
   const comes = s.limited && s.level !== "with_adult";
   const d = dialog({
     title: "Request " + calledAs(s),
     body: (comes ? '<p class="note before">Their parent comes along, at least the first time.</p>' : "") +
-      (asks ? field("Date", '<input type="date" name="day" required min="' + today() + '" value="' + esc(pick.day) + '">') + '<div class="row">' + field("Start", '<select name="start"><option value=""></option>' + startOptions(pick.start) + "</select>") +
-        field("End", '<select name="end"><option value=""></option>' + endOptions(pick.end, pick.start) + "</select>") + '</div><div id="ask-kids" role="group" aria-label="Kids"></div>' : "") +
-      '<dl class="bill" id="bill">' + bill() + "</dl>" +
+      '<dl class="bill">' + bill() + "</dl>" +
       field("Address", '<input type="text" name="address" maxlength="200" autocomplete="street-address" required value="' + esc([S.q.where, S.me.address].find((x) => /^\d+\S*\s+\S/.test(x || "")) || "") + '">', capital(who) + " sees the town and ZIP code now, and the rest once they accept.") +
       field("Message to " + (s.limited ? who : parentOf(s.first_name, s.parent_is) + ", " + who), '<textarea name="note" maxlength="1000"></textarea>', s.limited ? "Say who you are and who is in your family. You see their name once they reply." : "") +
       (s.level === "helper" ? "" : picks("Will a parent be home?", "parent_home", [["false", "No"], ["true", "Yes"]], "false")) +
       picks("Will animals be home?", "animals", [["no", "No"], ["yes", "Yes"]], null) + '<div id="pets" role="group" aria-label="Animals" hidden></div>',
     submit: "Send request",
     work: async (v) => {
-      if (asks && !v.day) throw new Error("Choose a date.");
-      if (asks && (!v.start || !v.end)) throw new Error("Choose a start and an end.");
-      if (asks && !kidsOf(pick)) throw new Error("Add the kids.");
       if (!v.address) throw new Error("Enter the address of the booking.");
       if (s.limited && !v.note) throw new Error("Write a message, so they know who is asking.");
       if (!v.animals) throw new Error("Say whether animals will be home.");
@@ -1362,11 +1341,6 @@ function requestDialog(s, pick) {
       go("/bookings/" + r.id);
     },
   });
-  if (asks) {
-    const again = () => { $("#bill", d).innerHTML = bill(); };
-    stepper($("#ask-kids", d), whoItems(Object.keys(WHO).filter((k) => !s.ages.length || s.ages.includes(k))), pick.who, { max: s.max_kids, onChange: again });
-    for (const k of ["day", "start", "end"]) $("[name=" + k + "]", d).addEventListener("change", (e) => { pick[k] = e.target.value; again(); });
-  }
   // Open at the date and the price, not at the message box.
   const top = $("h2", d);
   top.tabIndex = -1;
@@ -1470,127 +1444,44 @@ const orToast = (p) => p.catch((x) => { if (!(x instanceof Halt)) toast(x.messag
 /** Training with a date reads "CPR, May 2026". */
 const trained = (name, on) => esc(name) + (on ? '<span class="when">, ' + MONTHS[Number(on.slice(5, 7)) - 1] + " " + esc(on.slice(0, 4)) + "</span>" : "");
 
-/** What a family with no connection sees of a student, and how to ask. */
-function limitedPage(s) {
-  const facts = [["Kind of sitter", LEVEL[s.level]], ["Price", "$" + s.rate + "/hr" + (s.rate_extra ? " + $" + s.rate_extra + " per additional kid" : "")], ["Ages", agesSay(s.ages)],
-    ["Training", s.training.map((k) => TRAINING[k]).join(", ")], ["Bookings", s.sits || ""], ["Distance", s.away == null ? "" : awaySay(s.away)],
-    ["Comes along", s.level !== "with_adult" ? "Their parent, at least the first time" : ""]].filter(([, v]) => v);
-  return {
-    title: calledAs(s),
-    html: '<div class="narrow"><div class="who">' + backTo("/sitters" + queryString(S.q), "Find a sitter") + avatar(s, "small") + "<div><h1>" + esc(calledAs(s)) + "</h1></div></div>" +
-      '<dl class="facts block">' + facts.concat(s.hired_at ? [["Connection", hiredSay(s)]] : []).map(([k, v]) => "<dt>" + k + "</dt><dd>" + esc(v) + "</dd>").join("") + "</dl>" +
-      '<div class="actions block">' + (s.my_request ? '<a class="btn primary" href="/bookings/' + esc(s.my_request) + '">Open your request</a>' : '<button type="button" class="btn primary" id="ask">Request</button>') + '<button type="button" class="btn" id="msg">Message their parent</button></div>' +
-      '<p class="sub block">Families you know show you the whole page. <a href="/parents">Add parents you know</a></p>' + reportButton({ sitter_id: s.id }) + "</div>",
-    bind() {
-      if ($("#ask")) $("#ask").addEventListener("click", () => requestDialog(s));
-      $("#msg").addEventListener("click", () => messageDialog({ sitter_id: s.id }, null, "their parent"));
-      bindReport(main);
-    },
-  };
-}
-
-async function sitterPage(id, then) {
+/**
+ * The box beside a student's page: a date, times, kids and the price, then a request or a message to their parent.
+ * free gives the hours open on a date, state how the calendar shows it. bind takes the calendar on the page, if
+ * there is one, and gives what choosing a date in it does.
+ */
+function bookBox(s, { free, state, title, months }) {
   const q = S.q;
-  if (!q.where && S.me.located) q.where = S.me.address;
-  let got;
-  try {
-    got = await api("sitter", { id, where: q.where });
-  } catch (x) {
-    // An address that could not be found should not hide the sitter.
-    if (x instanceof Halt || !q.where || /no longer here/.test(x.message)) throw x;
-    got = await api("sitter", { id });
-  }
-  const s = got.sitter;
-  if (s.limited) return limitedPage(s);
-  const who = first(s.parent.name);
-  const mineRec = s.recommendations.find((r) => r.mine);
-  const free = new Map(s.calendar.map((c) => [c.day, c]));
-  const pick = { day: free.has(q.day) ? q.day : "", start: "", end: "", who: {} };
+  const parent = s.limited ? "their parent" : parentOf(s.first_name, s.parent_is);
+  const pick = { day: free(q.day) ? q.day : "", start: "", end: "", who: {} };
   // The kids searched for, as far as this sitter watches them.
   const ages = Object.keys(WHO).filter((k) => !s.ages.length || s.ages.includes(k));
   usualKids(q);
   for (const k of ages) pick.who[k] = Math.min(q.who[k], s.max_kids - total(pick.who));
   if (pick.day && q.start && q.end) {
-    const c = free.get(pick.day);
+    const c = free(pick.day);
     if (c.spans.some(([a, b]) => q.start >= a && endOf(q.start, q.end) <= endOf(a, b)) && hoursBetween(q.start, q.end) <= s.max_hours && !isGone(pick.day, q.start)) { pick.start = q.start; pick.end = q.end; }
   }
-  const hoursOn = (c) => c.spans.map(([a, b]) => fmtHoursOf(a, b)).join(" and ");
-  const state = (day) => (free.has(day) ? { open: true, says: hoursOn(free.get(day)) } : { open: false, struck: true, says: "not free" });
-  const row = (ic, strong, sub, more = "") => "<li>" + icon(ic) + "<div><strong>" + strong + "</strong>" + (sub ? "<span>" + sub + "</span>" : "") + "</div>" + more + "</li>";
   const place = isHome(q.where) ? "your home" : "that address";
   // Coming there is what is expected, so only the other case is said.
-  const area = s.mine || s.in_area !== false ? "" : '<p class="note">' + esc(s.first_name) + " does not come to " + place + ".</p>";
-  const book = s.mine
-    ? '<p class="price"><strong>$' + esc(s.rate) + '</strong><span>/hr</span></p><a class="btn primary" href="/family/' + esc(s.id) + '">Availability</a><a class="btn" href="/family/' + esc(s.id) + '/edit/name">Edit</a>' + (s.draft || !isShown(s) ? "" : '<button type="button" class="btn" id="share">Share link</button>')
-    : '<p class="price"><strong id="b-price"></strong><span id="b-unit"></span></p>' +
+  const area = s.limited || s.in_area !== false ? "" : '<p class="note">' + esc(s.first_name) + " does not come to " + place + ".</p>";
+  return {
+    pick,
+    html: '<p class="price"><strong id="b-price"></strong><span id="b-unit"></span></p>' +
       '<div class="book-grid"><button type="button" class="book-cell wide" id="b-day"><span>Date</span><strong></strong></button>' +
       '<label class="book-cell"><span>Start</span><select id="b-start"></select></label>' +
       '<label class="book-cell"><span>End</span><select id="b-end"></select></label>' +
       '<button type="button" class="book-cell wide" id="b-kids" aria-expanded="false" aria-controls="b-who"><span>Kids</span><strong></strong></button></div>' +
       '<div class="book-who" id="b-who" role="group" aria-label="Kids" hidden><div></div><p class="sub small max">Max ' + esc(s.max_kids) + "</p></div>" +
       (s.level === "helper" ? '<label class="check"><input type="checkbox" id="b-home"><span>A parent will be home the whole time</span></label>' : "") +
-      area + '<button type="button" class="btn primary" id="ask"' + (s.in_area === false ? " disabled" : "") + ">Request</button>" +
+      area + (s.limited && s.my_request ? "" : '<button type="button" class="btn primary" id="ask"' + (s.in_area === false ? " disabled" : "") + ">Request</button>") +
       (s.my_request ? '<a class="btn" href="/bookings/' + esc(s.my_request) + '">Open your request</a>' : "") +
-      '<button type="button" class="btn" id="msg">Message ' + esc(parentOf(s.first_name, s.parent_is)) + "</button>" +
-      '<p class="sub small center">' + esc(parentOf(s.first_name, s.parent_is)) + ", " + esc(who) + ", answers messages" + "</p>";
-  const trainings = s.training.map((k) => trained(TRAINING[k], s.training_on[k])).concat(s.training_other.map((x) => trained(x.name, x.on)));
-  const more = [["Can help with", esc(capital(s.helps.map((h) => HELPS[h].toLowerCase()).join(", ")))], ["Skills", esc(s.skills)], ["Family's schools and groups", s.schools.map((x) => esc(x.name)).join("<br>")]].filter(([, v]) => v);
-  // How much others have asked for them, in one line under the name. The referrals are further down.
-  const record = [s.sits ? plural(s.sits, "sit", "sits") : "", s.recommendations.length ? '<button type="button" class="linkish" id="to-refs">' + plural(s.recommendations.length, "referral", "referrals") + "</button>" : ""].filter(Boolean).join(DOT);
-  return {
-    title: s.first_name,
-    html: '<div class="profile"><div class="profile-head">' +
-      '<div class="head"><div class="who">' + backTo("/sitters" + queryString(q), "Find a sitter") + avatar(s, "small") + "<div><h1>" + esc(s.first_name) + '</h1><p class="lead">' + gradeLine(s) + "</p>" + (record ? '<p class="record">' + record + "</p>" : "") + "</div></div>" + '<div class="head-side">' + (s.sits ? "" : '<span class="mark known">New</span>') + heart(s, true) + "</div></div>" +
-      marks(s) + "</div>" +
-      '<div class="profile-side"><div class="sticky"><div class="book">' + book + "</div></div></div>" +
-      '<div class="profile-body">' + (s.about ? '<section class="block"><h2>About ' + esc(s.first_name) + '</h2><p class="prose block-s">' + esc(s.about) + "</p></section>" : "") +
-      (trainings.length ? '<ul class="tags block" aria-label="Training">' + trainings.map((x) => "<li>" + icon("check") + "<span>" + x + "</span></li>").join("") + "</ul>" : "") +
-      '<ul class="rows boxed ' + (trainings.length ? "block-s" : "block") + '">' +
-      (s.level === "sitter" ? row("one", "Up to " + plural(s.max_kids, "kid", "kids") + " at once", "")
-        : row(LEVEL_ICON[s.level], esc(LEVEL[s.level]), LEVEL_SAYS[s.level] + "Up to " + plural(s.max_kids, "kid", "kids") + " at once")) +
-      row("clock", "Up to " + fmtHours(s.max_hours) + " at a time", getsHome(s)) +
-      (keptSay(s.sits, s.canceled) ? row("check", keptSay(s.sits, s.canceled), s.canceled ? s.canceled + " canceled by " + esc(parentOf(s.first_name, s.parent_is)) : "") : "") +
-      row("one", '<span class="names">' + person(s.parent) + "</span> is " + esc(parentOf(s.first_name, s.parent_is)),
-        (s.mine ? [] : tieLines({ ...s.tie, known: false }, who)).concat(s.second ? "With " + s.second : []).map(esc).join("<br>"), s.mine ? "" : knowButton(s.parent, s.tie)) +
-      (s.hired_at ? row("handshake", esc(hiredSay(s)), "") : "") +
-      (s.hired ? row("clock", '<span class="names"><a href="/hired/' + esc(s.id) + '">You hired ' + esc(s.first_name) + "</a></span> " + plural(s.hired, "time", "times"), "") : "") +
-      "</ul>" +
-      (s.ages.length ? '<section class="block"><h2>Ages</h2><ul class="ages">' + Object.keys(WHO).filter((k) => s.ages.includes(k)).map((k) =>
-        '<li class="age-' + k + '">' + pic(k) + "<strong>" + WHO[k][0] + "</strong><span>" + WHO[k][1] + "</span></li>").join("") + "</ul></section>" : "") +
-      (more.length ? '<section class="block"><h2>More</h2><dl class="boxed table">' + more.map(([k, v]) => "<div><dt>" + k + "</dt><dd>" + v + "</dd></div>").join("") + "</dl></section>" : "") +
-      '<section class="block"><h2>When ' + esc(s.first_name) + ' is free</h2><div id="cal"></div></section>' +
-      '<section class="block" id="refs"><h2 tabindex="-1">Referrals</h2>' +
-      (s.recommendations.length ? "<ul>" + s.recommendations.map((r) => '<li class="rec"><p><span class="names">' + person(r.author) + "</span>, " +
-        esc(relationSays(r.relation, s.first_name)) + "</p>" + (r.note ? "<p>" + esc(r.note) + "</p>" : "") + '<p class="sub small">' + esc(fmtStamp(r.at)) + "</p>" + (s.mine ? '<button type="button" class="linkish" data-drop-rec="' + esc(r.id) + '">Remove<span class="sr"> the referral from ' + esc(r.author.name) + "</span></button>" : "") + "</li>").join("") + "</ul>"
-        : '<p class="sub">Nobody yet.</p>') +
-      (s.dropped ? '<p class="sub small block-s">' + plural(s.dropped, "referral", "referrals") + " removed by " + esc(parentOf(s.first_name, s.parent_is)) + "</p>" : "") +
-      (s.mine ? (s.draft || !isShown(s) ? "" : '<p class="block"><button type="button" class="btn" id="ask-ref">Ask for a referral</button></p>')
-        : "") + "</section>" +
-      (s.mine ? "" : reportButton({ sitter_id: s.id })) + "</div></div>",
-    bind() {
-      const cal = calendar($("#cal"), { picked: pick.day, months: 4, state, onPick: (day) => setDay(day, true) });
-      if ($("#to-refs")) $("#to-refs").addEventListener("click", () => { $("#refs").scrollIntoView(); $("#refs h2").focus({ preventScroll: true }); });
-      const share = $("#share");
-      if (share) share.addEventListener("click", () => orToast(shareDialog(s)));
-      const askRef = $("#ask-ref");
-      if (askRef) askRef.addEventListener("click", () => orToast(askReferralDialog(s)));
-      // Someone asked for a referral arrives with it open.
-      if (then === "refer") {
-        history.replaceState(null, "", BASE + "/sitters/" + id);
-        if (s.may_refer) recommendDialog(s, mineRec, true);
-      }
-      bindReport(main);
-      for (const b of $$("[data-drop-rec]")) b.addEventListener("click", async () => {
-        if (!(await confirmFirst("Remove this referral?", "They will not be able to write another for " + s.first_name + ". This page will say that a referral was removed, not whose.", "Remove"))) return;
-        await orToast(api("drop_referral", { id: b.dataset.dropRec }));
-        render();
-      });
-      if (s.mine) return;
-
+      '<button type="button" class="btn" id="msg">Message ' + esc(parent) + "</button>" +
+      '<p class="sub small center">' + (s.limited ? "Their parent says whether they are free" : esc(parent) + ", " + esc(first(s.parent.name)) + ", answers messages") + "</p>",
+    bind(cal) {
       const st = $("#b-start");
       const en = $("#b-end");
       const draw = () => {
-        const c = pick.day ? free.get(pick.day) : null;
+        const c = pick.day ? free(pick.day) : null;
         $("#b-day strong").textContent = pick.day ? fmtDay(pick.day) : "Add a date";
         $("#b-day strong").classList.toggle("set", !!pick.day);
         st.disabled = en.disabled = !c;
@@ -1615,12 +1506,12 @@ async function sitterPage(id, then) {
       function setDay(day, fromPage) {
         pick.day = day;
         pick.start = pick.end = "";
-        if (!fromPage) cal.set(day);
+        if (!fromPage && cal) cal.set(day);
         draw();
         if (fromPage && window.matchMedia("(max-width: 899px)").matches) $(".book").scrollIntoView({ block: "center" });
         st.focus({ preventScroll: true });
       }
-      const chooseDay = () => dayDialog("When " + s.first_name + " is free", { picked: pick.day, months: 4, state, onPick: (day) => setDay(day) });
+      const chooseDay = () => dayDialog(title, { picked: pick.day, months, state, onPick: (day) => setDay(day) });
       $("#b-day").addEventListener("click", chooseDay);
       st.addEventListener("change", () => { pick.start = st.value; draw(); });
       en.addEventListener("change", () => { pick.end = en.value; draw(); });
@@ -1630,7 +1521,8 @@ async function sitterPage(id, then) {
       };
       stepper($("#b-who > div"), whoItems(ages), pick.who, { max: s.max_kids, onChange: draw });
       $("#b-kids").addEventListener("click", () => openKids($("#b-who").hidden));
-      $("#ask").addEventListener("click", () => {
+      // One request at a time goes to a family not known, so there is none to send while one waits.
+      if ($("#ask")) $("#ask").addEventListener("click", () => {
         if (!pick.day) return chooseDay();
         if (!pick.start || !pick.end) { toast("Choose a start and an end."); (pick.start ? en : st).focus(); return; }
         if (!kidsOf(pick)) { openKids(true); toast("Add the kids."); $("#b-who button:not([disabled])").focus(); return; }
@@ -1638,8 +1530,112 @@ async function sitterPage(id, then) {
         if (home && !home.checked) { toast("A Mother's Helper needs a parent at home."); home.focus(); return; }
         requestDialog(s, pick);
       });
-      $("#msg").addEventListener("click", () => messageDialog({ sitter_id: s.id }, s.parent, parentOf(s.first_name, s.parent_is)));
+      $("#msg").addEventListener("click", () => messageDialog({ sitter_id: s.id }, s.parent || null, parent));
       draw();
+      return (day) => setDay(day, true);
+    },
+  };
+}
+
+/** What a family with no connection sees of a student, and how to ask. Whether they are free is for their parent to say, so every date can be asked for. */
+function limitedPage(s) {
+  const last = addDays(today(), 365);
+  const box = bookBox(s, { free: (day) => (day && day >= today() && day <= last ? { spans: [["06:00", LATEST]] } : undefined), state: (day) => ({ open: day <= last, says: "" }), title: "Choose a date", months: 12 });
+  const comes = s.level !== "with_adult";
+  return {
+    title: calledAs(s),
+    html: '<div class="profile"><div class="profile-head"><div class="head"><div class="who">' + backTo("/sitters" + queryString(S.q), "Find a sitter") + avatar(s, "small") + "<div><h1>" + esc(calledAs(s)) + '</h1><p class="lead">' + esc(LEVEL[s.level]) + "</p>" + (s.sits ? '<p class="record">' + plural(s.sits, "sit", "sits") + "</p>" : "") + "</div></div></div>" +
+      '<p class="note block-s">Their name and full page are hidden until you connect with their parent or have a parent in common. <a href="/parents">Find parents you know</a></p></div>' +
+      '<div class="profile-side"><div class="sticky"><div class="book">' + box.html + "</div></div></div>" +
+      '<div class="profile-body">' + trainingTags(s.training.map((k) => TRAINING[k])) +
+      '<ul class="rows boxed block-s">' + sitterRow(LEVEL_ICON[s.level], "Up to " + plural(s.max_kids, "kid", "kids") + " at once", LEVEL_SAYS[s.level].trim()) + sitterRow("clock", "Up to " + fmtHours(s.max_hours) + " at a time", "") +
+      (comes ? sitterRow("people", "Their parent comes along", "At least the first time") : "") +
+      (s.away == null ? "" : sitterRow("pin", esc(awaySay(s.away)), "")) + (s.hired_at ? sitterRow("handshake", esc(hiredSay(s)), "") : "") + "</ul>" + agesBlock(s) + reportButton({ sitter_id: s.id }) + "</div></div>",
+    bind() {
+      box.bind();
+      bindReport(main);
+    },
+  };
+}
+const sitterRow = (ic, strong, sub, more = "") => "<li>" + icon(ic) + "<div><strong>" + strong + "</strong>" + (sub ? "<span>" + sub + "</span>" : "") + "</div>" + more + "</li>";
+const trainingTags = (some) => (some.length ? '<ul class="tags block" aria-label="Training">' + some.map((x) => "<li>" + icon("check") + "<span>" + x + "</span></li>").join("") + "</ul>" : "");
+const agesBlock = (s) => (s.ages.length ? '<section class="block"><h2>Ages</h2><ul class="ages">' + Object.keys(WHO).filter((k) => s.ages.includes(k)).map((k) =>
+  '<li class="age-' + k + '">' + pic(k) + "<strong>" + WHO[k][0] + "</strong><span>" + WHO[k][1] + "</span></li>").join("") + "</ul></section>" : "");
+async function sitterPage(id, then) {
+  const q = S.q;
+  if (!q.where && S.me.located) q.where = S.me.address;
+  let got;
+  try {
+    got = await api("sitter", { id, where: q.where });
+  } catch (x) {
+    // An address that could not be found should not hide the sitter.
+    if (x instanceof Halt || !q.where || /no longer here/.test(x.message)) throw x;
+    got = await api("sitter", { id });
+  }
+  const s = got.sitter;
+  if (s.limited) return limitedPage(s);
+  const who = first(s.parent.name);
+  const mineRec = s.recommendations.find((r) => r.mine);
+  const free = new Map(s.calendar.map((c) => [c.day, c]));
+  const hoursOn = (c) => c.spans.map(([a, b]) => fmtHoursOf(a, b)).join(" and ");
+  const state = (day) => (free.has(day) ? { open: true, says: hoursOn(free.get(day)) } : { open: false, struck: true, says: "not free" });
+  const box = s.mine ? null : bookBox(s, { free: (day) => free.get(day), state, title: "When " + s.first_name + " is free", months: 4 });
+  const book = s.mine
+    ? '<p class="price"><strong>$' + esc(s.rate) + '</strong><span>/hr</span></p><a class="btn primary" href="/family/' + esc(s.id) + '">Availability</a><a class="btn" href="/family/' + esc(s.id) + '/edit/name">Edit</a>' + (s.draft || !isShown(s) ? "" : '<button type="button" class="btn" id="share">Share link</button>')
+    : box.html;
+  const trainings = s.training.map((k) => trained(TRAINING[k], s.training_on[k])).concat(s.training_other.map((x) => trained(x.name, x.on)));
+  const more = [["Can help with", esc(capital(s.helps.map((h) => HELPS[h].toLowerCase()).join(", ")))], ["Skills", esc(s.skills)], ["Family's schools and groups", s.schools.map((x) => esc(x.name)).join("<br>")]].filter(([, v]) => v);
+  // How much others have asked for them, in one line under the name. The referrals are further down.
+  const record = [s.sits ? plural(s.sits, "sit", "sits") : "", s.recommendations.length ? '<button type="button" class="linkish" id="to-refs">' + plural(s.recommendations.length, "referral", "referrals") + "</button>" : ""].filter(Boolean).join(DOT);
+  return {
+    title: s.first_name,
+    html: '<div class="profile"><div class="profile-head">' +
+      '<div class="head"><div class="who">' + backTo("/sitters" + queryString(q), "Find a sitter") + avatar(s, "small") + "<div><h1>" + esc(s.first_name) + '</h1><p class="lead">' + gradeLine(s) + "</p>" + (record ? '<p class="record">' + record + "</p>" : "") + "</div></div>" + '<div class="head-side">' + (s.sits ? "" : '<span class="mark known">New</span>') + heart(s, true) + "</div></div>" +
+      marks(s) + "</div>" +
+      '<div class="profile-side"><div class="sticky"><div class="book">' + book + "</div></div></div>" +
+      '<div class="profile-body">' + (s.about ? '<section class="block"><h2>About ' + esc(s.first_name) + '</h2><p class="prose block-s">' + esc(s.about) + "</p></section>" : "") +
+      trainingTags(trainings) +
+      '<ul class="rows boxed ' + (trainings.length ? "block-s" : "block") + '">' +
+      (s.level === "sitter" ? sitterRow("one", "Up to " + plural(s.max_kids, "kid", "kids") + " at once", "")
+        : sitterRow(LEVEL_ICON[s.level], esc(LEVEL[s.level]), LEVEL_SAYS[s.level] + "Up to " + plural(s.max_kids, "kid", "kids") + " at once")) +
+      sitterRow("clock", "Up to " + fmtHours(s.max_hours) + " at a time", getsHome(s)) +
+      (keptSay(s.sits, s.canceled) ? sitterRow("check", keptSay(s.sits, s.canceled), s.canceled ? s.canceled + " canceled by " + esc(parentOf(s.first_name, s.parent_is)) : "") : "") +
+      sitterRow("one", '<span class="names">' + person(s.parent) + "</span> is " + esc(parentOf(s.first_name, s.parent_is)),
+        (s.mine ? [] : tieLines({ ...s.tie, known: false }, who)).concat(s.second ? "With " + s.second : []).map(esc).join("<br>"), s.mine ? "" : knowButton(s.parent, s.tie)) +
+      (s.hired_at ? sitterRow("handshake", esc(hiredSay(s)), "") : "") +
+      (s.hired ? sitterRow("clock", '<span class="names"><a href="/hired/' + esc(s.id) + '">You hired ' + esc(s.first_name) + "</a></span> " + plural(s.hired, "time", "times"), "") : "") +
+      "</ul>" +
+      agesBlock(s) +
+      (more.length ? '<section class="block"><h2>More</h2><dl class="boxed table">' + more.map(([k, v]) => "<div><dt>" + k + "</dt><dd>" + v + "</dd></div>").join("") + "</dl></section>" : "") +
+      '<section class="block"><h2>When ' + esc(s.first_name) + ' is free</h2><div id="cal"></div></section>' +
+      '<section class="block" id="refs"><h2 tabindex="-1">Referrals</h2>' +
+      (s.recommendations.length ? "<ul>" + s.recommendations.map((r) => '<li class="rec"><p><span class="names">' + person(r.author) + "</span>, " +
+        esc(relationSays(r.relation, s.first_name)) + "</p>" + (r.note ? "<p>" + esc(r.note) + "</p>" : "") + '<p class="sub small">' + esc(fmtStamp(r.at)) + "</p>" + (s.mine ? '<button type="button" class="linkish" data-drop-rec="' + esc(r.id) + '">Remove<span class="sr"> the referral from ' + esc(r.author.name) + "</span></button>" : "") + "</li>").join("") + "</ul>"
+        : '<p class="sub">Nobody yet.</p>') +
+      (s.dropped ? '<p class="sub small block-s">' + plural(s.dropped, "referral", "referrals") + " removed by " + esc(parentOf(s.first_name, s.parent_is)) + "</p>" : "") +
+      (s.mine ? (s.draft || !isShown(s) ? "" : '<p class="block"><button type="button" class="btn" id="ask-ref">Ask for a referral</button></p>')
+        : "") + "</section>" +
+      (s.mine ? "" : reportButton({ sitter_id: s.id })) + "</div></div>",
+    bind() {
+      let choose = () => {};
+      const cal = calendar($("#cal"), { picked: box ? box.pick.day : "", months: 4, state, onPick: (day) => choose(day) });
+      if (box) choose = box.bind(cal);
+      if ($("#to-refs")) $("#to-refs").addEventListener("click", () => { $("#refs").scrollIntoView(); $("#refs h2").focus({ preventScroll: true }); });
+      const share = $("#share");
+      if (share) share.addEventListener("click", () => orToast(shareDialog(s)));
+      const askRef = $("#ask-ref");
+      if (askRef) askRef.addEventListener("click", () => orToast(askReferralDialog(s)));
+      // Someone asked for a referral arrives with it open.
+      if (then === "refer") {
+        history.replaceState(null, "", BASE + "/sitters/" + id);
+        if (s.may_refer) recommendDialog(s, mineRec, true);
+      }
+      bindReport(main);
+      for (const b of $$("[data-drop-rec]")) b.addEventListener("click", async () => {
+        if (!(await confirmFirst("Remove this referral?", "They will not be able to write another for " + s.first_name + ". This page will say that a referral was removed, not whose.", "Remove"))) return;
+        await orToast(api("drop_referral", { id: b.dataset.dropRec }));
+        render();
+      });
     },
   };
 }
@@ -2529,7 +2525,8 @@ const STEPS = [
   { key: "kind", label: "Kind of sitter", title: (n) => "How will " + n + " babysit?",
     html: (v) => choices("", choice("radio", "level", "helper", v.level === "helper", "helper", "peach", "Mother's Helper", "A parent is at home the whole time.") +
       choice("radio", "level", "sitter", v.level === "sitter", "sitter", "mint", "Babysitter", "In charge while the parents are out.") +
-      choice("radio", "level", "with_adult", v.level === "with_adult", "with_adult", "lilac", "Student + Parent", "You go along and stay.")),
+      choice("radio", "level", "with_adult", v.level === "with_adult", "with_adult", "lilac", "Student + Parent", "You go along and stay.")) +
+      '<p class="note">With a family you do not know, you go along too, at least the first time.</p>',
     ask: (f) => { if (!f.level) throw new Error("Choose one."); return f; } },
   { key: "kids", label: "Ages", title: (n) => "Which kids can " + n + " watch?",
     html: (v) => choices("", Object.keys(WHO).map((k) => choice("checkbox", "ages", k, v.ages.includes(k), k, AGE_COLOR[k], WHO[k][0], WHO[k][1])).join(""), "small") +

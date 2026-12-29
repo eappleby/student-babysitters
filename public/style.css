@@ -179,8 +179,6 @@ select { appearance: none; -webkit-appearance: none; padding-right: 40px; backgr
 .sub + .checks, .note + .checks, .find-parent { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: end; }
 .find-parent .field { flex: 1 1 220px; margin: 0; }
 .find-parent .error { flex-basis: 100%; margin: 0; }
-#ask-kids { margin-top: 12px; }
-#ask-kids + .bill { margin-top: 20px; }
 .suggest ~ .checks .picks + .field, .kid-form .field + .picks { margin-top: 16px; }
 #account .check + #home { margin-top: 24px; }
 .dlg .sub + .field { margin-top: 16px; }

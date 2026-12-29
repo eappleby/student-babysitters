@@ -270,19 +270,22 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click(".tile a >> nth=0");
   await page.waitForSelector("#ask");
   await check("sitter-limited");
-  if (!/\$18\/hr \+ \$3 per additional kid\s*Ages\s*1 and up/.test(await page.innerText("dl.facts"))) problems.push(size + ": the price and ages read " + await page.innerText("dl.facts"));
+  if (!/^\$\d+$/.test(await page.innerText("#b-price"))) problems.push(size + ": the price reads " + await page.innerText("#b-price"));
   await page.click("#msg");
   await page.waitForSelector("dialog[open] textarea");
   await check("sitter-limited-message");
   await page.keyboard.press("Escape");
   // Asking without knowing them.
   const strange = page.url();
+  await page.click("#b-day");
+  await page.click("dialog[open] [data-move='1']");
+  await page.click("dialog[open] .day:not([disabled]) >> nth=9");
+  await page.selectOption("#b-start", "18:00");
+  await page.selectOption("#b-end", "21:00");
+  if (await page.innerText("#b-kids strong") === "Add kids") { await page.click("#b-kids"); await page.click('#b-who [data-by="1"]:not([disabled]) >> nth=0'); }
+  await check("sitter-limited-picked");
   await page.click("#ask");
-  await page.waitForSelector("dialog[open] #bill");
-  await page.fill("dialog [name=day]", new Date(Date.now() + 12 * 864e5).toISOString().slice(0, 10));
-  await page.selectOption("dialog [name=start]", "18:00");
-  await page.selectOption("dialog [name=end]", "21:00");
-  await page.click('#ask-kids [data-by="1"]:not([disabled]) >> nth=0');
+  await page.waitForSelector("dialog[open] .bill");
   await page.click("dialog label:has(input[name=animals][value=no])");
   await check("sitter-limited-ask");
   await page.fill("dialog textarea[name=note]", "We moved here in May and would like to meet you first.");
