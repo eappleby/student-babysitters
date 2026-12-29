@@ -417,7 +417,7 @@ document.addEventListener("click", async (e) => {
   const on = b.getAttribute("aria-pressed") !== "true";
   setAll(b.dataset.know, on);
   b.dataset.busy = "1";
-  S.may = null;
+  S.parents = S.found = null;
   try { S.me.unread = (await api("know", { id: b.dataset.know, on })).unread; drawNav(); } catch (x) { setAll(b.dataset.know, !on); if (!(x instanceof Halt)) toast(x.message); }
   delete b.dataset.busy;
 });
@@ -1480,7 +1480,7 @@ function limitedPage(s) {
     html: '<div class="narrow"><div class="who">' + backTo("/sitters" + queryString(S.q), "Find a sitter") + avatar(s, "small") + "<div><h1>" + esc(calledAs(s)) + "</h1></div></div>" +
       '<dl class="facts block">' + facts.concat(s.hired_at ? [["Connection", hiredSay(s)]] : []).map(([k, v]) => "<dt>" + k + "</dt><dd>" + esc(v) + "</dd>").join("") + "</dl>" +
       '<div class="actions block">' + (s.my_request ? '<a class="btn primary" href="/bookings/' + esc(s.my_request) + '">Open your request</a>' : '<button type="button" class="btn primary" id="ask">Request</button>') + '<button type="button" class="btn" id="msg">Message their parent</button></div>' +
-      '<p class="sub block">Families you know show you the whole page. <a href="/parents/may-know">Add parents you know</a></p>' + reportButton({ sitter_id: s.id }) + "</div>",
+      '<p class="sub block">Families you know show you the whole page. <a href="/parents">Add parents you know</a></p>' + reportButton({ sitter_id: s.id }) + "</div>",
     bind() {
       if ($("#ask")) $("#ask").addEventListener("click", () => requestDialog(s));
       $("#msg").addEventListener("click", () => messageDialog({ sitter_id: s.id }, null, "their parent"));
@@ -1703,14 +1703,17 @@ function bindFind(name, { says, run }, box) {
     const mine = ++asked;
     const text = S.find ? S.find.text.trim() : "";
     let html = "";
+    const put = () => {
+      rows.hidden = !!text;
+      found.hidden = !text;
+      found.innerHTML = text ? html || '<p class="empty">Nothing found</p>' : "";
+      status.textContent = text ? plural($$(".thread", found).length, "result", "results") : "";
+    };
     if (text) {
-      try { html = await run(text); } catch (x) { if (x instanceof Halt) return; html = '<p class="empty">' + esc(x.message) + "</p>"; }
+      try { html = await run(text, (some) => { if (mine === asked) { html = some; put(); } }); } catch (x) { if (x instanceof Halt) return; html = '<p class="empty">' + esc(x.message) + "</p>"; }
       if (mine !== asked) return;
     }
-    rows.hidden = !!text;
-    found.hidden = !text;
-    found.innerHTML = text ? html || '<p class="empty">Nothing found</p>' : "";
-    status.textContent = text ? plural($$(".thread", found).length, "result", "results") : "";
+    put();
     if (typed) box.scrollTop = 0; else box.scrollTop = S.scrolled[name] || 0;
   };
   const open = (on) => {
@@ -2046,7 +2049,7 @@ async function noticeView(n, says) {
   if (n.kind === "year") return page("A new school year", lead + '<div class="actions block-s"><a class="btn primary" href="/kids">Check</a></div>');
   if (n.kind === "grades") {
     const some = (await mayKnow()).people.filter((p) => p.why === "class");
-    return page("Parents you may know", lead + '<ul class="people block-s">' + some.map((p) => knowRow(p, whyKnow(p))).join("") + '</ul><p class="block-s"><a href="/parents/may-know">See everyone you may know</a></p>');
+    return page("Parents you may know", lead + '<ul class="people block-s">' + some.map((p) => knowRow(p, whyKnow(p))).join("") + '</ul><p class="block-s"><a href="/parents">See everyone you may know</a></p>');
   }
   return memberPage(n.person.id, back);
 }
@@ -3167,50 +3170,23 @@ function loadScript(src, failed = "That could not be loaded.") {
 }
 
 // Who the member knows, who they may know from their kids' grades, and invitations. A new member lands here after their profile.
-const PARENTS = "Parents you know";
+const PARENTS = "Parents";
 const knowRow = (p, how = "") => '<li><span><span class="names">' + person(p) + (p.second ? '<span class="sub">, ' + esc(p.second) + "</span>" : "") + "</span>" + (how ? '<span class="sub block-line">' + how + "</span>" : "") + "</span>" + knowButton(p, p.tie) + "</li>";
 const peopleList = (title, rows) => (rows.length ? '<section class="block"><h2>' + esc(title) + '</h2><ul class="people">' + rows.join("") + "</ul></section>" : "");
 /** What saying one knows a parent does. */
 const knowText = () => "Parents you know can see your full name" + (S.me.kids.some((k) => k.babysits) ? " and your students' pages" : "") + ".";
 
 const whyLine = (pic, says) => '<span class="why">' + icon(pic) + esc(says) + "</span>";
-/** Where the member may know a parent from: a grade of the member's own kid, a school, and how many parents both know. */
-function whyKnow(p) {
-  const common = p.common ? whyLine("handshake", plural(p.common, "parent", "parents") + " in common") : "";
-  if (!p.why) return common;
-  const c = p.tie.class[0];
+const HOW = { invited: "You invited them", invited_by: "Invited you" };
+/** Where the member knows a parent from, or may, the closest first: what either said, a grade of the member's own kid, a school, and how many parents both know. */
+function whyLines(p) {
+  const c = p.why && p.tie.class[0];
   const mine = c ? S.me.kids.filter((k) => k.grade === c.grade && k.school && k.school.id === c.school_id).map((k) => k.name) : [];
-  const says = p.why === "class" ? "Child in " + (mine.length ? mine.join(" and ") + "'s grade" : gradeName(p.grade)) + " at " + shortest(p.at) : p.at;
-  return whyLine("schoolhouse", says) + common;
+  return [p.says && whyLine("known_mark", "Says they know you"), HOW[p.how] && whyLine("envelope", HOW[p.how]),
+    p.why && whyLine("schoolhouse", p.why === "class" ? (mine.length ? mine.join(" and ") + "'s grade" : gradeName(p.grade)) + " at " + shortest(p.at) : p.at),
+    p.common && whyLine("handshake", plural(p.common, "parent", "parents") + " in common")].filter(Boolean);
 }
-
-const PARENT_TABS = [["/parents", "You know"], ["/parents/know-you", "Know you"], ["/parents/may-know", "You may know"]];
-/** A line of one of the lists of parents: the name, what the two have in common, and a button to say one knows them. */
-const parentRow = (at, p, how, id) => '<li class="thread with-know"><a href="' + at + "/" + esc(p.id) + '"' + (p.id === id ? ' aria-current="page"' : "") + ">" + initialOf(p.name) + '<span class="thread-text"><span class="names"><span class="thread-title">' + esc(p.name) + "</span>" + (p.second ? ", " + esc(p.second) : "") + "</span>" + how + "</span></a>" +
-  knowButton(p, p.tie).replace('class="btn know"', 'class="btn know tick"') + "</li>";
-/** One of the three lists, with one of its parents open beside it. */
-async function parentPanes(at, id, { rows, top = "", more = "", none, find, bind }) {
-  if (!id && rows.length && isWide()) return go(at + "/" + rows[0].id, true);
-  const view = id && await memberPage(id, backTo(at, "parents", "phone-only"));
-  const lines = (some) => (some.length ? '<ul class="threads">' + some.map((p) => parentRow(at, p, p.how, id)).join("") + "</ul>" : "");
-  return panes(PARENTS, { view, key: at, bind, more: '<a href="/parents/invitations">Invite</a>',
-    find: find && rows.length ? { says: "Search parents you know", run: (text) => lines(rows.filter((p) => hasWords(p.name + " " + (p.second || ""), text))) } : undefined,
-    list: '<nav class="chips" aria-label="' + PARENTS + '">' + PARENT_TABS.map(([href, label]) => '<a class="chip" href="' + href + '"' + (href === at ? ' aria-current="page"' : "") + ">" + label + "</a>").join("") + '</nav><p class="sub small pane-note">' + knowText() + "</p>" + top +
-      (rows.length ? lines(rows) + more : '<p class="empty">' + none + "</p>") });
-}
-
-async function parentsPage(id) {
-  const { known } = await api("people");
-  const HOW = { invited: "You invited them", invited_by: "Invited you" };
-  return parentPanes("/parents", id, { find: true, none: 'Nobody yet. <a href="/parents/may-know">See parents you may know</a>',
-    rows: known.map((p) => ({ ...p, tie: { ...p.tie, known: true, tapped: p.tapped }, how: (HOW[p.how] ? whyLine("envelope", HOW[p.how]) : "") + whyKnow(p) })) });
-}
-
-/** Parents who say they know the member, who has not said so back. */
-async function knowYouPage(id) {
-  const { says } = await api("classmates");
-  return parentPanes("/parents/know-you", id, { none: "Nobody new says they know you.", rows: says.map((p) => ({ ...p, how: whyKnow(p) })) });
-}
+const whyKnow = (p) => whyLines(p).join("");
 
 // Whether the whole list was asked for. It is asked for once, by its button.
 let allParents = false;
@@ -3222,30 +3198,56 @@ async function mayKnow() {
 }
 const findForm = () => '<form id="find" class="find-parent block-s" novalidate>' + field("Find a parent", '<input type="text" name="name" maxlength="80" autocomplete="off" placeholder="First and last name">') + '<button class="btn" type="submit">Search</button><p class="error" role="alert" tabindex="-1" hidden></p></form><div id="found" aria-live="polite"></div>';
 const moreParents = (d) => (d.more ? '<div class="actions block"><button type="button" class="btn" id="more-parents">Show more</button></div>' : "");
-const howMay = (p) => (p.says ? whyLine("known_mark", "Says they know you") : "") + whyKnow(p);
+const NO_TIE = '<span class="why">No connection to you</span>';
 const NOBODY_NEW = "Nobody new at your schools or groups.";
-/** The same as a step of signing up, where nobody's page is open beside it. */
-const knowBox = (d) => findForm() + (d.people.length ? '<ul class="people block-s">' + d.people.map((p) => knowRow(p, howMay(p))).join("") + "</ul>" + moreParents(d) : '<p class="empty">' + NOBODY_NEW + "</p>");
-function bindKnowBox(line = (p, how) => knowRow(p, how), box = "people block-s") {
-  if ($("#more-parents")) $("#more-parents").addEventListener("click", () => { allParents = true; S.may = null; render(); });
-  // Signing up has the form to invite someone on the same page. Later it is a tab of its own.
-  const form = $("#invite");
-  if (form) bindInvite();
+/** Who the member may know, as a step of signing up, where nobody's page is open beside it. */
+const knowBox = (d) => findForm() + (d.people.length ? '<ul class="people block-s">' + d.people.map((p) => knowRow(p, whyKnow(p))).join("") + "</ul>" + moreParents(d) : '<p class="empty">' + NOBODY_NEW + "</p>");
+function bindKnowBox() {
+  if ($("#more-parents")) $("#more-parents").addEventListener("click", () => { allParents = true; render(); });
+  bindInvite();
   onSubmit($("#find"), async (v) => {
     $("#found").innerHTML = "";
     const { people } = await api("find_parent", { name: v.name });
-    $("#found").innerHTML = people.length ? '<ul class="' + box + '">' + people.map((p) => line(p, whyKnow(p) || (p.tie.known ? "" : '<span class="why">No connection to you</span>'))).join("") + "</ul>"
-      : '<p class="sub block-s">Nobody found. Some parents choose not to show up here. ' + (form ? "You can invite them by email." : '<a href="/parents/invitations">Invite them by email</a>') + "</p>";
-    if (!people.length && form) $("#invite [name=name]").value = v.name;
+    $("#found").innerHTML = people.length ? '<ul class="people block-s">' + people.map((p) => knowRow(p, whyKnow(p) || (p.tie.known ? "" : NO_TIE))).join("") + "</ul>"
+      : '<p class="sub block-s">Nobody found. Some parents choose not to show up here. You can invite them by email.</p>';
+    if (!people.length) $("#invite [name=name]").value = v.name;
   });
 }
-async function mayKnowPage(id) {
-  const at = "/parents/may-know";
-  // The list is kept while its parents are opened one after another, and asked for again once one is said to be known.
-  const d = (id && S.may) || await mayKnow();
-  S.may = d;
-  return parentPanes(at, id, { top: findForm(), more: moreParents(d), none: NOBODY_NEW, rows: d.people.map((p) => ({ ...p, how: howMay(p) })),
-    bind: () => bindKnowBox((p, how) => parentRow(at, p, how, id), "threads") });
+
+const PARENT_TABS = [["/parents", "You may know"], ["/parents/known", "You know"]];
+/** Everyone the page lists: who says they know the member and who the member may know, and who they know. */
+async function myParents() {
+  const [may, { says }, { known }] = await Promise.all([mayKnow(), api("classmates"), api("people")]);
+  return { may: says.map((p) => ({ ...p, says: true })).concat(may.people), more: may.more, known: known.map((p) => ({ ...p, tie: { ...p.tie, known: true, tapped: p.tapped } })) };
+}
+/** Parents the member may know, or knows, with one of them open beside the list. The search is of both, and of any other parent by a whole name. */
+async function parentsPage(at, id) {
+  // The lists are kept while their parents are opened one after another, and asked for again once one is said to be known.
+  const d = (id && S.parents) || await myParents();
+  S.parents = d;
+  const rows = at === "/parents" ? d.may : d.known;
+  if (!id && rows.length && isWide()) return go(at + "/" + rows[0].id, true);
+  // The name, the closest thing the two have in common, and a check to say one knows them. One who waits for that stands out, as a message not read does.
+  const row = (p) => '<li class="thread with-know' + (p.says ? " unread" : "") + '"><a href="' + at + "/" + esc(p.id) + '"' + (p.id === id ? ' aria-current="page"' : "") + ">" + initialOf(p.name) + '<span class="thread-text"><span class="names"><span class="thread-title">' + esc(p.name) + "</span>" + (p.second ? ", " + esc(p.second) : "") + "</span>" + (whyLines(p)[0] || (p.tie.known ? "" : NO_TIE)) + "</span></a>" +
+    knowButton(p, p.tie).replace('class="btn know"', 'class="btn know tick"') + "</li>";
+  const lines = (some) => (some.length ? '<ul class="threads">' + some.map(row).join("") + "</ul>" : "");
+  const run = async (text, now) => {
+    const near = d.may.concat(d.known).filter((p) => hasWords(p.name + " " + (p.second || ""), text));
+    if (!/\S\s+\S/.test(text)) return lines(near) || '<p class="empty">Type a first and last name to search all parents.</p>';
+    if (!S.found || S.found.text !== text) {
+      now(lines(near) || '<p class="empty">Searching</p>');
+      // A name is looked up once it is typed, not at each letter.
+      await new Promise((done) => { setTimeout(done, 700); });
+      if (!S.find || S.find.text.trim() !== text) return "";
+      S.found = { text, people: (await api("find_parent", { name: text })).people };
+    }
+    return lines(near.concat(S.found.people.filter((p) => !near.some((x) => x.id === p.id)))) || '<p class="empty">Nobody found. <a href="/parents/invitations">Invite them</a></p>';
+  };
+  return panes(PARENTS, { view: id && await memberPage(id, backTo(at, "parents", "phone-only")), key: at, find: { says: "Search parents", run },
+    more: '<a class="find" href="/parents/invitations" aria-label="Invite a parent">' + icon("envelope") + "</a>",
+    list: '<nav class="chips" aria-label="' + PARENTS + '">' + PARENT_TABS.map(([href, label]) => '<a class="chip" href="' + href + '"' + (href === at ? ' aria-current="page"' : "") + ">" + label + "</a>").join("") + "</nav>" +
+      (lines(rows) || '<p class="empty">' + (at === "/parents" ? NOBODY_NEW : "Nobody yet.") + "</p>") + (at === "/parents" ? moreParents(d) : ""),
+    bind() { if ($("#more-parents")) $("#more-parents").addEventListener("click", () => { allParents = true; S.parents = null; go(at, true); }); } });
 }
 
 const inviteForm = () => '<form id="invite" class="block-s" novalidate><div class="row">' +
@@ -3266,7 +3268,7 @@ async function invitationsPage() {
   const pending = d.invited.filter((i) => !i.account_id).map((i) => "<li><span>" + esc(i.name || i.email) + '<span class="sub block-line">' + (i.name ? esc(i.email) + "<br>" : "") + "Invited " + esc(fmtStamp(i.at)) + '</span></span><span class="mark wait">Pending</span></li>');
   return {
     title: "Invitations",
-    html: '<div class="head"><div class="who">' + backTo("/parents", "parents you know") + "<h1>Invitations</h1></div></div>" +
+    html: '<div class="head"><div class="who">' + backTo("/parents", "parents") + "<h1>Invitations</h1></div></div>" +
       '<div class="split"><section><h2>Invite a parent</h2><p class="sub">' + plural(d.left, "invitation", "invitations") + ' left today</p>' + inviteForm() + "</section>" +
       '<div class="lists">' + peopleList("Pending", pending) + "</div></div>",
     bind: bindInvite,
@@ -3293,9 +3295,8 @@ async function memberPage(id, back = "") {
     (m.schools.length ? "<dt>Schools</dt><dd>" + m.schools.map((x) => esc(x.name)).join("<br>") + "</dd>" : "");
   return {
     title: m.name,
-    html: '<div class="member"><div class="head"><div class="who">' + back + initialOf(m.name) + "<div><h1>" + esc(m.name) + '</h1><p class="sub">Joined ' + esc(fmtMonth(m.since)) + "</p>" +
-      (m.newcomer && !m.me ? '<ul class="marks"><li class="mark wait">New here</li></ul>' : "") + "</div></div>" +
-      (m.me ? '<a class="btn" href="/account">Edit your profile</a>' : m.blocked ? "" : '<div class="head-side">' + (m.joined ? "" : knowButton(m, m.tie)) + '<button type="button" class="btn primary" id="msg">Message ' + esc(first(m.name)) + "</button></div>") + "</div>" +
+    html: '<div class="member"><div class="pane-top">' + back + initialOf(m.name) + "<div><h1>" + esc(m.name) + '</h1><p class="sub">Joined ' + esc(fmtMonth(m.since)) + (m.newcomer && !m.me ? DOT + '<span class="word sent">New here</span>' : "") + "</p></div></div>" +
+      (m.me ? '<div class="actions tools"><a class="btn" href="/account">Edit your profile</a></div>' : m.blocked ? "" : '<div class="actions tools">' + (m.joined ? "" : knowButton(m, m.tie)) + '<button type="button" class="btn tool" id="msg">' + icon("messages") + 'Message<span class="sr"> ' + esc(first(m.name)) + "</span></button></div>") +
       (m.joined ? '<div class="note guest"><p>' + esc(first(m.name)) + " joined from " + esc(m.joined) + "'s link. Do you know them?</p>" + confirmButtons(m) + "</div>" : "") +
       (facts ? '<dl class="facts">' + facts + "</dl>" : "") +
       (m.activity.length ? '<h2 class="block">Activity</h2><ul class="people block-s" id="did">' + m.activity.slice(0, FEW).map((x) => didRow(x, m)).join("") + "</ul>" + (m.activity.length > FEW ? '<div class="actions block-s"><button type="button" class="btn" id="all-did">Show all</button></div>' : "") : "") +
@@ -3493,7 +3494,7 @@ function drawNav() {
     '<div class="menu"><button type="button" class="me" id="me" aria-expanded="false" aria-controls="me-list" aria-label="Your account">' + icon("menu") +
     '<span class="face" aria-hidden="true">' + esc(initial) + (BASE ? "" : '<img src="/auth/avatar?of=' + faceKey(S.me.login) + '" alt="" width="36" height="36">') + "</span></button>" +
     '<div class="menu-list" id="me-list" hidden><p class="menu-name">' + esc(S.me.called || S.me.name || S.me.email) + "</p>" +
-    Object.entries({ "My students": [["/family"]], "My saved sitters": [["/saved"]], ...SECTIONS }).map(([name, pages]) => '<a href="' + pages[0][0] + '"' + (pages.some(([href]) => at(href.slice(1))) ? ' aria-current="page"' : "") + ">" + name + "</a>").join("") +
+    Object.entries({ "My students": [["/family"]], "My saved sitters": [["/saved"]], [PARENTS]: [["/parents"]], ...SECTIONS }).map(([name, pages]) => '<a href="' + pages[0][0] + '"' + (pages.some(([href]) => at(href.slice(1))) ? ' aria-current="page"' : "") + ">" + name + "</a>").join("") +
     (S.admin ? '<a href="/admin"' + at("admin") + ">Admin</a>" : "") + '<button type="button" id="out">' + (BASE ? "Leave the demo" : "Sign out") + "</button></div></div>";
   const me = $("#me");
   me.addEventListener("click", () => {
@@ -3540,8 +3541,8 @@ const ROUTES = [
   [/^\/requests$/, () => go("/bookings", true)], [new RegExp("^/requests/" + ID + "$"), (id) => go("/bookings/" + id, true)],
   [/^\/family$/, familyPage], [/^\/family\/new$/, () => sitterFormPage()], [new RegExp("^/family/" + ID + "$"), availabilityPage],
   [new RegExp("^/family/" + ID + "/edit/([a-z]+)$"), sitterFormPage], [/^\/hired$/, () => go("/bookings/calendar", true)], [new RegExp("^/hired/" + ID + "$"), hiredPage], [/^\/welcome$/, welcomePage],
-  [/^\/welcome\/student$/, () => sitterFormPage()], [new RegExp("^/welcome/student/" + ID + "/([a-z]+)$"), sitterFormPage], [/^\/welcome\/kids$/, welcomeKidsPage], [/^\/welcome\/groups$/, welcomeGroupsPage], [/^\/welcome\/parents$/, welcomeParentsPage], [/^\/saved$/, savedPage], [/^\/house$/, housePage], [/^\/emails$/, mailPage], [/^\/notifications(?:\/([\w-]+))?$/, noticesPage], [/^\/kids$/, kidsPage], [/^\/account$/, accountPage], [new RegExp("^/parents(?:/" + ID + ")?$"), parentsPage], [new RegExp("^/parents/know-you(?:/" + ID + ")?$"), knowYouPage], [new RegExp("^/parents/may-know(?:/" + ID + ")?$"), mayKnowPage], [/^\/parents\/grades$/, () => go("/parents/may-know", true)], [/^\/parents\/invitations$/, invitationsPage],
-  [/^\/classmates$/, () => go("/parents/may-know", true)], [/^\/(?:invites|people)$/, () => go("/parents/invitations", true)],
+  [/^\/welcome\/student$/, () => sitterFormPage()], [new RegExp("^/welcome/student/" + ID + "/([a-z]+)$"), sitterFormPage], [/^\/welcome\/kids$/, welcomeKidsPage], [/^\/welcome\/groups$/, welcomeGroupsPage], [/^\/welcome\/parents$/, welcomeParentsPage], [/^\/saved$/, savedPage], [/^\/house$/, housePage], [/^\/emails$/, mailPage], [/^\/notifications(?:\/([\w-]+))?$/, noticesPage], [/^\/kids$/, kidsPage], [/^\/account$/, accountPage], [new RegExp("^/parents(?:/" + ID + ")?$"), (id) => parentsPage("/parents", id)], [new RegExp("^/parents/known(?:/" + ID + ")?$"), (id) => parentsPage("/parents/known", id)], [/^\/parents\/(?:grades|know-you|may-know)$/, () => go("/parents", true)], [/^\/parents\/invitations$/, invitationsPage],
+  [/^\/classmates$/, () => go("/parents", true)], [/^\/(?:invites|people)$/, () => go("/parents/invitations", true)],
   [new RegExp("^/members/" + ID + "$"), (id) => memberPage(id)], [/^\/admin(?:\/([a-z]+))?$/, adminPage],
 ];
 

@@ -232,11 +232,14 @@ Later that day:
   and the name, which opens their page, with no picture: Maya Availability, Maya Edit.
 * A parent's page lists the activity with them (`sbs_activity()`, ADR 63), in the
   rows a booking has. A notification about a parent is that page and nothing over it.
-* The parents one knows, who say they know one, and who one may know are panes too
-  (`parentPanes()`), with the parent's page at the right. These lines alone have a
-  button, a check to say one knows them, since that is often done down the list.
+* Parents are panes too (`parentsPage()`, ADR 70): You may know, which starts with
+  who says they know the member, and You know. A line is a name and the closest
+  thing in common, with a check to say one knows them. No description over it.
+  Inviting is an envelope beside the search, which is of both lists and, for a
+  first and last name, of every parent. That is asked once typing stops, since
+  `sbs_find_parent()` has a daily limit.
 * Inviting someone is a page of its own, `/parents/invitations`, and a part of the last step of signing up.
-* Why two parents may know each other is said by `whyLine()` rows wherever a parent
+* Why two parents may know each other is said by `whyLines()` wherever a parent
   is listed, an invitation first, with an envelope.
 * A booking has no form for its address, which is given with the request (ADR 62).
 * A booking in a conversation is a small box among the messages when it was asked
@@ -280,7 +283,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 69.
+See ADR 8 to ADR 70.
 
 ## Architecture
 
@@ -487,7 +490,8 @@ has a case for each rule. Add a case with any new rule.
 * `known` on a sitter or member is true when they are in the viewer's
   `connections` or either invited the other.
 * The pages behind the member's menu are grouped in `SECTIONS` in app.js. A
-  new one goes in a section, not in the menu. See ADR 31.
+  new one goes in a section, not in the menu. See ADR 31. The menu is My students,
+  My saved sitters, Parents and Settings. The first three have no other way in.
 * Daily limits: 100 invitations, 20 referral requests, 50 new addresses
   from one link, 10 new requests, 200 messages, 10 reports,
   30 address lookups and 300 address suggestions per account, and 5 new schools

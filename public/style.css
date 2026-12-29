@@ -582,13 +582,10 @@ a.find { margin: 0 -12px 0 auto; }
 .pane-list a.chip { padding: 0 clamp(11px, 3.2vw, 14px); }
 .pane-list a.chip:not(:first-child) { margin-left: -2px; }
 .pane-head > a:not(.find) { margin-left: auto; }
-.pane-note { margin: 12px 0 8px; }
-.pane-list .find-parent { margin-bottom: 8px; }
 /* A line about a parent, with a button at its end to say one knows them. */
 .with-know { position: relative; }
 .pane-list .with-know a { padding-right: 64px; }
-.thread-text > .why { display: flex; align-items: flex-start; }
-.thread-text > .why .icon { margin-top: 3px; }
+.thread-text > .why { display: flex; }
 .know.tick { position: absolute; right: 8px; top: 12px; min-width: 0; width: 48px; padding: 0; border: 0; border-radius: 50%; background: none; }
 .know.tick:hover:not(:disabled) { background: #fff; }
 .know.tick span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -605,9 +602,7 @@ a.find { margin: 0 -12px 0 auto; }
   .pane-list .thread a[aria-current="page"] .all { background: #fff; }
   .pane-main { overflow-y: auto; padding: 24px 0 40px 40px; }
   .panes .phone-only { display: none; }
-  .pane-note { padding: 0 12px; }
-  .pane-list .find-parent { padding: 0 12px; }
-  .pane-main .member { margin: 0; }
+  .pane-main .member { max-width: none; margin: 0; }
   .pane-main .split { grid-template-columns: minmax(0, 1fr); gap: 36px; }
   .pane-main:has(.chat) { padding: 0; overflow: hidden; }
 }
@@ -669,7 +664,6 @@ form.went { justify-content: space-between; }
 }
 .narrow { max-width: 720px; }
 .member { max-width: 720px; margin: 0 auto; }
-.member .who { align-items: center; }
 .member-foot { display: flex; flex-wrap: wrap; gap: 0 28px; margin-top: 28px; }
 .member-foot p { margin: 0; }
 /* The date of a booking, before its time. */

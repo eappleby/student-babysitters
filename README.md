@@ -77,10 +77,10 @@ sends. Nothing else needs to be installed. The data resets when it stops.
   whether an adult will be home, and any animals. The sitter's parent
   accepts or declines. The two parents message each other, and see each
   other's phone number once accepted. A sit that is over stays on record.
-* **Bookings**, Messages, Notifications and Parents you know are a list with the open one beside it,
+* **Bookings**, Messages, Notifications and Parents are a list with the open one beside it,
   or on a page of its own on a phone. Bookings are every sit asked for,
   what waits for an answer first, with a filter for a member who hires or has several
-  sitters. Bookings and Messages can be searched. Each
+  sitters. Bookings, Messages and Parents can be searched. Each
   has a page with the date, time, price, kids, address, how the sitter gets
   home, and a question to answer: can Maya babysit?
 * **Messages** are one conversation with each family, with each booking
@@ -165,7 +165,7 @@ so it is never copied by hand. The two access tokens stay on this computer.
 
 Sign in with the address in `SUPERADMIN_EMAILS`. Under Admin, add your
 school. Then invite the first families under
-Parents you know, or let them join. Before any email is
+Parents, or let them join. Before any email is
 set up, `npm run live link you@example.com` prints a link that signs you in.
 
 ### Connecting the domain
@@ -251,7 +251,7 @@ Run `npm run live prune` after a push that fixes something, and
 * **How you know them.** Sitters are listed closest first: families you know,
   sitters parents at your school hired, families they know, a sibling in your kid's grade, then
   the nearest. Each tile says which, or about how many miles away they are. A
-  request tells the sitter's parent the same. Parents you know lists parents in
+  request tells the sitter's parent the same. Parents lists those in
   your kids' grades.
 * **Saying you know a parent** sends no email. The other parent sees it under
   Notifications.
@@ -263,9 +263,9 @@ Run `npm run live prune` after a push that fixes something, and
   Emails, under Settings.
 * **Parents you may know.** The last of the parent's own steps in signing up asks which
   parents at their schools or known to parents they know they know, by full
-  name. Any other can be found by a whole name, or invited by email. A parent can show a last initial instead, and is then not found. It is a tab under Parents
-  you know afterwards, beside You know, Know you (parents who say they know
-  the member) and Invitations.
+  name. Any other can be found by a whole name, or invited by email. A parent can show a last initial instead, and is then not found. Afterwards it is
+  the first list under Parents, with whoever says they know the member at the top,
+  beside You know, a search and invitations.
 * **Parent to parent, nearby** is what the site says of itself. A school is a
   way to recognize a family, not what a sitter has to share with you.
 * **House info.** Emergency contacts, wifi, allergies, bedtime
