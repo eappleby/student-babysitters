@@ -854,6 +854,11 @@ td .btn { padding: 0 14px; }
 .admin-table tbody th { font-size: 1rem; color: var(--ink); }
 .admin-table td .actions { flex-wrap: nowrap; justify-content: flex-end; margin: 0; }
 .admin-table td .btn { white-space: nowrap; }
+/* What a report says is as long as it is, so it wraps and the names and the date do not. */
+[data-table="reports"] table { min-width: 1040px; }
+[data-table="reports"] tbody th { min-width: 260px; font-weight: 400; white-space: normal; }
+[data-table="reports"] td { white-space: nowrap; }
+[data-table="reports"] td .block-line + .block-line { max-width: 200px; white-space: normal; }
 .admin-table th.dt-orderable-asc, .admin-table th.dt-orderable-desc { cursor: pointer; }
 .dt-column-header { display: flex; align-items: center; gap: 6px; }
 .dt-column-order { display: inline-block; width: 8px; height: 12px; flex: none; color: var(--ink-2); }

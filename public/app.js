@@ -3446,7 +3446,7 @@ async function adminPage(tab) {
   const talks = adminTable("messages", ["Parent", "Last message", "Sent"], d.talks.map((x) => ({
     cells: ['<a href="/admin/messages/' + esc(x.person.id) + '">' + esc(x.person.name) + "</a>" + (x.unread ? ' <span class="mark wait">New</span>' : ""), (x.mine ? "You: " : "") + esc(x.preview), when(x.at)],
     does: '<a class="btn" href="/admin/messages/' + esc(x.person.id) + '">Open<span class="sr"> messages with ' + esc(x.person.name) + "</span></a>", is: { state: x.unread ? "new" : "read" } })),
-  { order: [[2, "desc"]], none: "No messages yet.", filters: [["state", "Status", [["new", "New"], ["read", "Read"]]]] });
+  { order: [[2, "desc"]], none: "No messages yet.", top: '<button type="button" class="btn" id="new-message">New message</button>', filters: [["state", "Status", [["new", "New"], ["read", "Read"]]]] });
   const PANES = [["schools", "Schools", schools, 0], ["people", "People", people, 0], ["reports", "Reports", reports, d.reports.filter((r) => r.open).length],
     ["messages", "Messages", talks, d.talks.filter((x) => x.unread).length]];
   // With no tab in the address, the first with something to do.
@@ -3483,6 +3483,24 @@ async function adminPage(tab) {
           await api("admin_message", { id, body: v.body });
           go("/admin/messages/" + id);
         },
+      });
+      // Anyone active, found by a name or an email as it is typed.
+      $("#new-message").addEventListener("click", () => {
+        const known = new Map(d.people.filter((p) => p.status === "active" && p.id !== S.me.id).map((p) => [(p.name ? p.name + ", " : "") + p.email, p.id]));
+        dialog({
+          title: "New message",
+          body: field("To", '<input type="text" name="to" list="all-people" autocomplete="off" required placeholder="Name or email">') +
+            field("Message", '<textarea name="body" maxlength="2000" required></textarea>', "It comes from " + SITE + ", not from you.") + '<datalist id="all-people">' + [...known.keys()].map((x) => '<option value="' + esc(x) + '"></option>').join("") + "</datalist>",
+          submit: "Send",
+          work: async (v) => {
+            const typed = v.to.trim().toLowerCase();
+            const some = [...known].filter(([x]) => x.toLowerCase().includes(typed));
+            const id = known.get(v.to.trim()) || (typed && some.length === 1 && some[0][1]);
+            if (!id) throw new Error(some.length > 1 && typed ? "More than one parent matches. Choose one from the list." : "Choose a parent from the list.");
+            await api("admin_message", { id, body: v.body });
+            go("/admin/messages/" + id);
+          },
+        });
       });
       for (const b of $$("[data-write]")) b.addEventListener("click", () => { const p = d.people.find((x) => x.id === b.dataset.write); write([[p.id, p.name || p.email]], ""); });
       for (const b of $$("[data-write-report]")) b.addEventListener("click", () => {

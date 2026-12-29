@@ -696,7 +696,8 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   which here knows the addresses in `PLACES` and nothing else. Only the
   admin's address has a picture there, a single green dot. Run it after any change to a
   function or a migration.
-* `npm run dev` serves the same world at http://localhost:8788. `/dev`
+* `npm run dev` serves the same world at http://localhost:8788,
+  and starts again when a function, a migration or a test changes. `/dev`
   signs in as any sample person and lists every email sent. Sample people
   are in `tests/seed.sql` and are all made up.
 * `npm run a11y`, with the dev server running and Playwright installed,

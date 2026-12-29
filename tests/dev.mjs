@@ -6,7 +6,9 @@
 // It serves public/ the way Cloudflare Pages does and runs the real
 // functions against the real migrations, in an in-memory database filled
 // from tests/seed.sql. Supabase and CloudMailin are stood in for by
-// world.mjs. Everything resets when it stops.
+// world.mjs. Everything resets when it stops, and it starts again by itself
+// when a function, a migration or a test file changes, so that the pages and
+// the database are never of two different days.
 //
 // /dev lists the sample people, signs in as any of them with one click,
 // and shows every email the site has sent, sign-in codes included.

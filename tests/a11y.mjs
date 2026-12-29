@@ -380,7 +380,8 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click('[data-step="preschool"][data-by="1"]');
   await page.click('[data-step="school"][data-by="1"]');
   await check("search-who");
-  await page.click("#bar .go");
+  // The old results stay until the new ones come, so it waits for those before it saves one.
+  await searches(() => page.click("#bar .go"), "end=21%3A30");
   await page.waitForSelector(".tile-price >> text=total");
   await check("search-results");
   await page.click(".tile .heart >> nth=0");
@@ -793,6 +794,17 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await open("/admin/messages");
   await page.waitForSelector("#pane-messages a >> text=" + wrote);
   await check("admin-messages");
+  await page.click("#new-message");
+  await page.waitForSelector("dialog[open] [name=to]");
+  await check("admin-new-message");
+  await page.fill("dialog [name=to]", "example.com");
+  await page.fill("dialog textarea", "Welcome.");
+  await page.click("dialog button[type=submit]");
+  await page.waitForSelector("dialog .error >> text=More than one");
+  await page.fill("dialog [name=to]", "marcus@");
+  await page.click("dialog button[type=submit]");
+  await page.waitForSelector("#talk .msg >> text=Welcome.");
+  await open("/admin/messages");
   await page.click("#tab-schools");
   await page.click("#pane-schools tr:has-text('Lakeside') [data-edit-school]");
   await page.waitForSelector("dialog[open]");
