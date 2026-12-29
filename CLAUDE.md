@@ -41,8 +41,8 @@ emails, and replies in chat:
   the week is only where a date is agreed to (`fmtDate()`) and in emails.
 * **Every page fills the content pane.** Evan asked on 2026-12-24 for no
   page that sits in a narrow column with the rest empty, naming /family.
-  Use `.split` for two columns that together span the pane. There is no
-  `.narrow` class, so do not add one.
+  Use `.split` for two columns that together span the pane. `.narrow` is on a few
+  short forms, such as House info and Kids, and on nothing else.
 * **American English.**
 * **In HTML, do not hard wrap prose** in the middle of a sentence.
 * **Propose before building** anything that touches the architecture, and
@@ -53,8 +53,8 @@ emails, and replies in chat:
   that no longer apply.
 
 The sentences that are in the interface on purpose, because each says
-something a parent could not otherwise know: "Your name stays on the page
-of everyone you invite", who sees a hire again answer, that parents you
+something a parent could not otherwise know: that someone they invite can
+see who invited them, who sees a hire again answer, that parents you
 pick on Parents you know can see your full name, and who answers messages about a sitter. Evan has cut the
 others, on the profile, in the sitter form and when sharing a link, so do not bring them back.
 
@@ -287,7 +287,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 73.
+See ADR 8 to ADR 75.
 
 ## Architecture
 
@@ -341,8 +341,7 @@ See ADR 8 to ADR 73.
   Mother's Helper is listed with the rest, and `#b-home` on their page has to
   be ticked before a request. See ADR 42.
 * Repeat sits are off in the pages and still whole in the database: a
-  `repeat` in `send_request`, `requests.series`. `sitters.about` is kept and
-  shown nowhere. See ADR 38.
+  `repeat` in `send_request`, `requests.series`. See ADR 38.
 * Every form with a Save button calls `watch()` at the end of its bind. Links,
   back, forward and signing out go through `mayLeave()`. `go()` itself does
   not ask, so a new button that leaves such a page has to. See ADR 36.
@@ -540,47 +539,72 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   the list in `app.js`, to the check on the column and the list in
   `sbs_save_sitter()`, and for a color a `.bg-` rule in `style.css`.
 * A tile is a card: a 56px avatar, the first name and the sits in bold, a
-  heart, one line of facts with dots between (grade, kind), another
-  parent's words from `quote` or else the start of `about`, the hours in
-  `free` when a date was searched, and the price. Not the sitter's parent,
-  the schools or the skills. See ADR 10.
-* `boxOf()` puts a request in one of the three tabs of Bookings, and
-  `stateOf()` names its state. `tabs()` with `bindTabs()` is the one tab
-  control, `stepper()` the one plus and minus, for kids and animals.
+  heart, one line of facts with dots between (grade, kind) and the price.
+  Not the sitter's parent, another parent's words, the hours, the schools
+  or the skills. See ADR 10. A search with a date lists a student who is held back
+  whether they are free or not and says "Ask if free", so it tells nobody when they are.
+* `boxOf()` says whether a request waits, is ahead or is past, which orders
+  Bookings, and `stateOf()` names its state. `stepper()` is the one plus and
+  minus, for kids and animals.
+* A page that waits for something and then has another address to show gives back
+  `moveTo(address)`, and `render()` goes there if the reader is still on it. It never
+  calls `go()` after an `await` itself, and `repo.test.mjs` holds it to that.
+* What pages keep for whoever is signed in is in `nothingKept()`, and starts over at
+  each sign-in, so nothing of one family is shown to the next on that tab.
 * Adding and changing a sitter is `sitterFormPage()`, one page for each
   entry in `STEPS`. A new step goes there, in the check on
   `sitters.steps` and in `sbs_save_sitter()`. `NEEDED` is the steps that
   cannot be skipped, which `sbs_save_sitter()` checks again on publishing. `choice()` is the large
   button with a picture from `PIC`, `picks()` the row of small ones.
-* Admin is an area of its own, `/admin` and under (ADR 73). It is laid out as a parent's
-  pages are: Bookings, Messages and Reports are pictures at the top with what waits,
-  and Overview, Parents, Sitters, Schools, Invitations and Activity are under the face,
-  with Parent view to go back. An admin lands on `/admin`. `ADMIN_ROUTES` holds its
-  pages, and `asAdmin()` asks for one and keeps `S.waiting` for the numbers.
-* Reports, Messages, Parents and Bookings in Admin are `panes()`, a list with the open
-  one beside it. A report shows what it says, who and what it is about, where it was
-  sent from (`reports.sent_from`), and the site's conversation with each of its two
-  parents. Suspending is on the parent's page alone. Sitters, Schools, Invitations
-  and Activity are tables.
+* Admin is an area of its own, `/admin` and under (ADR 73 and 74). It is laid out as a
+  parent's pages are: Bookings, Messages and Reports are pictures at the top with what
+  waits, and Overview, Parents, Sitters and Schools are under the face. A bar over the
+  top, like the demo's, says it is the admin view and leads to the parent view. An
+  admin lands on `/admin`. `ADMIN_ROUTES` holds its pages, and `asAdmin()` asks for one
+  and keeps `S.waiting` for the numbers.
+* Reports, Messages, Parents, Sitters and Bookings in Admin are `panes()`, a list with
+  the open one beside it. Schools is a table. `narrowed()` is the filter button on
+  Parents and Sitters. It keeps what was chosen in the address, such as
+  `/admin/parents?school=ID`, which is where Overview links.
+* Each thing is done in one place. An account is suspended on the parent's page, and a
+  student's page is hidden on its page in Admin. A report links to both. It has a tab
+  for what it says and one for the site's conversation with each of its two parents,
+  never two on one page. A booking lists what happened to it under Activity.
 * Each admin page asks its own function, `sbs_admin_home()`, `sbs_admin_reports()`,
   `sbs_admin_person()` and so on. None of them may return what parents wrote to
   each other, house info, a kid's name, a phone number or a street address, and a test
   holds them to it. A booking's town is the most an admin sees of where it is.
 * An admin can cancel a booking or move it (`sbs_admin_cancel_booking()`,
   `sbs_admin_move_booking()`). Both parents get an email that Student Babysitters did
-  it, it is news to both on Bookings, and it is in `audit_log`, which Activity lists.
+  it, and it is news to both on Bookings.
+* `requests.canceled_at` and `canceled_by` say when a booking was canceled and by which
+  parent. Whatever cancels sets both, and `canceled_by` is empty when the site did it, a
+  parent was suspended or a change lapsed. What was never accepted is called a request
+  and not a booking, in emails too, and is not counted as canceled.
+* Whom a parent turned away is in `turned_away`, and `sbs_turned_away()` is the only thing
+  that reads it. Knowing them outweighs it for as long as it lasts. Do not mark it on
+  `link_visits`, which says only who came by a student's link.
+* When someone who came by a link is turned away or blocked, `sbs_end_links()` ends the
+  family's links and Share makes new ones. See ADR 75.
+* Whatever may be done only so often a day calls `sbs_in_turn()` before it counts and
+  before any `for update`, and `repo.test.mjs` holds it to that. A name goes through
+  `sbs_sites_name()`, so nobody passes for the site.
+* An admin finds a parent to write to with `sbs_admin_find()`, by the start of any word
+  of a name or email, the second parent's too. `adminList()` keeps a long list while its
+  lines are opened, and any admin change clears it.
 * Overview is for a range of dates, chosen in a row of buttons over it: 30, 60 and 90
-  days and 12 months (`RANGES`, 90 days at first), and Choose dates, which opens a
+  days and 12 months (`RANGES`, 90 days at first), and Select dates, which opens a
   start, an end and `calendar()` with Cancel and Apply. A phone has 30d, 90d and
-  Choose dates. The choice is kept in `S.range`. The page has the totals at the end of the range with how
-  many came within it, `growthChart()` with a point a day, or a week past a month, and
-  the schools and parents with the most. The browser sends its time zone, so a day is
-  the admin's day and not the database's. The chart is SVG lines with no words in it. The numbers and
-  the key for each line are in the boxes over it.
-  Each table is `adminTable()`, run by DataTables 3 from `public/vendor/`,
-  unchanged and loaded on those pages alone. Evan asked for it by name. It
-  needs no jQuery, and its look is ours, at the end of `style.css`. A new
-  version is a new file with its number in the name.
+  Select dates. The choice is kept in `S.range`. The browser sends its time zone, so a
+  day is the admin's day and not the database's.
+* Overview has four totals, each on one line with how many came within the range,
+  `growthChart()` with a point a day, or a week past a month, and the schools and
+  parents with the most. The chart is SVG lines with no words in it. `bindChart()`
+  shows a date and its numbers over it for a pointer, a finger or the arrow keys.
+* Schools is `adminTable()`, run by DataTables 3 from `public/vendor/`, unchanged and
+  loaded on that page alone. Evan asked for it by name. It needs no jQuery, and its
+  look is ours, at the end of `style.css`. A new version is a new file with its number
+  in the name.
 * `sitsCalendar()` draws the calendar on Bookings and on a sitter's `/hired/ID`.
   `calendar()` takes `from`, `faces` and `onMonth` for it. See ADR 32.
 * A sitter's page opens with a small avatar, the name, Save and one line under it

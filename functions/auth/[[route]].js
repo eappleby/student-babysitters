@@ -19,7 +19,7 @@
 // sent one, and keeps the tokens in HttpOnly cookies. Signed out, the page
 // the link opens has a button, because mail scanners open links.
 
-import { authFetch, clearCookies, configured, forget, isSuperadmin, json, readBody, readCookies, rpc,
+import { authFetch, clearCookies, configured, forget, isSuperadmin, json, liveToken, readBody, rpc,
   sameOrigin, sessionCookies, whoIs } from "../_auth.js";
 import { deliver, mailOn } from "../_mail.js";
 import { botCheckOn, isPerson } from "../_turnstile.js";
@@ -88,7 +88,8 @@ async function verify(env, body) {
 }
 
 async function logout(env, request) {
-  const at = readCookies(request).sbs_at;
+  // One that has run out ends nothing, so a new one is asked for first.
+  const at = await liveToken(request, env);
   if (at) await authFetch(env, "logout?scope=local", { method: "POST", token: at }).catch(() => {});
   forget();
   return json({ ok: true }, 200, clearCookies());
@@ -103,7 +104,10 @@ async function me(env, request) {
     // Not an error: a signed out visitor is the ordinary case, and a 401 would fill their console.
     return json({ me: null, reason: who.reason, turnstile }, 200, who.setCookies);
   }
-  return json({ me: who.me, admin: who.admin, turnstile }, 200, who.setCookies);
+  // Someone added as a second parent, perhaps by a wrong address, is told whose family it is and nothing else until they say it is theirs.
+  const m = who.me;
+  const shown = who.agreed ? m : { id: m.id, email: m.login, login: m.login, called: m.called, name: m.called, with: m.with, owner: m.owner, agreed: false, welcomed: m.welcomed };
+  return json({ me: shown, admin: who.admin, turnstile }, 200, who.setCookies);
 }
 
 // A 1 by 1 clear GIF, for a member with no picture. The page shows their initial under it.

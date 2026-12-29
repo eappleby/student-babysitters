@@ -117,6 +117,12 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click("#start button[type=submit]");
   await page.waitForSelector("input[name=code]");
   await check("login-code");
+  // From a link in an email, signed out: one address given once is enough.
+  await open("/bookings");
+  await page.fill("#start input[name=email]", "hannah@example.com");
+  await page.click("#start button[type=submit]");
+  await page.waitForSelector("input[name=code]");
+  await page.evaluate(() => localStorage.removeItem("sbs_after"));
   // Typing part of a school's name offers the ones that match, and Down and Enter take the first.
   const school = async (box, text) => {
     await page.waitForSelector(box + " [data-unlisted]:not([hidden])");
@@ -776,6 +782,22 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.waitForSelector("dl.stats");
   if (!page.url().endsWith("/admin")) problems.push(size + ": an admin landed on " + page.url());
   await check("admin");
+  if (!(await page.$(".view-bar a[href='/sitters']"))) problems.push(size + ": Admin has no way back to the parent view");
+  // Pointing at the chart shows a date and its numbers, inside the chart at either end, and so do the arrow keys.
+  const plot = await page.locator(".chart-in").boundingBox();
+  for (const x of [2, plot.width - 2]) {
+    await page.locator(".chart-in").hover({ position: { x, y: 60 } });
+    await page.waitForSelector(".chart-tip:not([hidden]) b");
+    const tip = await page.locator(".chart-tip").boundingBox();
+    if (tip.x < plot.x - 1 || tip.x + tip.width > plot.x + plot.width + 1) problems.push(size + ": the numbers of a date run out of the chart");
+  }
+  await check("admin-chart");
+  const shown = await page.innerText(".chart-tip strong");
+  await page.focus("#chart");
+  await page.keyboard.press("ArrowLeft");
+  if ((await page.innerText(".chart-tip strong")) === shown) problems.push(size + ": the arrow keys do not move through the chart");
+  await page.keyboard.press("Escape");
+  if (!(await page.$(".chart-tip[hidden]"))) problems.push(size + ": Escape left the numbers of a date open");
   // Other dates draw the page again: one from the list, then two days of one's own, which the list then names.
   await page.click("[data-range='30']");
   await page.waitForSelector("[data-range='30'][aria-pressed=true]");
@@ -783,7 +805,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   if ((await page.$$eval("[data-range]", (b) => b.filter((x) => x.getClientRects().length).length)) !== (size === "phone" ? 2 : 4)) problems.push(size + ": the wrong number of ranges to choose from");
   await page.click("#range-own");
   await page.waitForSelector("#pop-range:not([hidden]) .day[aria-pressed=true]");
-  if ((await page.$$eval(".range[aria-pressed=true]", (b) => b.map((x) => x.id).join())) !== "range-own") problems.push(size + ": more than Choose dates is chosen while it is open");
+  if ((await page.$$eval(".range[aria-pressed=true]", (b) => b.map((x) => x.id).join())) !== "range-own") problems.push(size + ": more than Select dates is chosen while it is open");
   await check("admin-range-ask");
   // Two days on the calendar fill the start and the end, and Cancel leaves the page as it was.
   await page.click("#range-cal [data-move='-1']");
@@ -803,21 +825,20 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click("#me");
   await page.waitForSelector("#me-list:not([hidden])");
   await check("admin-menu");
-  for (const href of ["/admin", "/admin/parents", "/admin/sitters", "/admin/schools", "/admin/invitations", "/admin/activity", "/sitters"]) if (!(await page.$("#me-list a[href='" + href + "']"))) problems.push(size + ": the admin menu has no link to " + href);
+  for (const href of ["/admin", "/admin/parents", "/admin/sitters", "/admin/schools"]) if (!(await page.$("#me-list a[href='" + href + "']"))) problems.push(size + ": the admin menu has no link to " + href);
   for (const href of ["/admin/bookings", "/admin/messages", "/admin/reports"]) if (!(await page.$("#nav a.top-link[href='" + href + "']"))) problems.push(size + ": the admin top has no link to " + href);
   await page.click("#me");
-  // A report, with what can be done about it and a conversation with each side.
+  // A report, and a tab for the conversation with each side.
   await open("/admin/reports");
   await page.waitForSelector(".thread");
   if (size === "phone") { await check("admin-reports"); await page.click(".thread a"); }
-  await page.waitForSelector(".party");
+  await page.waitForSelector(".tabs a[aria-current=page] >> text=Report");
   await check("admin-report");
-  await page.click("[data-hide]");
-  await page.waitForSelector("dialog[open]");
-  await check("admin-hide");
-  await page.keyboard.press("Escape");
-  await page.fill(".party >> nth=0 >> textarea", "Thank you for telling us. Can you say what day it was?");
-  await page.click(".party >> nth=0 >> button[type=submit]");
+  await page.click(".pane-main .tabs a >> nth=1");
+  await page.waitForSelector(".party #say");
+  if ((await page.$$(".party")).length !== 1) problems.push(size + ": a report shows more than one conversation at once");
+  await page.fill("#say textarea", "Thank you for telling us. Can you say what day it was?");
+  await page.click("#say button[type=submit]");
   await page.waitForSelector(".party .msg");
   await check("admin-report-talk");
   await page.click("#close-report");
@@ -833,21 +854,34 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await open("/admin/messages");
   await page.waitForSelector(".thread a >> text=Hannah Goldberg");
   await check("admin-messages");
+  // The magnifying glass alone turns into a cross, and back.
+  const [pencil, glass] = [await page.innerHTML("#new-message"), await page.innerHTML(".find[aria-expanded]")];
+  await page.click(".find[aria-expanded]");
+  if ((await page.innerHTML("#new-message")) !== pencil || (await page.innerHTML(".find[aria-expanded]")) === glass) problems.push(size + ": opening the search changed the wrong picture");
+  await check("admin-messages-find");
+  await page.click(".find[aria-expanded]");
+  if ((await page.innerHTML("#new-message")) !== pencil || (await page.innerHTML(".find[aria-expanded]")) !== glass) problems.push(size + ": closing the search changed the wrong picture");
   await page.click("#new-message");
   await page.waitForSelector("dialog[open] [name=to]");
   await check("admin-new-message");
-  await page.fill("dialog [name=to]", "example.com");
   await page.fill("dialog textarea", "Welcome.");
+  await page.fill("dialog [name=to]", "example.com");
+  await page.waitForSelector("dialog .suggest-in:not([hidden]) li >> nth=2");
+  await check("admin-new-message-names");
+  await page.keyboard.press("Escape");
+  if (!(await page.$("dialog[open]"))) problems.push(size + ": Escape on the names closed the message");
   await page.click("dialog button[type=submit]");
   await page.waitForSelector("dialog .error >> text=More than one");
-  await page.fill("dialog [name=to]", "marcus@");
+  await page.fill("dialog [name=to]", "marc");
+  await page.click("dialog .suggest-in li >> text=Marcus Chen");
+  if ((await page.inputValue("dialog [name=to]")) !== "Marcus Chen") problems.push(size + ": the name chosen is not in the field");
   await page.click("dialog button[type=submit]");
   await page.waitForSelector("#talk .msg >> text=Welcome.");
   await check("admin-talk");
   // A parent, found by a search, suspended and restored on their own page.
   await open("/admin/parents");
   await page.waitForSelector(".thread");
-  await page.click("button.find");
+  await page.click(".find[aria-expanded]");
   await page.fill(".pane-find", "tomas");
   await page.click(".pane-found .thread a");
   await page.waitForSelector("main h1 >> text=Tomas Okafor");
@@ -860,6 +894,21 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await check("admin-parent-suspended");
   await page.click("#suspend");
   await page.waitForSelector("#suspend >> text=Suspend");
+  // Parents by school, from the overview and from the filters.
+  await open("/admin");
+  await page.click(".tops a >> text=Lincoln Middle School");
+  await page.waitForSelector(".pane-note >> text=Lincoln Middle School");
+  await check("admin-parents-school");
+  const few = (await page.$$(".pane-rows .thread")).length;
+  if (few !== 3) problems.push(size + ": Lincoln Middle School has " + few + " parents, not 3");
+  await page.click("#narrow");
+  await page.waitForSelector("dialog[open] select[name=school]");
+  await check("admin-parents-filters");
+  await page.selectOption("dialog select[name=account]", "suspended");
+  await page.click("dialog button[type=submit]");
+  await page.waitForSelector(".pane-rows .empty >> text=No parents match");
+  await page.click(".pane-note a >> text=Clear");
+  await page.waitForFunction((n) => document.querySelectorAll(".pane-rows .thread").length > n, few);
   // A booking, moved and then canceled for its parents.
   await open("/admin/bookings");
   await page.waitForSelector(".thread");
@@ -875,39 +924,30 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.selectOption("dialog [name=start]", "10:00");
   await page.selectOption("dialog [name=end]", "12:00");
   await page.click("dialog button[type=submit]");
-  await page.waitForSelector(".facts >> text=Date or time changed");
+  await page.waitForSelector(".people >> text=Date or time changed by");
   await page.click("#cancel");
   await page.waitForSelector("dialog[open]");
   await check("admin-booking-cancel");
   await page.click("dialog button[type=submit]");
-  await page.waitForSelector(".facts >> text=Canceled by");
+  await page.waitForSelector(".people >> text=Canceled by");
   if (await page.$("#cancel")) problems.push(size + ": a canceled booking can be canceled again");
   await check("admin-booking-canceled");
-  // The tables: search, filter and sort, and a filter that outlasts a button.
-  await open("/admin/sitters");
-  const table = "[data-table=sitters] ";
-  const names = () => page.$$eval(table + "tbody th", (all) => all.map((x) => x.textContent.trim()));
-  await page.waitForSelector(table + "tbody th");
-  await check("admin-sitters");
-  await page.fill(table + "input[type=search]", "nora");
-  if ((await names()).join() !== "Nora") problems.push(size + ": search found " + (await names()).join());
-  await page.fill(table + "input[type=search]", "");
-  await page.click(table + "thead th >> nth=0");
-  await page.waitForSelector(table + 'thead th[aria-sort="ascending"] >> text=Student');
-  const sorted = await names();
-  if (sorted.join() !== sorted.slice().sort((a, b) => a.localeCompare(b)).join()) problems.push(size + ": sorted as " + sorted.join());
-  await page.selectOption(table + '[data-filter="state"]', "hidden");
-  await page.waitForSelector(table + ".dt-empty");
-  await check("admin-sitters-none");
-  await page.selectOption(table + '[data-filter="state"]', "shown");
-  const before = (await names()).length;
-  await page.click(table + "tbody tr:has-text('Eli') [data-hide]");
+  // From the booking to its student's page, which is where a page is hidden.
+  await page.click(".facts a[href^='/admin/sitters/']");
+  await page.waitForSelector("#main [data-hide], main [data-hide]");
+  await check("admin-sitter");
+  await page.click("[data-hide]");
+  await page.waitForSelector("dialog[open]");
+  await check("admin-hide");
   await page.click("dialog button[type=submit]");
-  await page.waitForFunction((n) => document.querySelectorAll("[data-table=sitters] tbody th").length === n - 1, before);
-  if ((await page.inputValue(table + '[data-filter="state"]')) !== "shown") problems.push(size + ": the filter was lost");
-  await page.selectOption(table + '[data-filter="state"]', "hidden");
-  await page.click(table + "tbody [data-hide]");
-  await page.waitForSelector(table + ".dt-empty");
+  await page.waitForSelector("[data-hide] >> text=Show page");
+  await open("/admin/sitters?state=hidden");
+  await page.waitForSelector(".pane-rows .thread");
+  if ((await page.$$(".pane-rows .thread")).length !== 1) problems.push(size + ": the filter for hidden pages shows others");
+  await check("admin-sitters");
+  if (size === "phone") await page.click(".thread a");
+  await page.click("[data-hide]");
+  await page.waitForSelector("[data-hide] >> text=Hide page");
   await open("/admin/schools");
   const schools = "[data-table=schools] ";
   await page.click(schools + "tr:has-text('Lakeside') [data-edit-school]");
@@ -935,19 +975,30 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click("dialog button[type=submit]");
   await page.waitForSelector(schools + "tr:has-text('" + size + " Soccer League')", { state: "detached" });
   await check("admin-schools");
-  await open("/admin/invitations");
-  await page.waitForSelector("[data-table=invitations] tbody th");
-  await check("admin-invitations");
-  await open("/admin/activity");
-  await page.waitForSelector("[data-table=activity] tbody th >> text=Canceled the booking");
-  await check("admin-activity");
   // The way back to being a parent, and an old address.
   await open("/admin/people");
   await page.waitForSelector(".pane-name >> text=Parents");
-  await page.click("#me");
-  await page.click("#me-list a >> text=Parent view");
+  // A list that comes late does not take the reader back from where they went meanwhile.
+  await page.route("**/api/admin_people", async (r) => { await new Promise((done) => { setTimeout(done, 900); }); await r.continue(); });
+  await open("/admin/reports");
+  await page.evaluate(() => { document.querySelector("#me-list a[href='/admin/parents']").click(); });
+  await page.evaluate(() => { document.querySelector("#nav a[href='/admin/bookings']").click(); });
+  await page.waitForSelector(".pane-name >> text=Bookings");
+  await page.waitForTimeout(1300);
+  if (!page.url().includes("/admin/bookings")) problems.push(size + ": a late list took the reader to " + page.url());
+  await page.unroute("**/api/admin_people");
+  await page.click(".view-bar a");
   await page.waitForSelector("#bar");
+  if ((await page.getAttribute(".brand", "href")) !== "/sitters") problems.push(size + ": the name of the site leads from the parent view back to Admin");
+  if (await page.$(".view-bar")) problems.push(size + ": the bar of Admin stayed in the parent view");
   if (!(await page.$("#nav a.top-link[href='/notifications']"))) problems.push(size + ": the parent view kept the admin's top");
+  // Signed out from Admin, nothing of it is left.
+  await open("/admin");
+  await page.waitForSelector(".view-bar");
+  await page.click("#me");
+  await page.click("#out");
+  await page.waitForSelector(".hero-card");
+  if (await page.$(".view-bar")) problems.push(size + ": the bar of Admin is over the homepage");
   await as("hannah@example.com");
   await open("/messages");
   await page.click(".thread a >> text=Student Babysitters");

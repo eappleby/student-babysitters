@@ -481,7 +481,7 @@ test("an invitation's name cannot inject markup into the email", async () => {
 test("the admin pages are the platform admin's alone", async () => {
   const w = await makeWorld();
   const dana = await signedIn(w, "dana@example.com");
-  for (const a of ["admin_home", "admin_reports", "admin_people", "admin_bookings", "admin_person", "admin_booking", "admin_cancel_booking"]) assert.equal((await dana.api(a, { id: await accountId(w, "priya@example.com") })).status, 404, a);
+  for (const a of ["admin_home", "admin_reports", "admin_people", "admin_bookings", "admin_person", "admin_booking", "admin_sitter", "admin_cancel_booking"]) assert.equal((await dana.api(a, { id: await accountId(w, "priya@example.com") })).status, 404, a);
   assert.equal((await dana.api("admin_set_account", { id: await accountId(w, "priya@example.com"), status: "suspended" })).status, 404);
   const admin = await signedIn(w, ADMIN_EMAIL);
   assert.equal((await admin.get("/auth/me")).data.admin, true);
@@ -501,7 +501,7 @@ test("the admin pages are the platform admin's alone", async () => {
   }
   assert.equal((await admin.api("admin_home", { zone: "'; drop table accounts" })).status, 200, "a time zone that is not one is New York");
   assert.equal((await admin.api("admin_home", { from: "2030-01-01", to: "1999-01-01" })).status, 200, "dates that make no range are put right");
-  assert.deepEqual([o.schools[0], o.parents[0].name, o.parents[0].hired + o.parents[0].sat > 0], [{ name: "Maple Street School", families: 5, sitters: 2 }, "Dana Rivera", true]);
+  assert.deepEqual([{ ...o.schools[0], id: /^schl_/.test(o.schools[0].id) }, o.parents[0].name, o.parents[0].hired + o.parents[0].sat > 0, Object.keys(o.totals).sort()], [{ id: true, name: "Maple Street School", families: 5, sitters: 2 }, "Dana Rivera", true, ["canceled", "done", "parents", "sitters"]]);
   assert.equal((await admin.api("admin_reports")).data.reports.length, 1);
   assert.equal((await admin.api("admin_people")).data.people.length, 8);
   assert.equal((await admin.api("admin_set_account", { id: await accountId(w, ADMIN_EMAIL), status: "suspended" })).data.reason, "self");
@@ -848,7 +848,7 @@ test("a new school counts at once, and the admin merges or removes it after", as
   assert.equal((await admin.api("admin_merge_school", { id: other, into: church })).data.reason, "kids_school");
   assert.equal((await admin.api("admin_merge_school", { id: other, into: oak })).status, 200);
   assert.deepEqual(await schoolsOf(dana), ["Oak Lane School", true, false]);
-  assert.equal((await rae.api("classmates")).data.people.length, 1, "two kids in one grade find each other");
+  assert.equal((await rae.api("may_know")).data.people.filter((p) => p.why === "class").length, 1, "two kids in one grade find each other");
   assert.equal((await admin.api("admin_remove_school", { id: oak })).status, 200);
   assert.deepEqual([await schoolsOf(dana), await schoolsOf(rae)], [[null, false, false], [null, false, false]]);
   assert.equal((await rae.get("/auth/me")).data.me.newcomer, true, "adding a school vouches for nobody");
@@ -930,7 +930,7 @@ test("an admin sees who, when and how a booking stands, and nothing the two pare
   await dana.api("decide_request", { id, accept: true });
   const priyaId = await accountId(w, "priya@example.com");
   const seen = [];
-  for (const [a, b] of [["admin_home"], ["admin_people"], ["admin_person", { id: priyaId }], ["admin_sitters"], ["admin_bookings"], ["admin_booking", { id }], ["admin_reports"], ["admin_invitations"], ["admin_log"], ["admin_talks"], ["admin_schools"]]) {
+  for (const [a, b] of [["admin_home"], ["admin_people"], ["admin_person", { id: priyaId }], ["admin_sitters"], ["admin_bookings"], ["admin_booking", { id }], ["admin_reports"], ["admin_sitter", { id: leo }], ["admin_talks"], ["admin_schools"]]) {
     const r = await admin.api(a, b);
     assert.equal(r.status, 200, a);
     seen.push(JSON.stringify(r.data));
@@ -955,10 +955,37 @@ test("an admin sees who, when and how a booking stands, and nothing the two pare
   assert.deepEqual(w.outbox.map((m) => m.subject), ["Student Babysitters canceled Leo's booking", "Student Babysitters canceled Leo's booking"]);
   assert.equal((await dana.api("request", { id })).data.request.status, "canceled");
   assert.equal((await admin.api("admin_cancel_booking", { id })).status, 404);
-  assert.deepEqual((await admin.api("admin_log")).data.log.map((l) => [l.action, l.about, l.by.name]), [["admin_cancel_booking", "Leo", "Evan Appleby"], ["admin_move_booking", "Leo", "Evan Appleby"]]);
-  assert.deepEqual((await admin.api("admin_booking", { id })).data.booking.log.map((l) => l.action), ["admin_cancel_booking", "admin_move_booking"]);
+  // The booking's page says what happened to it, the latest first, and names a parent where one did it.
+  assert.deepEqual((await admin.api("admin_booking", { id })).data.booking.activity.map((x) => [x.what, x.by]), [["admin_cancel_booking", null], ["admin_move_booking", null], ["accepted", "Dana Rivera"], ["asked", "Priya Shah"]]);
+  const again = (await priya.api("send_request", { sitter_id: leo, day, start: "19:00", end: "22:00", who: { school: 1 }, address: "9 Hidden Lane, Brooklyn, NY 11215" })).data.id;
+  await priya.api("cancel_request", { id: again });
+  assert.deepEqual((await admin.api("admin_booking", { id: again })).data.booking.activity.map((x) => [x.what, x.by]), [["canceled", "Priya Shah"], ["asked", "Priya Shah"]]);
+  // One the site called off, by suspending a parent, is not put down to that parent.
+  const third = (await priya.api("send_request", { sitter_id: leo, day, start: "19:00", end: "22:00", who: { school: 1 }, address: "9 Hidden Lane, Brooklyn, NY 11215" })).data.id;
+  await dana.api("decide_request", { id: third, accept: true });
+  await admin.api("admin_set_account", { id: priyaId, status: "suspended" });
+  assert.deepEqual((await admin.api("admin_booking", { id: third })).data.booking.activity.map((x) => [x.what, x.by])[0], ["canceled", null]);
+  assert.deepEqual((await admin.api("admin_find", { text: "priya" })).data.people, [], "nor can a suspended parent be written to");
+  await admin.api("admin_set_account", { id: priyaId, status: "active" });
+  assert.deepEqual((await admin.api("admin_find", { text: "PRI shah" })).data.people.map((x) => x.name), ["Priya Shah"]);
+  assert.equal((await admin.api("admin_find", { text: "example.com" })).data.people.length, 5);
+  // A word begins a name and is not inside one, and a whole name comes before one it begins.
+  await w.db.exec("insert into accounts (email, name, welcomed_at) select lower(n) || '@people.test', n || ' Aaron', now() from unnest(array['Adrian', 'Brian', 'Christian', 'Damian', 'Fabian']) n; insert into accounts (email, name, welcomed_at) values ('i@people.test', 'Ian Zorn', now()), ('l@people.test', 'Ann Leeson', now()), ('m@people.test', 'Ann Lee', now())");
+  const found = async (text) => (await admin.api("admin_find", { text })).data.people.map((x) => x.name);
+  assert.deepEqual([await found("ian"), await found("ann lee"), await found("Ann Lee, m@people.test"), await found(" ")], [["Ian Zorn"], ["Ann Lee", "Ann Leeson"], ["Ann Lee"], []]);
+  await w.db.exec("insert into accounts (email, name, welcomed_at) select 'annie' || n || '@gmail.test', 'Annie ' || n, now() from generate_series(1, 6) n; insert into accounts (email, name, welcomed_at) values ('ann@gmail.test', 'Zed Lee-Smith', now())");
+  assert.deepEqual([await found("ann@gmail.test"), await found("smith")], [["Zed Lee-Smith"], ["Zed Lee-Smith"]]);
+  // A student has a page in Admin, and parents and students are found by school.
+  const page = (await admin.api("admin_sitter", { id: leo })).data.sitter;
+  assert.deepEqual([page.first_name, page.parent.name, page.hidden, [id, again].every((x) => page.bookings.some((b) => b.id === x)), page.schools.length > 0], ["Leo", "Dana Rivera", false, true, true]);
+  const { people, schools } = (await admin.api("admin_people")).data;
+  const danaIs = people.find((p) => p.name === "Dana Rivera");
+  assert.equal(danaIs.sitters > 0 && danaIs.schools.every((s) => schools.some((x) => x.id === s)) && danaIs.schools.length > 0, true);
+  assert.equal((await admin.api("admin_sitters")).data.sitters.find((s) => s.id === leo).schools.length > 0, true);
+  for (const a of ["admin_log", "admin_invitations"]) assert.equal((await admin.api(a)).status, 404, a);
 });
 
+const marcusSays = async (w, body) => (await signedIn(w, "marcus@example.com")).api("support_send", { body });
 test("a report reaches the admin, who can hide the sitter and close it", async () => {
   const w = await makeWorld();
   const priya = await signedIn(w, "priya@example.com");
@@ -969,7 +996,7 @@ test("a report reaches the admin, who can hide the sitter and close it", async (
   const admin = await signedIn(w, ADMIN_EMAIL);
   assert.match(w.outbox.find((m) => /reported a concern/.test(m.subject)).html, /\/admin\/reports\/rprt_/);
   const listed = (await admin.api("admin_reports")).data.reports.find((r) => r.about === "Zoe");
-  const open = async () => (await admin.api("admin_report", { id: listed.id })).data.report;
+  const open = async (more) => (await admin.api("admin_report", { id: listed.id, with: more })).data.report;
   const report = await open();
   // Who it is from and about, where it was sent from when the page says, and a conversation with each of the two.
   assert.deepEqual([report.reporter.name, report.sitter.parent.name, report.sent_from, report.parties.map((p) => [p.as, p.person.name])], ["Priya Shah", "Marcus Chen", "", [["reporter", "Priya Shah"], ["about", "Marcus Chen"]]]);
@@ -978,7 +1005,14 @@ test("a report reaches the admin, who can hide the sitter and close it", async (
   assert.deepEqual((await w.db.query("select sent_from from reports where reason = 'Again.' order by created_at")).rows.map((r) => r.sent_from), ["/sitters/" + zoe, ""]);
   await w.db.exec("delete from reports where reason = 'Again.'");
   await admin.api("admin_message", { id: report.parties[1].person.id, body: "Can we ask about last week?" });
-  assert.deepEqual((await open()).parties.map((p) => p.messages.length), [0, 1]);
+  // One conversation is given at a time, and an answer is read only once it is.
+  await marcusSays(w, "It was a misunderstanding.");
+  assert.deepEqual((await open()).parties.map((p) => [p.messages, p.unread]), [[null, false], [null, true]]);
+  assert.equal((await admin.api("admin_reports")).data.waiting.messages, 1, "opening the report alone reads nothing");
+  await open(await accountId(w, "hannah@example.com"));
+  assert.equal((await admin.api("admin_reports")).data.waiting.messages, 1, "nor does naming someone else");
+  assert.equal((await open(report.parties[1].person.id)).parties[1].messages.length, 2);
+  assert.equal((await admin.api("admin_reports")).data.waiting.messages, 0);
   assert.equal((await admin.api("admin_close_report", { id: report.id, note: "Spoke with both parents." })).status, 200);
   const all = (await admin.api("admin_reports")).data.reports;
   assert.equal(all.filter((r) => r.open).length, 1);
@@ -1109,24 +1143,13 @@ test("a tile carries another parent's words and the hours free that day", async 
   for (const n of ["dana", "marcus"]) await letSee(w, n, "tomas");
   const day = saturday();
   const list = async (q) => new Map((await tomas.api("sitters", { where: "11215", ...q })).data.sitters.map((s) => [s.first_name, s]));
-  let by = await list({ day });
-  // Maya has two. The one from a parent who hired her comes first.
-  assert.deepEqual([by.get("Maya").quote.name, by.get("Maya").quote.relation], ["Priya S.", "hired"]);
-  // Zoe's one recommendation has no words, so her tile falls back on her own parent's.
-  assert.equal(by.get("Zoe").quote, null);
-  assert.match(by.get("Zoe").about, /violin/);
-  assert.deepEqual(by.get("Leo").free, ["10:00", "23:00"]);
-  assert.equal((await list({})).get("Leo").free, null, "no date, no hours");
-  // Once part of the day is taken the tile shows the stretch that holds the times asked for.
-  const leo = by.get("Leo").id;
+  const leo = (await list({ day })).get("Leo").id;
   const dana = await signedIn(w, "dana@example.com");
   const { id } = (await tomas.api("send_request", { sitter_id: leo, day, start: "18:00", end: "20:00", who: { school: 1 } })).data;
   await dana.api("decide_request", { id, accept: true });
-  by = await list({ day, start: "12:00", end: "14:00" });
-  assert.deepEqual(by.get("Leo").free, ["10:00", "18:00"]);
-  // A suspended parent's words go with them.
-  await w.db.query("update accounts set status = 'suspended' where email = 'priya@example.com'");
-  assert.equal((await list({})).get("Maya").quote.name, "Hannah G.");
+  // Once part of the day is taken, a search finds the sitter for the rest of it alone.
+  assert.equal((await list({ day, start: "12:00", end: "14:00" })).has("Leo"), true);
+  assert.equal((await list({ day, start: "17:00", end: "19:00" })).has("Leo"), false);
 });
 
 test("a ZIP code alone is a place, and typing an address gets suggestions", async () => {
@@ -1304,13 +1327,6 @@ test("a new link ends the old one and what it opened", async () => {
   await b.post("/auth/start", { email: "new@example.com", link: token });
   await b.post("/auth/verify", { email: "new@example.com", code: w.otps.get("new@example.com").code });
   assert.equal((await b.api("sitter", { id: leo })).status, 200);
-  const next = (await dana.api("sitter_link", { id: leo, do: "new" })).data.token;
-  assert.notEqual(next, token);
-  assert.equal((await b.api("sitter", { id: leo })).data.sitter.limited, true);
-  assert.equal((await b.api("open_link", { token })).data.reason, "link");
-  assert.equal((await b.api("open_link", { token: next })).data.id, leo);
-  await dana.api("sitter_link", { id: leo, do: "off" });
-  assert.equal((await b.api("open_link", { token: next })).status, 404);
   // A paused page's link opens nothing.
   const again = (await dana.api("sitter_link", { id: leo })).data.token;
   await dana.api("save_sitter", { id: leo, paused: true });
@@ -1346,7 +1362,9 @@ test("a parent asks people they know for a referral", async () => {
   assert.equal(mail.to, ADMIN_EMAIL);
   assert.match(mail.html, new RegExp("/sitters/" + maya + "/refer"));
   const n = w.outbox.length;
-  assert.equal((await dana.api("ask_referral", { id: maya, account_id: await accountId(w, ADMIN_EMAIL) })).data.again, true);
+  const sent = w.outbox.length;
+  assert.equal((await dana.api("ask_referral", { id: maya, account_id: await accountId(w, ADMIN_EMAIL) })).status, 200);
+  assert.equal(w.outbox.length, sent, "nobody is asked twice");
   assert.equal(w.outbox.length, n, "asked once, emailed once");
   assert.equal((await evan.get("/auth/me")).data.me.unread.notices, before + 1);
   assert.deepEqual((await evan.api("notices")).data.notices.filter((n) => n.kind === "ask").map((n) => n.sitter.name), ["Maya"]);

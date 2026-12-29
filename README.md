@@ -36,9 +36,10 @@ sends. Nothing else needs to be installed. The data resets when it stops.
 * **Joining** is open to any parent: what brings them and an email. Then a
   page each for their name and home, their kids, the schools and groups
   families know them from, and the page of a kid who babysits, in one list. Nobody waits to be let in.
-* **Names.** Members see each other as Marcus C., with only the schools
-  they share, until one invites or asks the other, or a request
-  is accepted.
+* **Names.** Members see each other's names, or Marcus C. for whoever chose
+  that in their profile, and only the schools they share, until one invites or
+  asks the other, or a request is accepted. A student and their parent's name
+  are kept apart until there is a connection.
 * **Invitations.** 100 a day, or 10 until a family already known here says it
   knows the member.
 * **Logging in** is a link or a code sent by email. There are no passwords,
@@ -65,8 +66,8 @@ sends. Nothing else needs to be installed. The data resets when it stops.
 * **Finding one.** The first page is a search bar in three parts: where
   (a street address, home by default), when (a date, a start and an end)
   and who (kids by age). It answers with tiles of the sitters who fit,
-  each with the total price, how often they have sat here, what another
-  parent wrote and the hours they are free that day. Filters
+  each with the total price and how often they have sat here. A sitter whose family
+  you do not know is listed for any date, with "Ask if free". Filters
   narrow the tiles after that.
 * **Asking with no connection.** A family that sees the short page can still ask
   for a date. The sitter's parent sees the family's name, town and
@@ -102,15 +103,16 @@ sends. Nothing else needs to be installed. The data resets when it stops.
   menu.
 * **Schools** are offered as they are typed, the ones nearby first. One that is
   not listed can be added. It counts at once, and is offered to others.
-* **Admin** is an area of its own for the people who run the site, with a link back to
-  the parent view. Its overview is for the last 30, 60 or 90 days or 12 months, or dates of your own,
-  with the totals, a chart of how they grew and the schools and parents with the most. Reports, messages, parents and bookings are each a
-  list with the open one beside it. A report shows who and what it is about and where
-  it was sent from, with a conversation with each parent. A parent's page has their
-  students, bookings, invitations and reports, and is where an account is suspended.
-  A booking can be canceled or moved for its parents, who are both told by email.
-  Sitters, schools, invitations and what the admins did are tables. Admin never
-  shows messages between parents, house info or a street address.
+* **Admin** is an area of its own for the people who run the site, under a bar that
+  leads back to the parent view. Its overview is for the last 30, 60 or 90 days or 12
+  months, or dates of your own, with the totals, a chart that shows any date's numbers
+  and the schools and parents with the most. Reports, messages, parents, sitters and
+  bookings are each a list with the open one beside it, and parents and sitters can be
+  filtered, by school for one. A report has a tab for the conversation with each
+  parent. An account is suspended on the parent's page and a student's page is hidden
+  on its own. A booking says what happened to it and when, and can be canceled or moved
+  for its parents, who are both told by email. Admin never shows messages between
+  parents, house info or a street address.
 
 ## Setup
 
@@ -293,12 +295,13 @@ Run `npm run live prune` after a push that fixes something, and
   admin also chooses daily, weekly and monthly summaries, and which single
   emails to get. Summaries go out with the reminders.
 * **Unsubscribing.** Every email has a link that stops them, with no sign-in.
-  Sign-in codes, account approved, date changes and cancellations still go out.
+  Sign-in codes, date changes, cancellations and messages from the site still go out.
 * **Two parents.** The second signs in with an email of their own to the same
   account, and has a name, a phone number and notifications of their own. The primary
   parent, whose name other families see first, can hand that to the other.
   Only the primary parent can remove the other or delete the account.
-* **Blocking.** Works both ways. Only the one who did it is told.
+* **Blocking.** Works both ways. Only the one who did it is told. If the parent blocked
+  or declined came by a student's link, the family's links stop, and Share makes new ones.
 
 ## The demo
 
@@ -306,7 +309,7 @@ Run `npm run live prune` after a push that fixes something, and
 runs in the visitor's browser. Nothing is sent or kept, and a reload starts
 it over. The visitor is Alex, who hires sitters and has one of her own. A
 request is accepted after five seconds, since nobody is there to answer it.
-Inviting, sharing, reporting and saving the profile are refused. The
+Inviting, sharing and reporting are refused. The
 families are at the top of `public/demo.js`.
 
 ## Testing
@@ -361,13 +364,13 @@ By the OWASP Top 10:
   treated as missing. Everything shown on a page or in an email
   is escaped. The Content Security Policy allows no inline script.
 * **Insecure design.** Students have no accounts and are never messaged.
-  No student photos or last names. Joining shows no students until someone
-  who knows the parent approves them. Email addresses are never shown, and a
+  No student photos or last names. A family with no connection sees a short
+  page with no name, school or schedule. Email addresses are never shown, and a
   phone number only after a request is accepted. A home address is seen
   by its owner alone, the address of a sit by the sitter's parent once they
   accept, and how far a sitter goes by their parent alone.
-  A link opens one sitter, never the rest. Daily limits on invitations, requests, messages, reports, contact
-  checks and address lookups.
+  A link opens one sitter, never the rest. Daily limits on invitations, requests, messages, reports, pages
+  opened and address lookups.
 * **Security misconfiguration.** Only `public/` is published. Row level
   security is on for every table with no policy, and the public keys hold
   no rights. The site refuses everything when its settings are missing.
@@ -381,7 +384,7 @@ By the OWASP Top 10:
 * **Integrity failures.** No third party script except Turnstile's on Join
   and Log in. A change must come from the site's own
   origin as JSON.
-* **Logging.** Admin actions and contact checks are written to
+* **Logging.** Admin actions are written to
   `audit_log`.
 * **Server side request forgery.** The functions call only Supabase,
   CloudMailin or Gmail, Turnstile, Gravatar, the Census geocoder, Geoapify and Photon, at

@@ -23,14 +23,16 @@ export function esc(s) {
   return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
-// Names go in emails that carry the site's own name, so nothing in one may be, or turn into, a link.
-const LINK = /(?:https?:|www\.)\S*|[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}(?:[/?#:]\S*)?/gi;
-const oneLine = (s, n) => String(s == null ? "" : s).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e\u2060-\u2069]+/g, " ").replace(LINK, "").replace(/[<>@]/g, "").replace(/ +/g, " ").trim().slice(0, n);
+// Names go in emails that carry the site's own name, so nothing in one may be, or turn into, a link. What starts as one is taken
+// out, and a dot inside a word gets a space after it, which leaves a name like Mary St.James whole and evil.com no longer an address.
+const LINK = /(?:https?:|www[.\u3002\uff0e\uff61])\S*/gi;
+const oneLine = (s, n) => String(s == null ? "" : s).replace(/[\u0000-\u001f\u007f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u2069]+/g, " ").replace(/[<>@]/g, "").replace(LINK, "")
+  .replace(/[.\u3002\uff0e\uff61](?=[\p{L}\p{N}-]{2})/gu, ". ").replace(/ +/g, " ").trim().slice(0, n);
 
 /** A link in a line of text. label is already safe. */
 const at = (site, path, label) => '<a href="' + esc(site + path) + '" style="color:#0b7a6e">' + label + "</a>";
-/** A parent's name, linked to their page. */
-const who = (site, p) => { const name = esc(oneLine((p || {}).name, 80)) || "A parent"; return p && p.id ? at(site, "/members/" + encodeURIComponent(p.id), name) : name; };
+/** A parent's name in an email to an admin, linked to their page in Admin. */
+const who = (site, p) => { const name = esc(oneLine((p || {}).name, 80)) || "A parent"; return p && p.id ? at(site, "/admin/parents/" + encodeURIComponent(p.id), name) : name; };
 const STANDS = { sent: "Not answered yet", accepted: "Accepted", declined: "Declined", canceled: "Canceled" };
 // What the grown-up is to the student, when not a parent, and whose profile it is.
 const KIN = { guardian: "guardian", grandmother: "grandmother", grandfather: "grandfather", aunt: "aunt", uncle: "uncle" };
@@ -143,7 +145,7 @@ function write(env, site, m) {
     case "declined":
       return mail(about + " cannot babysit for you", [from + " declined your request.", when], "See the request", thread);
     case "canceled":
-      return mail(subjectFrom + " canceled " + about + "'s booking", [[["Date", dateOf(m)], ["Time", timeOf(m)]], m.repeats ? "This booking repeats, so check the other dates." : m.more > 0 && "The other dates are canceled too."], "See the details", thread);
+      return mail(subjectFrom + (m.unanswered ? " canceled " + (m.unanswered === "theirs" ? "their" : "your") + " request for " + about : " canceled " + about + "'s booking"), [[["Date", dateOf(m)], ["Time", timeOf(m)]], m.repeats ? "This booking repeats, so check the other dates." : m.more > 0 && "The other dates are canceled too."], "See the details", thread);
     case "remind":
       return mail("Reminder: " + about + " babysits tomorrow", [sitter + " babysits for " + (m.mine ? from : "you") + " tomorrow, " + whenOf(m) + "."], "See the details", thread, { title: sitter + " babysits tomorrow" });
     case "after":
@@ -158,12 +160,12 @@ function write(env, site, m) {
     case "lapsed":
       return mail(about + "'s booking is canceled", [(m.mine ? from + " did not answer" : "You did not answer " + from) + " about the new date or time by " + untilOf(m) + ", so the booking is canceled.", moved], "See the details", thread);
     case "left":
-      return mail(about + "'s booking is canceled", [from + " deleted their account.", [["Date", dateOf(m)], ["Time", timeOf(m)]], m.repeats && "Any later date you had planned is canceled too."], "Open Bookings", "/bookings");
+      return mail(m.unanswered ? "The request for " + about + " is canceled" : about + "'s booking is canceled", [from + " deleted their account.", [["Date", dateOf(m)], ["Time", timeOf(m)]], m.repeats && "Any later date you had planned is canceled too."], "Open Bookings", "/bookings");
     case "message":
       return mail(subjectFrom + " sent a message" + (sitter ? " about " + about : ""), ["We do not put messages in emails. You can read it and reply on Student Babysitters."], "Read the message", "/messages/" + encodeURIComponent(String(m.from_id || "")), { title: from + " sent you a message" + (sitter ? " about " + sitter : "") });
     // What an admin did with a booking, told to both of its parents.
     case "site_canceled":
-      return mail("Student Babysitters canceled " + about + "'s booking", ["We canceled this booking. It was not the other parent.", [["Date", dateOf(m)], ["Time", timeOf(m)]]], "See the details", thread);
+      return mail(m.unanswered ? "Student Babysitters canceled a request for " + about : "Student Babysitters canceled " + about + "'s booking", ["We canceled this " + (m.unanswered ? "request" : "booking") + ". It was not the other parent.", [["Date", dateOf(m)], ["Time", timeOf(m)]], m.more > 0 && "The other dates are canceled too."], "See the details", thread);
     case "site_moved":
       return mail("Student Babysitters changed " + about + "'s booking", ["We changed the date or time of this booking. It was not the other parent.", [["Old", both(m.was || {})], ["New", both(m)]]], "See the details", thread);
     // From the site itself, about their account or a concern. What it says is read there.
@@ -181,7 +183,7 @@ function write(env, site, m) {
       const child = s && name(s.name, 40);
       return mail(subjectFrom + " reported a concern" + (s ? " about " + oneLine(s.name, 40) : m.about ? " about " + oneLine(m.about.name, 80) : ""), [[
         ["From", who(site, { id: m.from_id, name: m.from })],
-        ["About", s ? (s.id ? at(site, "/sitters/" + encodeURIComponent(s.id), child) : child) : m.about && who(site, m.about)],
+        ["About", s ? at(site, "/admin/sitters/" + encodeURIComponent(s.id), child) : m.about && who(site, m.about)],
         ...(s ? [[child + "'s parent", who(site, s.parent)]] : []),
         ...(b ? [["Booking", name(b.sitter, 40) + " for " + who(site, b.hirer)], ["Date", dateOf(b)], ["Time", timeOf(b)], ["Status", STANDS[b.status]], [name(b.sitter, 40) + "'s parent", who(site, b.parent)]] : [])]],
       "Read the report", "/admin/reports/" + encodeURIComponent(String(m.id || "")));
@@ -246,7 +248,7 @@ export async function deliver(env, request, m) {
   }
 }
 
-// The emails a member may turn off, by the name each has under Notifications.
+// The emails a member may turn off, by the name each has under Emails.
 const TURNED_OFF_BY = { request: "requests", accepted: "requests", declined: "requests", changed: "requests", message: "messages", remind: "reminders", after: "after", referral: "referrals", joined: "links" };
 
 /** Sends several, each to the second parent on the account too when there is one. Either may have turned off that kind. */
@@ -256,9 +258,9 @@ export async function deliverAll(env, request, mail) {
   const members = emails.length && mailOn(env) ? (await rpc(env, "sbs_also", { p_emails: emails })).data : {};
   if (!members) console.error("The database could not say who turned emails off, so only the ones that always go out did");
   const wants = (off, m) => !TURNED_OFF_BY[m.kind] || (!!members && !(off || []).includes(TURNED_OFF_BY[m.kind]));
-  // An admin may have turned off this kind.
+  // An admin may have turned off this kind. Several schools at once is unusual activity too. A parent's answer always goes out.
   for (const m of mail.filter((x) => x.admins)) {
-    const r = await rpc(env, "sbs_admins_wanting", { p_emails: superadmins(env), p_key: "admin_" + m.kind });
+    const r = await rpc(env, "sbs_admins_wanting", { p_emails: superadmins(env), p_key: "admin_" + (m.kind === "claims" ? "looks" : m.kind) });
     if (Array.isArray(r.data)) m.only = r.data;
   }
   await Promise.all(mail.flatMap((m) => {

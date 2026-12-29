@@ -62,7 +62,6 @@ const ACTIONS = new Map(Object.entries({
   save_school: "sbs_save_school",
   block: "sbs_block",
   know: "sbs_know",
-  classmates: "sbs_classmates",
   may_know: "sbs_may_know",
   notices: "sbs_open_notices",
   find_parent: "sbs_find_parent",
@@ -84,14 +83,14 @@ const ADMIN = new Map(Object.entries({
   admin_people: "sbs_admin_people",
   admin_person: "sbs_admin_person",
   admin_sitters: "sbs_admin_sitters",
+  admin_sitter: "sbs_admin_sitter",
   admin_bookings: "sbs_admin_bookings",
   admin_booking: "sbs_admin_booking",
   admin_cancel_booking: "sbs_admin_cancel_booking",
   admin_move_booking: "sbs_admin_move_booking",
   admin_schools: "sbs_admin_schools",
   admin_talks: "sbs_admin_talks",
-  admin_invitations: "sbs_admin_invitations",
-  admin_log: "sbs_admin_log",
+  admin_find: "sbs_admin_find",
   admin_add_school: "sbs_admin_add_school",
   admin_edit_school: "sbs_admin_edit_school",
   admin_merge_school: "sbs_admin_merge_school",
@@ -160,6 +159,8 @@ const SAY = {
   days: "Choose at least one day of the week.",
   hours: "Choose a start and a later end.",
   link: "This link is not in use. Check with the family who sent it.",
+  site_name: "That name belongs to the site. Use your own.",
+  dropped: "You removed a referral they wrote, so they cannot write another.",
   newcomer: "You can do that once a parent here has said they know you.",
   asked: "You already asked this family. Message them instead.",
   too_long: "That is longer than they babysit at a time.",
@@ -255,7 +256,10 @@ export async function onRequest(context) {
   }
   if (["remove_partner", "partner_agree", "make_primary", "delete_account"].includes(action)) forget();
   if (gone.length) await dropLogins(env, gone);
-  if (action === "delete_account") {
+  // A second parent who leaves is signed out, as whoever deletes the account is. One who says it is not their family stays, and may join on their own.
+  // Whoever says it is not their family is told nothing about it.
+  if (action === "remove_partner" && who.second && !who.agreed) return json({ ok: true }, 200, who.setCookies);
+  if (action === "delete_account" || (action === "remove_partner" && who.second)) {
     return json({ ok: true }, 200, clearCookies());
   }
   return json(out, 200, who.setCookies);

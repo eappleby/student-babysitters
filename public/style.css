@@ -109,7 +109,6 @@ body.is-loading main, body.is-loading .nav, body.is-loading .foot { display: non
 .legal section { margin-top: 40px; scroll-margin-top: 24px; }
 .legal article p, .legal article ul { margin-top: 12px; line-height: 1.6; }
 .legal article ul { padding-left: 22px; list-style: disc; }
-#start #school-part[hidden] + .field { margin-top: 16px; }
 .legal article li + li { margin-top: 8px; }
 .toc { display: none; }
 .toc ul { list-style: none; }
@@ -184,8 +183,6 @@ select { appearance: none; -webkit-appearance: none; padding-right: 40px; backgr
 .dlg .sub + .field { margin-top: 16px; }
 .note.before { margin: 0 0 16px; }
 .head + .note { margin-bottom: 20px; }
-.people.share .ava { flex: none; }
-.people.share strong { flex: 1; }
 .kid-form { max-width: 560px; }
 .people > li.kid-on { display: block; padding: 16px 0; }
 form .actions { margin-top: 20px; }
@@ -226,8 +223,8 @@ form .actions { margin-top: 20px; }
 .hero-card .btn.primary { width: 100%; }
 .hero-card > .btn + .btn { width: 100%; margin-top: 12px; }
 
-.demo-bar { display: flex; align-items: center; justify-content: center; gap: 20px; margin-bottom: -18px; padding: 8px max(20px, env(safe-area-inset-right)) 26px max(20px, env(safe-area-inset-left)); background: var(--ink); color: #fff; }
-.demo-bar + .top { position: relative; border-radius: 18px 18px 0 0; }
+.demo-bar, .view-bar { display: flex; align-items: center; justify-content: center; gap: 20px; margin-bottom: -18px; padding: 8px max(20px, env(safe-area-inset-right)) 26px max(20px, env(safe-area-inset-left)); background: var(--ink); color: #fff; }
+.demo-bar + .top, .view-bar + .top { position: relative; border-radius: 18px 18px 0 0; }
 
 /* The search: one bar in three parts, each opening a panel under it. */
 .bar { position: relative; max-width: 880px; margin: 0 auto; }
@@ -527,11 +524,10 @@ a.chip { color: var(--ink); text-decoration: none; }
 
 /* Requests */
 .tabs { display: flex; gap: 4px; margin: 20px 0 24px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
-.tabs a { display: inline-flex; align-items: center; color: var(--ink-2); text-decoration: none; }
-.tabs button, .tabs a { flex: none; min-height: 48px; padding: 0 16px; border: 0; background: none; color: var(--ink-2); font-weight: 600; cursor: pointer; }
-.tabs button:hover, .tabs a:hover { color: var(--ink); }
-.tabs [aria-selected="true"], .tabs [aria-current="page"] { color: var(--ink); box-shadow: inset 0 -3px 0 var(--ink); }
-.tabs button:focus-visible, .tabs a:focus-visible { outline-offset: -3px; }
+.tabs a { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; flex: none; min-height: 48px; padding: 0 16px; border: 0; background: none; color: var(--ink-2); font-weight: 600; cursor: pointer; }
+.tabs a:hover { color: var(--ink); }
+.tabs [aria-current="page"] { color: var(--ink); box-shadow: inset 0 -3px 0 var(--ink); }
+.tabs a:focus-visible { outline-offset: -3px; }
 /* A list at the left and one of its lines at the right, each scrolling on its own. On a phone they are two pages. */
 .pane-list .thread a { position: relative; display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 14px; align-items: start; padding: 14px 12px; border-radius: 16px; color: var(--ink); text-decoration: none; }
 /* Not read yet is a faint teal, and under the pointer or open is gray. */
@@ -557,10 +553,12 @@ a.chip { color: var(--ink); text-decoration: none; }
 .pane-find::-webkit-search-cancel-button { display: none; }
 .finding .pane-find { clip-path: inset(-4px); opacity: 1; visibility: visible; }
 .finding .pane-name { opacity: 0; }
-.finding a.find { visibility: hidden; }
+.finding .find:not([aria-expanded]) { visibility: hidden; }
 .find { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 48px; height: 48px; margin-right: -12px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink); cursor: pointer; }
 .find:hover { background: var(--wash); }
-a.find { margin: 0 -12px 0 auto; }
+.pane-head .find:not([aria-expanded]) { margin: 0 -12px 0 auto; }
+.find.on { background: var(--wash); box-shadow: inset 0 0 0 2px var(--ink); }
+.pane-note { margin: -8px 0 12px; }
 .find svg { width: 20px; height: 20px; }
 /* The bar over what is open: who it is with, or what it is. */
 .pane-top { display: flex; align-items: center; gap: 14px; margin-bottom: 24px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
@@ -755,7 +753,7 @@ td .btn { padding: 0 14px; }
 }
 @media (max-width: 759px) {
   .tabs { gap: 0; }
-  .tabs button, .tabs a { padding: 0 9px; }
+  .tabs a { padding: 0 9px; }
   .choices:not(.small) .choice-in { flex-direction: row; align-items: center; }
   .choices:not(.small) .choice-pic { flex: none; width: 88px; height: 88px; }
   .choices:not(.small) .choice-pic svg { width: 68px; height: 68px; }
@@ -835,7 +833,6 @@ td .btn { padding: 0 14px; }
 .bot:not(:empty) { margin-top: 16px; }
 .picks + .split { margin-top: 28px; }
 #new-school { margin-top: 16px; }
-#school-part { margin-top: 16px; }
 
 /* The admin's tables, which DataTables builds. Its own stylesheet is not used. */
 .dt-layout-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
@@ -868,8 +865,6 @@ td .btn { padding: 0 14px; }
 .dt-paging-button.current { border-color: var(--ink); }
 .dt-paging-button.disabled { color: #77858f; cursor: default; }
 /* Admin: its sections under the site's name, and what its pages have that a parent's do not. */
-.nav > .mark { margin-right: 4px; }
-@media (max-width: 480px) { .nav > .mark { display: none; } }
 .ranges { position: relative; }
 .range-set { display: flex; padding: 3px; border: 1px solid var(--edge); border-radius: 999px; background: #fff; }
 .range { min-height: 48px; padding: 0 18px; border: 0; border-radius: 999px; background: none; color: var(--ink-2); font-weight: 600; white-space: nowrap; cursor: pointer; }
@@ -885,14 +880,22 @@ td .btn { padding: 0 14px; }
   .in-short { display: inline; }
   .pop-range { right: auto; left: 0; }
 }
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
-.stats > div { padding: 14px 18px; border: 1px solid var(--line); border-radius: 16px; }
-.stats dt { color: var(--ink-2); font-size: 0.875rem; }
-.stats dd { font-size: 1.5rem; font-weight: 800; }
-.stats dd .sub { font-weight: 400; }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.stats > div { min-width: 0; padding: 16px 20px 14px; border: 1px solid var(--line); border-radius: 16px; }
+.stats dt { color: var(--ink-2); font-size: 0.875rem; white-space: nowrap; }
+.stats dd { font-size: 2.5rem; font-weight: 800; line-height: 1.2; white-space: nowrap; }
+.stats dd.long { font-size: 1.5rem; line-height: 2; }
+.stats dd .sub { font-size: 1rem; font-weight: 400; }
+@media (max-width: 759px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* How the site grew, as lines. Each has a color and a stroke of its own, shown beside its number. */
 .chart { position: relative; margin-top: 12px; padding: 20px 20px 12px; border: 1px solid var(--line); border-radius: 20px; }
 .chart svg { display: block; width: 100%; height: 220px; overflow: visible; }
+.chart-in { position: relative; cursor: crosshair; touch-action: pan-y; }
+.chart-at { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px solid var(--ink); pointer-events: none; }
+.chart-tip { position: absolute; top: 8px; z-index: 1; display: grid; gap: 4px; min-width: 168px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: #fff; box-shadow: 0 6px 20px rgb(34 48 60 / 0.14); font-size: 0.875rem; pointer-events: none; }
+.chart-tip[hidden] { display: none; }
+.chart-tip > span { display: flex; align-items: center; color: var(--ink-2); }
+.chart-tip b { margin-left: auto; padding-left: 16px; color: var(--ink); }
 .chart path, .chart polyline { fill: none; vector-effect: non-scaling-stroke; }
 .chart .grid { stroke: var(--line); stroke-width: 1; }
 .chart polyline { stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
@@ -909,5 +912,4 @@ td .btn { padding: 0 14px; }
 /* What a report says, cut off after two lines in a list. */
 .thread-text > .two-lines, .hire span .two-lines { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .thread-text > .word { margin-top: 2px; font-size: 0.875rem; }
-.party h2 .for { font-size: 1rem; }
-.party .talk { max-height: 360px; overflow-y: auto; padding: 14px 4px 4px; }
+.party .talk { max-height: 46vh; overflow-y: auto; padding: 4px; }

@@ -138,6 +138,14 @@ export async function identify(request, env) {
   return { email: null, setCookies: at || rt ? clearCookies() : [] };
 }
 
+/** An access token that still works, to end the session with, or null. */
+export async function liveToken(request, env) {
+  const c = readCookies(request);
+  if (c.sbs_at && expiry(c.sbs_at) > Date.now() / 1000 + 20) return c.sbs_at;
+  const s = c.sbs_rt ? await refresh(env, c.sbs_rt).catch(() => null) : null;
+  return s ? s.access_token : null;
+}
+
 export function forget() { seen.clear(); refreshing.clear(); known.clear(); }
 
 export function superadmins(env) {
@@ -171,7 +179,8 @@ export async function whoIs(request, env, fresh = false) {
     return { email: null, reason: r.data.reason, setCookies: clearCookies() };
   }
   if (known.size > 5000) known.clear();
-  known.set(id.email, { at: Date.now(), id: r.data.me.id, agreed: r.data.me.agreed !== false, second: r.data.me.owner === false });
+  // Two parents may be parted at any moment, by a copy of this that others do not hear of, so either is asked after each time.
+  if (r.data.me.owner !== false && !r.data.me.partner) known.set(id.email, { at: Date.now(), id: r.data.me.id, agreed: r.data.me.agreed !== false, second: r.data.me.owner === false });
   return { email: id.email, accountId: r.data.me.id, agreed: r.data.me.agreed !== false, second: r.data.me.owner === false, admin, me: r.data.me, setCookies: id.setCookies };
 }
 

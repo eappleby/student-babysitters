@@ -7,7 +7,7 @@
 //
 // Suggestions come from Geoapify when GEOAPIFY_KEY is set. Without it they
 // come from Photon, komoot's free server over OpenStreetMap, which promises
-// nothing and slows down whoever leans on it, so set the key before launch.
+// nothing and slows down whoever leans on it, so a busy site wants the key.
 //
 // All of it is asked from here, not from the browser, so the page's Content
 // Security Policy stays shut and none of these services sees who is asking.

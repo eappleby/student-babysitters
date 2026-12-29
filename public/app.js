@@ -15,13 +15,17 @@ const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
 // q is the search a parent last ran: where, when and who. The sitter's page
 // picks it up. f is the filters over its results.
-const S = { me: null, admin: false, turnstile: null, down: "", signin: null,
+/** What the pages keep for whoever is signed in. It starts over with each who signs in. */
+const nothingKept = () => ({
   q: { where: "", day: "", start: "", end: "", touched: false, who: { infant: 0, toddler: 0, preschool: 0, school: 0, older: 0 } },
   // Whose bookings are listed, how far each list is scrolled, and the notifications not opened yet.
   who: "", scrolled: {}, fresh: new Set(),
   // The search open over a list, as { name, text }, and what closes it.
-  find: null, unfind: null, free: null, may: null,
-  f: noFilters() };
+  find: null, unfind: null, free: null,
+  // The parents, and an admin's list, being gone through one after another, and the dates of Overview.
+  parents: null, found: null, kept: null, range: null,
+  f: noFilters() });
+const S = { me: null, admin: false, turnstile: null, down: "", signin: null, ...nothingKept() };
 let turn = 0;
 
 // Under /demo the same pages run on made up families, and demo.js answers in
@@ -39,8 +43,6 @@ const AGE_COLOR = { infant: "butter", toddler: "pink", preschool: "lilac", schoo
 const PRONOUNS = { she: "she/her", he: "he/him", they: "they/them" };
 const WHO = { infant: ["Babies", "Under 1"], toddler: ["Toddlers", "Ages 1 and 2"], preschool: ["Preschoolers", "Ages 3 and 4"],
   school: ["Kids", "Ages 5 to 7"], older: ["Older kids", "Ages 8 and up"] };
-// Who a parent lets see their sitter's page. Each choice takes in the ones after it.
-
 const LEVEL_TILE = { sitter: "", helper: LEVEL.helper, with_adult: LEVEL.with_adult };
 const TRAINING = { course: "Babysitting course", cpr: "CPR", first_aid: "First aid", epinephrine: "Epinephrine" };
 const RELATION = { hired: "I hired them", friend: "Family friend", neighbor: "Neighbor", coach: "Coach or teacher", other: "I know the family" };
@@ -78,7 +80,6 @@ const ICON = {
   messages: '<path d="M21 12a8 8 0 0 1-11.8 7L4 20l1.1-4.5A8 8 0 1 1 21 12z"/>',
   family: '<path d="M4 11 12 4l8 7"/><path d="M6 10v10h12V10"/>',
   people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><circle cx="17.5" cy="9" r="2.5"/><path d="M17 14.6c2.4.2 4 1.8 4.5 4.4"/>',
-  admin: '<path d="M12 3 5 6v6c0 4.2 2.9 7.6 7 9 4.1-1.4 7-4.8 7-9V6z"/>',
   one: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.7-4 3.5-6 7-6s6.3 2 7 6"/>',
   filters: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
@@ -213,6 +214,7 @@ async function api(action, body) {
     go("/", true);
     throw new Halt();
   }
+  if (/^admin_(set|cancel|move|add|edit|merge|remove)_/.test(action)) S.kept = null;
   if (!resp.ok || !data) throw new Error((data && data.error) || "That could not be done. Try again later.");
   return data;
 }
@@ -358,6 +360,10 @@ function confirmFirst(title, says, label, no = "Cancel") {
   });
 }
 
+/** One of the things to do with what a page shows: a picture and a word. */
+const tool = (pic, label, attrs, cls = "") => '<button type="button" class="btn tool' + cls + '" ' + attrs + ">" + icon(pic) + label + "</button>";
+/** A line of a dl.facts. One with nothing to say is left out. value is HTML. */
+const fact = (label, value) => (value ? "<dt>" + label + "</dt><dd>" + value + "</dd>" : "");
 const field = (label, control, hint) => '<label class="field"><span>' + esc(label) + (hint ? "<small>" + esc(hint) + "</small>" : "") + "</span>" + control + "</label>";
 const options = (pairs, chosen) => pairs.map(([v, l]) => '<option value="' + esc(v) + '"' + (String(v) === String(chosen) ? " selected" : "") + ">" + esc(l) + "</option>").join("");
 const checks = (legend, name, labels, chosen, cls = "") => '<fieldset class="checks ' + cls + '"><legend>' + esc(legend) + "</legend>" +
@@ -470,14 +476,14 @@ const theirs = (p) => (p.id ? first(p.name) : p.name);
  * are connected runs along the bottom. With a search behind it the price is for that many
  * kids, and the total when the search had both times.
  */
-function tile(s, { hours = null, kids = 1 } = {}) {
+function tile(s, { hours = null, kids = 1, day = "" } = {}) {
   const price = s.price != null ? s.price : priceFor(s, kids);
   const kind = s.draft && s.steps && !s.steps.includes("kind") ? "" : LEVEL[s.level];
   return '<li class="tile">' + heart(s) + avatar(s, "small") + '<div class="tile-in">' +
     '<div class="tile-top"><h2><a href="/sitters/' + esc(s.id) + '">' + esc(calledAs(s)) + "</a></h2>" + (s.tie.known ? '<span class="tile-known">' + icon("known_mark") + '<span class="sr">You know this family</span></span>' : "") +
     (gradeOf(s) && !s.limited ? '<span class="tile-grade">' + esc(gradeOf(s)) + "</span>" : "") + "</div>" +
     "<p>" + (kind ? esc(kind) + " \u00b7 " : "") + (s.sits > 0 ? plural(s.sits, "sit", "sits") : '<em class="tile-new">New</em>') + "</p>" +
-    '<p class="tile-price">' + (s.rate == null ? "No price yet" : hours ? "$" + esc(s.total) + " total" : "$" + esc(price) + "/hr") + "</p>" +
+    '<p class="tile-price">' + (s.rate == null ? "No price yet" : hours ? "$" + esc(s.total) + " total" : "$" + esc(price) + "/hr") + (s.limited && day ? DOT + "Ask if free" : "") + "</p>" +
     marks(s) + "</div>" + connection(s) + "</li>";
 }
 
@@ -580,7 +586,8 @@ function typeahead(input, { label, words, find, min = 0, wait = 250, taken = () 
   // Pressing on the list must not take the focus from the field.
   pane.addEventListener("mousedown", (e) => { if (!e.target.closest("a")) e.preventDefault(); });
   list.addEventListener("click", (e) => { const li = e.target.closest("li"); if (li) take([...list.children].indexOf(li)); });
-  input.addEventListener("blur", () => setTimeout(() => { if (!box.contains(document.activeElement)) shut(); }, 0));
+  // Coming back to the field at once is not leaving it.
+  input.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== input && !box.contains(document.activeElement)) shut(); }, 0));
 }
 
 /** Whole addresses, while one is typed. */
@@ -777,7 +784,7 @@ function calendar(box, { picked = "", months = 12, state, onPick, from = "", sho
 }
 
 // What a sit may start and end at, as sbs_span_ok() has it.
-const startOptions = (chosen) => options(halfHours("06:00", "23:00"), chosen);
+const startOptions = (chosen) => options(halfHours("06:00", "23:30"), chosen);
 const endOptions = (chosen, start) => options(halfHours(start ? clock(minsOf(start) + 30) : "06:30", LATEST), chosen);
 // Wherever a start is chosen, the ends offered are the ones after it. One that no longer fits is asked for again, or three hours on.
 document.addEventListener("change", (e) => {
@@ -806,14 +813,18 @@ function reportButton(what) {
 function blockButton(who, on) {
   return '<p><button type="button" class="linkish" data-block="' + esc(who.id) + '" data-on="' + (on ? "" : "1") + '">' + (on ? "Unblock " : "Block ") + esc(first(who.name)) + "</button></p>";
 }
+// A family's links stop when someone who came by one is turned away, for everyone they were sent to.
+const NEW_LINK = "Your students' links no longer work. Share makes new ones.";
 function bindBlock(root) {
   for (const b of $$("[data-block]", root)) b.addEventListener("click", async () => {
     const on = !!b.dataset.on;
     const name = b.textContent.replace(/^(Block|Unblock) /, "");
     if (on && !(await confirmFirst("Block " + name + "?", "Neither of you will see the other's students or be able to write. Any booking coming up between you is canceled.", "Block"))) return;
     try {
-      S.me = { ...S.me, ...(await api("block", { id: b.dataset.block, on })).me };
-      toast(name + (on ? " blocked" : " unblocked"));
+      const d = await api("block", { id: b.dataset.block, on });
+      S.me = { ...S.me, ...d.me };
+      S.parents = S.found = null;
+      toast(name + (on ? " blocked" : " unblocked") + (d.new_link ? ". " + NEW_LINK : ""));
     } catch (x) { if (x instanceof Halt) return; toast(x.message); }
     drawNav();
     render();
@@ -981,11 +992,12 @@ async function linkPage(token) {
 
 // The same link for someone signed in goes straight to the sitter.
 async function openLinkPage(token) {
-  return go("/sitters/" + (await api("open_link", { token })).id, true);
+  return moveTo("/sitters/" + (await api("open_link", { token })).id);
 }
 
 async function signedIn() {
-  S.signin = null;
+  // Whoever was signed in here before may be another family.
+  Object.assign(S, nothingKept(), { signin: null });
   await loadMe();
   // A link may have been someone else's, so it is said whose account this is.
   if (S.me && S.me.welcomed) toast("Signed in as " + (S.me.login || S.me.email));
@@ -1025,7 +1037,7 @@ function loginPage() {
   };
 }
 
-const STATES = "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split(" ");
+const STATES = "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA PR RI SC SD TN TX UT VT VA WA WV WI WY".split(" ");
 const schoolFields = (zip = "", is = {}) => field("Type", '<select name="what">' + options(Object.entries(WHAT), is.kind) + "</select>") + field("Name", '<input type="text" name="name" maxlength="120" required value="' + esc(is.name) + '">') + schoolPlace(zip, is);
 const schoolPlace = (zip = "", is = {}) => field("City", '<input type="text" name="city" maxlength="80" required value="' + esc(is.city) + '">') + '<div class="row">' +
   field("State", '<select name="state" required><option value=""></option>' + options(STATES.map((s) => [s, s]), is.state) + "</select>") +
@@ -1250,7 +1262,7 @@ async function sittersPage() {
     for (const b of $$("[data-chip]")) b.addEventListener("click", () => { CHIPS[b.dataset.chip][2](); draw('[data-chip="' + b.dataset.chip + '"]'); });
     // Heard and not seen: a screen reader has no other way to know that the list changed.
     $("#tally").textContent = plural(rows.length, "sitter", "sitters");
-    $("#rows").innerHTML = rows.map((s) => tile(s, { hours: d.hours, kids })).join("");
+    $("#rows").innerHTML = rows.map((s) => tile(s, { hours: d.hours, kids, day: q.day })).join("");
     fitTies();
     $("#none").hidden = rows.length > 0 || !!problem;
     $("#none").innerHTML = all.length ? "No sitters match these filters."
@@ -1665,7 +1677,7 @@ function panes(name, { view, list, more = "", find, empty, bind, key = name }) {
 }
 /** The search over a list. It opens from the magnifying glass, lists what matches as it is typed, and stays open while what it found is read. */
 function bindFind(name, { says, run }, box) {
-  const [head, input, button, rows, found, status] = [".pane-head", ".pane-find", "button.find", ".pane-rows", ".pane-found", "[role=status]"].map((x) => $(x, box));
+  const [head, input, button, rows, found, status] = [".pane-head", ".pane-find", ".find[aria-expanded]", ".pane-rows", ".pane-found", "[role=status]"].map((x) => $(x, box));
   let asked = 0;
   let timer;
   const draw = async (typed) => {
@@ -1717,7 +1729,8 @@ function bindFind(name, { says, run }, box) {
 }
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.unfind && !$("dialog[open]")) S.unfind(); });
 /** Whether each word typed begins a word of the text. */
-const hasWords = (text, typed) => typed.toLowerCase().split(/\s+/).every((w) => (" " + text.toLowerCase()).includes(" " + w));
+const onlyWords = (text) => text.toLowerCase().replace(/['’]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const hasWords = (text, typed) => !!onlyWords(typed) && onlyWords(typed).split(" ").every((w) => (" " + onlyWords(text)).includes(" " + w));
 const unreadSay = (is) => (is ? '<span class="sr"> (' + (is === true ? "unread" : is) + ")</span>" : "");
 const boxOf = (r) => (r.status === "declined" || r.status === "canceled" || isOver(r) ? "past" : r.status === "sent" || r.change === "theirs" ? "waiting" : "upcoming");
 
@@ -1725,10 +1738,12 @@ const boxOf = (r) => (r.status === "declined" || r.status === "canceled" || isOv
 // hires and has sitters, or has several sitters, can look at one at a time.
 /** Bookings beside their calendar, or one of them in its place. On a phone the calendar is a page of its own, at /bookings/calendar. */
 async function bookingsPage(id) {
-  if (id === "calendar" && isWide()) return go("/bookings", true);
+  if (id === "calendar" && isWide()) return moveTo("/bookings");
   const view = id && id !== "calendar" ? await bookingPage(id) : null;
-  if (id && id !== "calendar" && !view) return null;
-  const [{ requests }, { sits }] = await Promise.all([api("requests"), api("sits")]);
+  if (view && view.to) return view;
+  // The calendar is beside the list with no booking open, and on a phone it is a page of its own.
+  const dates = !view && (id || isWide());
+  const [{ requests }, { sits }] = await Promise.all([api("requests"), dates ? api("sits") : { sits: [] }]);
   const mine = new Map();
   for (const r of requests) if (!r.asked && r.sitter_id) mine.set(r.sitter_id, r);
   const hires = requests.some((r) => r.asked);
@@ -1750,7 +1765,7 @@ async function bookingsPage(id) {
   const list = () => (views.length > 2 ? '<div class="chips">' + views.map(([k, label, pic]) => '<button type="button" class="chip" data-view="' + esc(k) + '" aria-pressed="' + (k === S.who) + '">' + pic + esc(label) + "</button>").join("") + "</div>" : "") + listOf(requests.filter(seen));
   // A search goes through all of them, by the names, the date in words and how it stands.
   const words = (r) => [r.sitter, r.other.name, dateOf(r.day).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" }), stateOf(r)[1]].join(" ");
-  const cal = view || !requests.length || !(id || isWide()) ? null : { title: "Bookings", html: '<div class="pane-top">' + backTo("/bookings", "bookings", "phone-only") + '<h1>Calendar</h1></div><div id="booked"></div>', bind: () => drawCal() };
+  const cal = !dates || !requests.length ? null : { title: "Bookings", html: '<div class="pane-top">' + backTo("/bookings", "bookings", "phone-only") + '<h1>Calendar</h1></div><div id="booked"></div>', bind: () => drawCal() };
   const drawCal = () => {
     const dated = sits.filter(seen);
     $("#booked").innerHTML = dated.length ? '<div id="cal" class="cal-wide"></div><ul class="people block" id="month"></ul>' : '<p class="empty">Nothing booked yet.</p>';
@@ -1774,10 +1789,12 @@ const confirmButtons = (who) => '<div class="actions"><button type="button" clas
 function bindConfirm(people) {
   const act = async (id, yes) => {
     const name = first((people.find((p) => p.id === id) || {}).name);
-    if (!(await confirmFirst((yes ? "Confirm " : "Decline ") + name + "?", !yes ? "They will not be able to see your page again." : "Do this only if you know them. Parents you know see your full name and your students' pages.", yes ? "Confirm" : "Decline"))) return;
+    if (!(await confirmFirst((yes ? "Confirm " : "Decline ") + name + "?", !yes ? "Your conversation with them is closed, and they cannot open your students' pages." : "Do this only if you know them. Parents you know see your full name and your students' pages.", yes ? "Confirm" : "Decline"))) return;
     try {
-      S.me.unread = (await api("confirm", { id, yes })).unread;
-      toast(name + (yes ? " confirmed" : " declined"));
+      const d = await api("confirm", { id, yes });
+      S.me.unread = d.unread;
+      S.parents = S.found = null;
+      toast(name + (yes ? " confirmed" : " declined") + (d.new_link ? ". " + NEW_LINK : ""));
     } catch (x) { if (x instanceof Halt) return; toast(x.message); }
     drawNav();
     render();
@@ -1951,7 +1968,7 @@ async function housePage() {
 // The emails a member may turn off, and the admin's own.
 const MAILS = [["requests", "Requests", "New requests, and answers to yours."], ["reminders", "Reminders", "The day before a booking."], ["after", "How it went", "The first time a sitter babysits for you."]];
 const PARENT_MAILS = [["messages", "Messages", "When a parent writes to you."], ["referrals", "Referral requests", "When a parent asks you to write one."], ["links", "New from your link", "When someone joins from your student's link."]];
-const ADMIN_MAILS = [["admin_school", "Schools", "When a parent adds one."], ["admin_report", "Concerns", "When a parent reports one."], ["admin_looks", "Unusual activity", "When a parent opens 200 pages in a day."]];
+const ADMIN_MAILS = [["admin_school", "Schools", "When a parent adds one."], ["admin_report", "Concerns", "When a parent reports one."], ["admin_looks", "Unusual activity", "When a parent opens 200 pages in a day, or a new one adds several schools."]];
 const DIGESTS = [["daily", "Daily", "Only when there is something new."], ["weekly", "Weekly", "Mondays."], ["monthly", "Monthly", "The first of the month."]];
 
 // What goes to everyone, whatever they stopped.
@@ -1986,10 +2003,10 @@ async function noticesPage(open) {
   const keyOf = (n) => [n.kind, n.person && n.person.id, n.sitter && n.sitter.id].filter(Boolean).join("-");
   // The page has been seen, and each line still says it is new until it is opened.
   for (const n of notices) if (n.new) S.fresh.add(keyOf(n));
-  if (!open && notices.length && isWide()) return go("/notifications/" + keyOf(notices[0]), true);
+  if (!open && notices.length && isWide()) return moveTo("/notifications/" + keyOf(notices[0]));
   const one = open && notices.find((n) => keyOf(n) === open);
   // One that was answered is not there any more.
-  if (open && !one) return go("/notifications", true);
+  if (open && !one) return moveTo("/notifications");
   S.fresh.delete(open);
   // What each kind says after the parent's name.
   const says = (n) => ({ says: "says they know you", too: "knows you too", here: "joined from your invitation", grades: "Parents with kids in your kids' grades joined", year: "Grades went up on July 1. Are your kids' schools and grades still right?" }[n.kind]
@@ -2068,25 +2085,27 @@ async function mailPage() {
   };
 }
 
-/** Another date or time for a sit. Once it is accepted the other parent has to agree. */
-function moveDialog(r, who) {
+/** Asks for another date or time for a booking. says is what comes of it, and send gets the three once they make sense. */
+function whenDialog(r, { says, submit, send }) {
   dialog({
     title: "Change date or time",
     body: field("Date", '<input type="date" name="day" min="' + today() + '" max="' + addDays(today(), 365) + '" required value="' + esc(r.day) + '">') +
       '<div class="row">' + field("Start", '<select name="start">' + startOptions(r.start) + "</select>") +
       field("End", '<select name="end">' + endOptions(r.end, r.start) + "</select>") + "</div>" +
-      (r.status === "accepted" ? '<p class="sub small block-s">' + esc(who) + " has up to a day to accept. If they do not, the booking is canceled.</p>" : ""),
-    submit: r.status === "accepted" ? "Ask " + who : "Save",
+      (says ? '<p class="sub small block-s">' + esc(says) + "</p>" : ""),
+    submit,
     work: async (v) => {
       if (!v.day) throw new Error("Choose a date.");
       if (!hoursBetween(v.start, v.end)) throw new Error("The end has to be after the start.");
       if (isGone(v.day, v.start) && (v.day !== r.day || v.start !== r.start)) throw new Error("That time has passed.");
-      const d = await api("change_request", { id: r.id, ...v });
-      toast(d.asked ? "Sent to " + who : "Changed");
+      toast(await send(v));
       render();
     },
   });
 }
+/** Once a booking is accepted the other parent has to agree to a change. */
+const moveDialog = (r, who) => whenDialog(r, { says: r.status === "accepted" ? who + " has up to a day to accept. If they do not, the booking is canceled." : "", submit: r.status === "accepted" ? "Ask " + who : "Save",
+  send: async (v) => ((await api("change_request", { id: r.id, ...v })).asked ? "Sent to " + who : "Changed") });
 
 /** The numbers of a booking's other family, one for each parent who gave one. */
 const phonesOf = (r) => [r.phone && { name: r.other.name, phone: r.phone }, r.second].filter(Boolean);
@@ -2145,7 +2164,7 @@ async function bookingPage(asked) {
   // The answer may be for a later date of the same request.
   const id = r.id;
   // A conversation with no date has a page of its own.
-  if (!r.day) return go("/messages/" + (r.other.id || r.other.key), true);
+  if (!r.day) return moveTo("/messages/" + (r.other.id || r.other.key));
   S.me.unread = d.unread;
   drawNav();
   const who = theirs(r.other);
@@ -2156,8 +2175,6 @@ async function bookingPage(asked) {
   // What this is, in one line.
   const says = booked ? r.sitter + (over ? " babysat for " : " babysits for ") + (r.asked ? "you" : who) : r.asked ? "You asked for " + r.sitter : who + (answer ? " would like " + r.sitter + " to babysit" : " asked for " + r.sitter);
   const rates = booked && r.asked && (over || !r.day || r.day <= today());
-  /** One of the things to do with a booking: a picture and a word. */
-  const tool = (pic, label, attrs, cls = "") => '<button type="button" class="btn tool' + cls + '" ' + attrs + ">" + icon(pic) + label + "</button>";
   const tools = (r.writable ? '<a class="btn tool" href="/messages/' + esc(r.other.id || r.other.key) + '">' + icon("messages") + 'Message<span class="sr"> ' + esc(who) + "</span></a>" : "");
   // A change not agreed to in time calls the booking off, since the time it had no longer works for one of them.
   const until = r.change && r.change.until ? fmtStamp(r.change.until, true) : "";
@@ -2172,7 +2189,6 @@ async function bookingPage(asked) {
     : r.status === "sent" ? '<div class="status sent"><h2>Waiting for ' + esc(role || who) + " to answer</h2></div>" : "";
   const hours = hoursBetween(r.start, r.end);
   const total = r.rate == null || !hours ? "" : "$" + Math.round(r.rate * hours);
-  const fact = (label, value) => (value ? "<dt>" + label + "</dt><dd>" + value + "</dd>" : "");
   // Once accepted, the kids are named, when the saved ones are those asked for. Until then they are a count.
   const names = booked && r.sit && r.sit.house.kids;
   const info = r.sit ? Object.entries(HOUSE).map(([k, [label]]) => [label, r.sit.house[k]]).filter(([, v]) => v) : [];
@@ -2186,7 +2202,7 @@ async function bookingPage(asked) {
     (answer && !r.tie.known ? fact("Past bookings", (r.about.hired || "None yet") + (r.about.canceled && keptSay(r.about.hired, r.about.canceled) ? " and " + r.about.canceled + " canceled" : "")) : "") +
     fact("Date", esc(fmtDate(r.day))) + fact("Time", r.start && r.end ? esc(fmtHoursOf(r.start, r.end)) + (answer && r.usual === false ? ' <span class="sub">(outside ' + esc(r.sitter) + "'s usual hours)</span>" : "") : "") +
     fact("Price", total || (r.rate == null ? "" : "$" + esc(r.rate) + "/hr")) + fact("Kids", names ? esc(names) : kidsSay(r)) +
-    fact("Location", map || (r.area ? esc(r.area) + (answer ? ' <span class="sub">(exact location hidden until you\'ve accepted)</span>' : "") : answer ? "Hidden until you've accepted" : "")) +
+    fact("Location", map || (r.area ? esc(r.area) + (answer ? ' <span class="sub">(exact location hidden until you\'ve accepted)</span>' : "") : answer ? "Hidden until you've accepted. The town is not known." : "")) +
     fact("Getting home", r.level ? getsHome(r) : "") +
     fact("Comes along", booked && r.stranger && !r.with_adult ? "Nobody" : r.with_adult ? (r.asked ? (role ? "Their " + esc(role.slice(r.sitter.length + 3)) : "Their parent") : "You") : "") +
     fact("Parent at home", r.parent_home ? "Yes" : "No") + fact("Animals", r.pets ? esc(inWords(r.pets, PETS)) || "None" : "") + "</dl>" +
@@ -2290,7 +2306,7 @@ async function messagesPage(id) {
   const all = (d) => d.talks.concat(d.support ? { ...d.support, other: { key: "support", name: SITE } } : []).sort((a, b) => b.at.localeCompare(a.at));
   const talks = all(await api("talks"));
   const keyOf = (t) => t.other.id || t.other.key;
-  if (!id && talks.length && isWide()) return go("/messages/" + keyOf(talks[0]), true);
+  if (!id && talks.length && isWide()) return moveTo("/messages/" + keyOf(talks[0]));
   const row = (t) => paneRow({ href: "/messages/" + keyOf(t), on: view && keyOf(t) === view.id, unread: t.unread, at: t.at, face: t.other.key === "support" ? siteFace() : initialOf(t.other.id ? t.other.name : "?"),
     text: '<span class="thread-title">' + esc(capital(t.other.name)) + '</span><span class="thread-preview">' + (t.mine ? "You: " : "") + esc(t.preview) + "</span>" });
   // The names are here already. The words of the messages are looked up.
@@ -2324,13 +2340,18 @@ const sayForm = () => '<form id="say" class="say" novalidate><textarea name="bod
 // What the site is called where it writes to a parent, and the picture beside it.
 const SITE = "Student Babysitters";
 const siteFace = () => '<span class="ava small all">' + icon("messages") + "</span>";
+/** Puts a line with the date before the first of each day. Called with when a message was sent and its HTML, in order. */
+function byDay() {
+  let day = "";
+  return (at, html) => { const on = ymd(at); const head = on === day ? "" : '<p class="day-line">' + esc(fmtSentDay(on)) + "</p>"; day = on; return head + html; };
+}
+/** All the messages of one conversation. */
+const saidAll = (messages, who) => { const dated = byDay(); return messages.length ? messages.map((m) => { const at = new Date(m.at); return dated(at, said(m, at, who)); }).join("") : '<p class="sub">No messages yet.</p>'; };
 /** The messages between the site and a parent, for either of them. */
 function siteTalk({ title, head, who, messages, open, send }) {
-  let day = "";
-  const line = (m) => { const at = new Date(m.at); const on = ymd(at); const first = on !== day; day = on; return (first ? '<p class="day-line">' + esc(fmtSentDay(on)) + "</p>" : "") + said(m, at, who); };
   return {
     title,
-    html: '<div class="chat"><div class="pane-top">' + head + '</div><div class="talk" id="talk" tabindex="0" role="region" aria-label="Messages">' + (messages.length ? messages.map(line).join("") : '<p class="sub">No messages yet.</p>') + '</div><div class="chat-foot">' + (open ? sayForm() : '<p class="sub">This account is suspended.</p>') + "</div></div>",
+    html: '<div class="chat"><div class="pane-top">' + head + '</div><div class="talk" id="talk" tabindex="0" role="region" aria-label="Messages">' + saidAll(messages, who) + '</div><div class="chat-foot">' + (open ? sayForm() : '<p class="sub">This account is suspended.</p>') + "</div></div>",
     bind() { toNewest(); bindSay(send); },
   };
 }
@@ -2373,17 +2394,10 @@ async function talkPage(id) {
     if (last && last.b && !last.act && !b.change && last === boxes.get(b.series || b.id)) { last.act = true; last.label = "Requested"; boxes.set(key, last); }
     else if (!last || boxes.get(key) !== last) put(last ? last.at : b.at, b.change ? "Change asked" : "Needs your answer", b, key, true);
   }
-  let day = "";
   const box = (x) => '<div class="event' + (x.act ? " due" : "") + '"><a class="event-in" href="/bookings/' + esc(x.b.id) + '"><span><small>' + x.label + "</small><strong>" + esc(capital(x.b.sitter)) + "</strong><span>" + whenOf(x.b) + (x.more ? " and " + x.more + " more" : "") + "</span></span>" + (x.b.avatar ? bookingFace({ ...x.b, other: t.other }) : "") + "</a>" +
     (x.act ? '<a class="btn primary" href="/bookings/' + esc(x.b.id) + '">Answer</a>' : "") + "</div>";
-  // A line with the date comes before the first of each day.
-  const line = (x) => {
-    const at = new Date(x.at);
-    const on = ymd(at);
-    const head = on === day ? "" : '<p class="day-line">' + esc(fmtSentDay(on)) + "</p>";
-    day = on;
-    return head + (x.m ? said(x.m, at, who) : box(x));
-  };
+  const dated = byDay();
+  const line = (x) => { const at = new Date(x.at); return dated(at, x.m ? said(x.m, at, who) : box(x)); };
   return {
     id: t.other.id || t.other.key,
     title: "Messages with " + t.other.name,
@@ -2498,7 +2512,7 @@ const choices = (legend, html, cls = "") => '<fieldset class="choices ' + cls + 
 const picks = (legend, name, pairs, chosen) => '<fieldset class="picks"><legend>' + esc(legend) + "</legend>" + pairs.map(([v, l]) =>
   '<label><input type="radio" name="' + name + '" value="' + esc(v) + '"' + (String(v) === String(chosen) ? " checked" : "") + "><span>" + esc(l) + "</span></label>").join("") + "</fieldset>";
 
-// The hours of a usual week, shared by the form's step and the availability page.
+// The hours of a usual week, as the Hours step has them.
 const weekRow = (s, i) => {
   const h = s.hours[i];
   return '<div class="dayrow"><label class="check"><input type="checkbox" name="on' + i + '"' + (h ? " checked" : "") + "><span>" + LONG_DAYS[i] + "</span></label>" +
@@ -2724,12 +2738,12 @@ async function sitterFormPage(id, key) {
   }
   // While someone joins, every kid who babysits has their steps in the one list.
   const all = joining ? babysitters(mine) : [];
-  if (joining && id && !v.draft) return go("/family/" + id + "/edit/" + (key || STEPS[0].key), true);
+  if (joining && id && !v.draft) return moveTo("/family/" + id + "/edit/" + (key || STEPS[0].key));
   if (joining && !id) {
-    if (!all.length) return go("/welcome/kids", true);
+    if (!all.length) return moveTo("/welcome/kids");
     const asked = new URLSearchParams(location.search).get("kid");
     const one = all.find((s) => s.kid.id === asked);
-    if (!one || one.v) return go(signUpPath(one || all.find((s) => !ready(s.v)) || all[0]), true);
+    if (!one || one.v) return moveTo(signUpPath(one || all.find((s) => !ready(s.v)) || all[0]));
     v = { ...v, kid_id: one.kid.id, first_name: one.kid.name, grade: one.kid.grade };
   }
   const here = all.findIndex((s) => s.kid.id === v.kid_id);
@@ -2741,7 +2755,7 @@ async function sitterFormPage(id, key) {
   const step = STEPS[at];
   const last = at === STEPS.length - 1;
   const link = (i, of = id) => (joining ? "/welcome/student/" + of + "/" : "/family/" + of + "/edit/") + STEPS[i].key;
-  if (id && at > reach(v)) return go(link(reach(v)), true);
+  if (id && at > reach(v)) return moveTo(link(reach(v)));
   const todo = STEPS.filter((x) => x !== step && !v.steps.includes(x.key));
   const saved = (x) => v.steps.includes(x.key);
   const list = joining ? signUpList(all, WELCOME.length, here, at) : STEPS.map((x, i) => ({ label: x.label, to: id ? link(i) : "", done: saved(x), says: v.draft, on: i === at, off: i > (id ? reach(v) : 0) }));
@@ -2766,7 +2780,7 @@ async function sitterFormPage(id, key) {
       form.addEventListener("input", () => { touched = true; });
       const save = async (more = {}) => {
         const f = step.ask ? step.ask(values(form)) : values(form);
-        if (step.save) { await step.save(id, f); if (Object.keys(more).length) await api("save_sitter", { id, ...more }); return id; }
+        if (step.save) { await step.save(id, f); return id; }
         return (await api("save_sitter", { ...f, ...more, step: step.key, ...(id ? { id } : { draft: true, ...(v.kid_id ? { kid_id: v.kid_id } : {}) }) })).id;
       };
       onSubmit(form, async () => {
@@ -2921,6 +2935,7 @@ async function accountPage() {
           const d = await api("remove_partner");
           if (!me.owner) { S.me = null; return go("/", true); }
           S.me = { ...S.me, ...d.me };
+          if (d.new_link) toast("Removed. " + NEW_LINK);
           render();
         } catch (x) { if (!(x instanceof Halt)) toast(x.message); }
       });
@@ -3166,8 +3181,8 @@ function welcomeGroupsPage() {
 
 /** The last of the parent's own steps. Whoever invited them or already says they know them comes first. */
 async function welcomeParentsPage() {
-  const [d, { says }] = await Promise.all([mayKnow(), api("classmates")]);
-  d.people = says.map((p) => ({ ...p, says: true })).concat(d.people);
+  const d = await mayKnow();
+  d.people = d.says.map((p) => ({ ...p, says: true })).concat(d.people);
   const more = toSetUp().length > 0;
   return afterAbout(3, "Which parents do you know?", knowText(), knowBox(d) + '<section class="block"><h2>Know someone else?</h2>' + inviteForm() + "</section>",
     () => { bindKnowBox(); return async () => {
@@ -3239,8 +3254,8 @@ function bindKnowBox() {
 const PARENT_TABS = [["/parents", "You may know"], ["/parents/known", "You know"]];
 /** Everyone the page lists: who says they know the member and who the member may know, and who they know. */
 async function myParents() {
-  const [may, { says }, { known }] = await Promise.all([mayKnow(), api("classmates"), api("people")]);
-  return { may: says.map((p) => ({ ...p, says: true })).concat(may.people), more: may.more, known: known.map((p) => ({ ...p, tie: { ...p.tie, known: true, tapped: p.tapped } })) };
+  const [may, { known }] = await Promise.all([mayKnow(), api("people")]);
+  return { may: may.says.map((p) => ({ ...p, says: true })).concat(may.people), more: may.more, known };
 }
 /** Parents the member may know, or knows, with one of them open beside the list. The search is of both, and of any other parent by a whole name. */
 async function parentsPage(at, id) {
@@ -3248,7 +3263,7 @@ async function parentsPage(at, id) {
   const d = (id && S.parents) || await myParents();
   S.parents = d;
   const rows = at === "/parents" ? d.may : d.known;
-  if (!id && rows.length && isWide()) return go(at + "/" + rows[0].id, true);
+  if (!id && rows.length && isWide()) return moveTo(at + "/" + rows[0].id);
   // The name, the closest thing the two have in common, and a check to say one knows them. One who waits for that stands out, as a message not read does.
   const row = (p) => '<li class="thread with-know' + (p.says ? " unread" : "") + '"><a href="' + at + "/" + esc(p.id) + '"' + (p.id === id ? ' aria-current="page"' : "") + ">" + initialOf(p.name) + '<span class="thread-text"><span class="names"><span class="thread-title">' + esc(p.name) + "</span>" + (p.second ? ", " + esc(p.second) : "") + "</span>" + (whyLines(p)[0] || (p.tie.known ? "" : NO_TIE)) + "</span></a>" +
     knowButton(p, p.tie).replace('class="btn know"', 'class="btn know tick"') + "</li>";
@@ -3275,7 +3290,7 @@ async function parentsPage(at, id) {
 const inviteForm = () => '<form id="invite" class="block-s" novalidate><div class="row">' +
   field("Name", '<input type="text" name="name" maxlength="80" autocomplete="off" required>') +
   field("Email", '<input type="email" name="email" autocomplete="off" autocapitalize="none" spellcheck="false" required>') + "</div>" +
-  '<p class="sub">Your name stays on the page of everyone you invite.</p>' +
+  '<p class="sub">They can see that you invited them.</p>' +
   '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn" type="submit">Send invitation</button></div></form>';
 async function sendInvite(v) {
   if (!v.name.trim()) throw new Error("Enter their name.");
@@ -3285,7 +3300,7 @@ async function sendInvite(v) {
 const bindInvite = () => onSubmit($("#invite"), async (v) => { await sendInvite(v); render(); });
 
 async function invitationsPage() {
-  const d = await api("people");
+  const d = await api("people", { only: "invited" });
   // Whoever has joined is under You know.
   const pending = d.invited.filter((i) => !i.account_id).map((i) => "<li><span>" + esc(i.name || i.email) + '<span class="sub block-line">' + (i.name ? esc(i.email) + "<br>" : "") + "Invited " + esc(fmtStamp(i.at)) + '</span></span><span class="mark wait">Pending</span></li>');
   return {
@@ -3350,9 +3365,9 @@ const DATATABLES = "/vendor/datatables-3.1.8.min.js";
  */
 const adminTables = {};
 const adminKept = {};
-function adminTable(key, heads, rows, { order, none, filters, top = "", start = {} }) {
-  adminTables[key] = { rows, order, none, start };
-  const kept = (adminKept[key] || {}).filters || start;
+function adminTable(key, heads, rows, { order, none, filters, top = "" }) {
+  adminTables[key] = { rows, order, none };
+  const kept = (adminKept[key] || {}).filters || {};
   return '<div class="admin-table" data-table="' + key + '"><div class="table-filters">' + filters.filter(([, , pairs]) => pairs.length > 1).map(([k, label, pairs]) =>
     '<label class="field"><span>' + label + '</span><select data-filter="' + k + '"><option value="">All</option>' + options(pairs, kept[k]) + "</select></label>").join("") + top + "</div>" +
     "<table><thead><tr>" + heads.map((h) => '<th scope="col">' + h + "</th>").join("") + '<th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>' +
@@ -3363,8 +3378,8 @@ function bindAdminTables() {
   if (!window.DataTable) return;
   window.DataTable.ext.errMode = "throw";
   for (const box of $$(".admin-table")) {
-    const { rows, order, none, start } = adminTables[box.dataset.table];
-    adminKept[box.dataset.table] ||= { search: "", order, page: 0, filters: { ...start } };
+    const { rows, order, none } = adminTables[box.dataset.table];
+    adminKept[box.dataset.table] ||= { search: "", order, page: 0, filters: {} };
     const kept = adminKept[box.dataset.table];
     const last = $$("th", $("thead", box)).length - 1;
     const table = new window.DataTable($("table", box), {
@@ -3388,7 +3403,7 @@ function bindAdminTables() {
 
 // One tab to an address, such as /admin/schools, so an email opens the right one and a reload stays there.
 // The pages of Admin under the face. Bookings, Messages and Reports are pictures beside it.
-const ADMIN_MENU = [["/admin", "Overview"], ["/admin/parents", "Parents"], ["/admin/sitters", "Sitters"], ["/admin/schools", "Schools"], ["/admin/invitations", "Invitations"], ["/admin/activity", "Activity"]];
+const ADMIN_MENU = [["/admin", "Overview"], ["/admin/parents", "Parents"], ["/admin/sitters", "Sitters"], ["/admin/schools", "Schools"]];
 const inAdmin = (path) => path === "/admin" || path.startsWith("/admin/");
 /** Asks as an admin, and keeps how much waits for one, which the links show. */
 async function asAdmin(action, body) {
@@ -3397,21 +3412,55 @@ async function asAdmin(action, body) {
   return d;
 }
 const adminHead = (title) => '<div class="head"><h1>' + title + "</h1></div>";
+/** Keeps a name that is a link whole on its line, or nothing when there is none. */
+const names = (html) => (html ? '<span class="names">' + html + "</span>" : "");
+/** Says so when a list in Admin stops at the newest it can hold. */
+const cutAt = (rows, most) => (rows.length < most ? "" : '<p class="pane-note sub small">Only the newest ' + most.toLocaleString("en-US") + " are listed.</p>");
+/** A list in Admin that may be long. It is kept while its lines are opened one after another, and asked for again once an admin changes something. */
+async function adminList(action, id) {
+  if (!id || !S.kept || S.kept.action !== action) S.kept = { action, d: await asAdmin(action) };
+  return S.kept.d;
+}
 /** A parent's name, leading to their page in Admin. */
 const parentLink = (p) => (p && p.id ? '<a href="/admin/parents/' + esc(p.id) + '">' + esc(p.name || "No name yet") + "</a>" : "");
 const adminButton = (label, name, data) => '<button type="button" class="btn" ' + data + ">" + label + (name ? '<span class="sr"> ' + esc(name) + "</span>" : "") + "</button>";
-const adminTool = (pic, label, attrs, cls = "") => '<button type="button" class="btn tool' + cls + '" ' + attrs + ">" + icon(pic) + label + "</button>";
 const adminWhen = (at) => [at ? esc(fmtStamp(at)) : "", at || ""];
-const adminFact = (label, value) => (value ? "<dt>" + label + "</dt><dd>" + value + "</dd>" : "");
-/** How a booking stands, in a word after a dot. */
+/** How a booking stands, as the class of its color and a word. */
+const adminState = (b) => (b.status === "accepted" ? ["accepted", b.over ? "Completed" : "Accepted"] : b.status === "sent" ? ["sent", b.over ? "Not answered" : "Waiting"] : ["", STATUS[b.status]]);
 function adminWord(b) {
-  const [cls, says] = b.status === "accepted" ? ["accepted", b.over ? "Completed" : "Accepted"] : b.status === "sent" ? ["sent", b.over ? "Not answered" : "Waiting"] : ["", STATUS[b.status]];
+  const [cls, says] = adminState(b);
   return DOT + '<span class="word ' + cls + '">' + says + "</span>";
 }
 const openWord = (open) => DOT + '<span class="word' + (open ? " sent" : "") + '">' + (open ? "Open" : "Closed") + "</span>";
 const SITTER_STATE = { shown: "Shown", draft: "Not finished", hidden: "Hidden", paused: "Paused", graduated: "Past 12th grade" };
-const hideData = (s) => 'data-hide="' + esc(s.id) + '" data-on="' + (s.state === "hidden" || s.hidden ? "" : "1") + '"';
-const hideSays = (s) => (s.state === "hidden" || s.hidden ? "Show page" : "Hide page");
+const hideData = (s) => 'data-hide="' + esc(s.id) + '" data-on="' + (s.hidden ? "" : "1") + '"';
+const hideSays = (s) => (s.hidden ? "Show page" : "Hide page");
+/** A student's name, leading to their page in Admin. */
+const sitterLink = (id, name) => (id ? '<a href="/admin/sitters/' + esc(id) + '">' + esc(name) + "</a>" : esc(name));
+/**
+ * What a list in Admin is narrowed to, kept in its address as /admin/parents?school=ID. kinds is each thing to narrow
+ * by: its key, what it is called, and what it may be. Gives the button for the top of the list, a line that says
+ * what the list is narrowed to, and fits(of), which says whether one of the list is in.
+ */
+function narrowed(base, kinds) {
+  const asked = new URLSearchParams(location.search);
+  const on = kinds.filter(([k, , pairs]) => pairs.some(([v]) => v === asked.get(k)));
+  const is = Object.fromEntries(on.map(([k]) => [k, asked.get(k)]));
+  const query = (v) => { const q = new URLSearchParams(Object.entries(v).filter(([, x]) => x)).toString(); return q ? "?" + q : ""; };
+  return {
+    is, qs: query(is),
+    button: '<button type="button" class="find' + (on.length ? " on" : "") + '" id="narrow" aria-label="Filters' + (on.length ? ", " + on.length + " on" : "") + '">' + icon("filters") + "</button>",
+    says: on.length ? '<p class="pane-note sub small">' + on.map(([k, , pairs]) => esc(pairs.find(([v]) => v === is[k])[1])).join(DOT) + DOT + '<a href="' + base + '">Clear</a></p>' : "",
+    bind() {
+      $("#narrow").addEventListener("click", () => dialog({
+        title: "Filters",
+        body: kinds.map(([k, label, pairs]) => field(label, '<select name="' + k + '"><option value="">Any</option>' + options(pairs, is[k]) + "</select>")).join(""),
+        submit: "Show",
+        work: async (v) => { go(base + query(v)); },
+      }));
+    },
+  };
+}
 /** Takes a student's page down, or puts it back, saying first what that does. */
 function bindHide() {
   for (const b of $$("[data-hide]")) b.addEventListener("click", async () => {
@@ -3427,9 +3476,9 @@ async function tablePage(title, table, bind = () => {}) {
 }
 
 // What the chart draws, and the line each has: how many there are in all at the end of each day or week.
-const GROWTH = [["parents", "Parents", "line-1"], ["sitters", "Students listed", "line-2"], ["done", "Bookings completed", "line-3"]];
-/** A range of dates as lines, a point for each day or week of it. The numbers are beside it, so the picture itself has no words. */
-function growthChart(points, totals) {
+const GROWTH = [["parents", "Parents", "line-1"], ["sitters", "Students", "line-2"], ["done", "Bookings", "line-3"]];
+/** A range of dates as lines, a point for each day or week of it. The picture itself has no words: the numbers are beside it, and those of a day are shown over it as it is pointed at. */
+function growthChart(points, totals, to) {
   const old = [...points].reverse();
   // What there was at the end of a day is what there is at the end of the range less what came after.
   const lines = GROWTH.map(([k]) => { let n = totals[k]; const back = points.map((w) => { const was = n; n -= w[k]; return was; }); return [n].concat(back.reverse()); });
@@ -3437,9 +3486,43 @@ function growthChart(points, totals) {
   const [W, H] = [600, 200];
   const at = (v, i) => ((i * W) / old.length).toFixed(1) + "," + (H - (v * H) / top).toFixed(1);
   const says = GROWTH.map(([, label], i) => label + " went from " + lines[i][0] + " to " + lines[i][lines[i].length - 1]).join(", ");
-  return '<div class="chart"><span class="chart-top">' + top + '</span><svg viewBox="0 -4 ' + W + " " + (H + 8) + '" preserveAspectRatio="none" role="img" aria-label="' + esc(says) + '">' +
+  // Each point is the end of a day: the one before the range, the last of each week, or each day itself.
+  const days = [addDays(old[0].day, -1)].concat(old.slice(1).map((w) => addDays(w.day, -1)), [to]);
+  return '<div class="chart" id="chart" tabindex="0" role="group" aria-label="Growth by date. The arrow keys move through it." data-days="' + esc(JSON.stringify(days.map((d, i) => [fmtDay(d)].concat(lines.map((l) => l[i]))))) + '">' +
+    '<span class="chart-top">' + top + '</span><div class="chart-in"><svg viewBox="0 -4 ' + W + " " + (H + 8) + '" preserveAspectRatio="none" role="img" aria-label="' + esc(says) + '">' +
     [0, 0.5, 1].map((f) => '<path class="grid" d="M0 ' + H * f + "H" + W + '"/>').join("") +
-    lines.map((l, i) => '<polyline class="' + GROWTH[i][2] + '" points="' + l.map(at).join(" ") + '"/>').join("") + '</svg><p class="chart-days sub small"><span>' + esc(fmtDay(old[0].day)) + "</span><span>" + esc(fmtDay(points[0].day)) + "</span></p></div>";
+    lines.map((l, i) => '<polyline class="' + GROWTH[i][2] + '" points="' + l.map(at).join(" ") + '"/>').join("") + '</svg><span class="chart-at" hidden></span><div class="chart-tip" role="status" hidden></div></div>' +
+    '<p class="chart-days sub small"><span>' + esc(fmtDay(old[0].day)) + "</span><span>" + esc(fmtDay(to)) + "</span></p></div>";
+}
+/** Shows the date under the pointer and what there was of each line on it. A finger does the same, and so do the arrow keys. */
+function bindChart() {
+  const box = $("#chart");
+  const [inner, mark, tip] = [".chart-in", ".chart-at", ".chart-tip"].map((x) => $(x, box));
+  const days = JSON.parse(box.dataset.days);
+  let on = -1;
+  const show = (i) => {
+    on = Math.max(0, Math.min(days.length - 1, i));
+    const [day, ...n] = days[on];
+    const x = on / (days.length - 1);
+    tip.innerHTML = "<strong>" + esc(day) + "</strong>" + GROWTH.map(([, label, key], k) => '<span><span class="key ' + key + '"></span>' + label + "<b>" + esc(n[k].toLocaleString("en-US")) + "</b></span>").join("");
+    mark.hidden = tip.hidden = false;
+    mark.style.left = x * 100 + "%";
+    // The numbers stay inside the chart: to the right of the line, or to its left past the middle.
+    tip.style.left = x < 0.5 ? "calc(" + x * 100 + "% + 12px)" : "auto";
+    tip.style.right = x < 0.5 ? "auto" : "calc(" + (1 - x) * 100 + "% + 12px)";
+  };
+  const hide = () => { on = -1; mark.hidden = tip.hidden = true; };
+  inner.addEventListener("pointermove", (e) => { const r = inner.getBoundingClientRect(); show(Math.round(((e.clientX - r.left) / r.width) * (days.length - 1))); });
+  inner.addEventListener("pointerdown", (e) => { const r = inner.getBoundingClientRect(); show(Math.round(((e.clientX - r.left) / r.width) * (days.length - 1))); });
+  inner.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") hide(); });
+  box.addEventListener("blur", hide);
+  box.addEventListener("keydown", (e) => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (e.key === "Escape") return hide();
+    if (!step) return;
+    e.preventDefault();
+    show(on < 0 ? days.length - 1 : on + step);
+  });
 }
 // The dates Overview can be for, as how many days back they go, each with what a phone calls it. A phone offers only those with a short name.
 const RANGES = [["30", "30 days", "30d"], ["60", "60 days"], ["90", "90 days", "90d"], ["365", "12 months"]];
@@ -3451,7 +3534,8 @@ async function adminHomePage() {
   const d = await asAdmin("admin_home", { from, to, zone: Intl.DateTimeFormat().resolvedOptions().timeZone });
   const t = d.totals;
   const came = (k) => d.points.reduce((n, w) => n + w[k], 0);
-  const stat = ([k, label, key]) => "<div><dt>" + (key ? '<span class="key ' + key + '"></span>' : "") + label + "</dt><dd>" + esc(t[k]) + ' <span class="sub small">+' + esc(came(k)) + "</span></dd></div>";
+  // A number is as large as its box has room for.
+  const stat = ([k, label, key]) => { const [n, more] = [t[k].toLocaleString("en-US"), "+" + came(k).toLocaleString("en-US")]; return "<div><dt>" + (key ? '<span class="key ' + key + '"></span>' : "") + label + '</dt><dd class="' + (n.length + more.length > 8 ? "long" : "") + '">' + esc(n) + ' <span class="sub">' + esc(more) + "</span></dd></div>"; };
   // The most of each, as a small table. The first of a row is what it is, and the rest are numbers.
   const top = (title, heads, rows) => (rows.length ? "<section><h2>" + title + '</h2><table class="tops block-s"><thead><tr>' + heads.map((h) => '<th scope="col">' + h + "</th>").join("") + "</tr></thead><tbody>" +
     rows.map(([name, ...n]) => '<tr><th scope="row">' + name + "</th>" + n.map((x) => "<td>" + esc(x) + "</td>").join("") + "</tr>").join("") + "</tbody></table></section>" : "");
@@ -3462,25 +3546,25 @@ async function adminHomePage() {
     html: '<div class="head"><h1>Overview</h1><div class="ranges" id="ranges"><div class="range-set" role="group" aria-label="Dates">' +
       RANGES.map(([is, full, short]) => '<button type="button" class="range' + (short ? "" : " in-full") + '" data-range="' + is + '"' + pressed(is) + ">" + (short ? '<span class="in-full">' + full + '</span><span class="in-short">' + short + "</span>" : full) + "</button>").join("") +
       // Dates of one's own are what their button says once they are chosen.
-      '<button type="button" class="range" id="range-own" aria-expanded="false" aria-controls="pop-range"' + pressed("own") + ">" + (now.is === "own" ? esc(fmtDay(d.from) + " to " + fmtDay(d.to)) : "Choose dates") + "</button></div>" +
+      '<button type="button" class="range" id="range-own" aria-expanded="false" aria-controls="pop-range"' + pressed("own") + ">" + (now.is === "own" ? esc(fmtDay(d.from) + " to " + fmtDay(d.to)) : "Select dates") + "</button></div>" +
       '<form class="pop pop-range" id="pop-range" aria-label="Dates of your own" novalidate hidden>' +
       field("Start", '<input type="date" name="from" required min="' + early + '" max="' + today() + '" value="' + esc(d.from) + '">') +
       field("End", '<input type="date" name="to" required min="' + early + '" max="' + today() + '" value="' + esc(d.to) + '">') +
       '<div id="range-cal" class="block-s"></div><p class="error" role="alert" tabindex="-1" hidden></p>' +
       '<div class="actions"><button type="button" class="btn" id="range-no">Cancel</button><button type="submit" class="btn primary">Apply</button></div></form></div></div>' +
-      '<dl class="stats">' + GROWTH.concat([["invitations", "Invitations"], ["requests", "Requests"], ["canceled", "Bookings canceled"]]).map(stat).join("") + "</dl>" +
-      '<p class="sub small block-s">Each is the number on ' + esc(fmtDay(d.to)) + ", and how many of them came since " + esc(fmtDay(d.from)) + ".</p>" +
-      '<section class="block"><h2>Growth</h2>' + growthChart(d.points, t) + "</section>" +
-      '<div class="split block">' + top("Top schools and groups", ["Name", "Families", "Students listed"], d.schools.map((x) => [esc(x.name), x.families, x.sitters])) +
-      top("Top parents", ["Name", "Hired", "Their students hired"], d.parents.map((x) => ['<span class="names">' + parentLink(x) + "</span>", x.hired, x.sat])) + "</div>",
+      '<dl class="stats">' + GROWTH.concat([["canceled", "Cancellations"]]).map(stat).join("") + "</dl>" +
+      '<section class="block"><h2>Growth</h2>' + growthChart(d.points, t, d.to) + "</section>" +
+      '<div class="split block">' + top("Top schools and groups", ["Name", "Families", "Students"], d.schools.map((x) => ['<span class="names"><a href="/admin/parents?school=' + esc(x.id) + '">' + esc(x.name) + "</a></span>", x.families, x.sitters])) +
+      top("Top parents", ["Name", "Hired", "Their students hired"], d.parents.map((x) => [names(parentLink(x)), x.hired, x.sat])) + "</div>",
     bind() {
+      bindChart();
       const [box, pop, own] = [$("#ranges"), $("#pop-range"), $("#range-own")];
       for (const b of $$("[data-range]", box)) b.addEventListener("click", () => { S.range = { is: b.dataset.range }; render(); });
-      // Choose dates opens a start, an end and a calendar under it. Nothing changes until Apply.
+      // Select dates opens a start, an end and a calendar under it. Nothing changes until Apply.
       const ok = (v) => v.from && v.to && v.from <= v.to && v.to <= today() && v.from >= early;
       const cal = calendar($("#range-cal"), { picked: d.from, range: true, from: early, months: 1, state: (day) => ({ open: day >= early && day <= today() }),
         onPick: (a, b) => { pop.elements.from.value = a; pop.elements.to.value = b; } });
-      // One button is the chosen one: Choose dates while it is open, and what the page shows once it is shut again.
+      // One button is the chosen one: Select dates while it is open, and what the page shows once it is shut again.
       const choose = (b) => { for (const x of $$(".range", box)) x.setAttribute("aria-pressed", x === b ? "true" : "false"); };
       const shut = (refocus) => { pop.hidden = true; own.setAttribute("aria-expanded", "false"); choose(now.is === "own" ? own : $('[data-range="' + now.is + '"]', box)); if (refocus) own.focus(); };
       own.addEventListener("click", () => {
@@ -3512,45 +3596,40 @@ async function adminHomePage() {
 // What a report was sent from, by the address of the page.
 const SENT_FROM = [[/^\/sitters\//, "A student's page"], [/^\/bookings\//, "A booking"], [/^\/messages/, "Messages"], [/^\/(?:members|parents|notifications)/, "A parent's page"]];
 /** Reports, the open ones first, with one of them open beside the list. */
-async function adminReportsPage(id) {
-  const view = id && await adminReportView(id);
+async function adminReportsPage(id, withId) {
+  const view = id && await adminReportView(id, withId);
   const { reports } = await asAdmin("admin_reports");
-  if (!id && reports.length && isWide()) return go("/admin/reports/" + reports[0].id, true);
+  if (!id && reports.length && isWide()) return moveTo("/admin/reports/" + reports[0].id);
   const row = (x) => paneRow({ href: "/admin/reports/" + x.id, on: x.id === id, unread: x.open && "open", at: x.at, face: '<span class="ava small all">' + icon("flag") + "</span>",
     text: '<span class="thread-title">' + esc(x.about || "A parent") + '</span><span class="two-lines">' + esc(x.reason) + "</span>" + (x.open ? "" : '<span class="word">Closed</span>') });
   const lines = (some) => (some.length ? '<ul class="threads">' + some.map(row).join("") + "</ul>" : "");
-  return panes("Reports", { view, key: "/admin/reports", find: { says: "Search reports", run: (text) => lines(reports.filter((x) => hasWords([x.about, x.from, x.reason].join(" "), text))) }, list: lines(reports), empty: "No reports." });
+  return panes("Reports", { view, key: "/admin/reports", find: { says: "Search reports", run: (text) => lines(reports.filter((x) => hasWords([x.about, x.from, x.reason].join(" "), text))) }, list: cutAt(reports, 500) + lines(reports), empty: "No reports." });
 }
-async function adminReportView(id) {
-  const { report: x } = await asAdmin("admin_report", { id });
+/** A report has a tab for what it says and one for the site's conversation with each of its two parents. withId is the parent whose tab is open. */
+async function adminReportView(id, withId) {
+  const { report: x } = await asAdmin("admin_report", { id, with: withId });
   const b = x.booking;
   const about = x.sitter ? x.sitter.first_name : x.account ? x.account.name : b ? b.sitter : "A parent";
   const from = (SENT_FROM.find(([re]) => re.test(x.sent_from)) || [])[1];
-  // The site has one conversation with each parent, and a report shows the one with each of its two.
-  const partyIs = (p) => (p.as === "reporter" ? "reported it" : x.sitter ? x.sitter.first_name + "'s parent" : "who it is about");
-  const thread = (p) => { let day = ""; return p.messages.map((m) => { const at = new Date(m.at); const on = ymd(at); const head = on === day ? "" : '<p class="day-line">' + esc(fmtSentDay(on)) + "</p>"; day = on; return head + said(m, at, p.person.name); }).join(""); };
-  const party = (p) => '<section class="boxed party"><h2><span class="names">' + parentLink(p.person) + '</span> <span class="for">' + esc(partyIs(p)) + "</span></h2>" +
-    (p.messages.length ? '<div class="talk" tabindex="0" role="region" aria-label="Messages with ' + esc(p.person.name) + '">' + thread(p) + "</div>" : "") +
-    (p.open ? '<form class="say block-s" data-to="' + esc(p.person.id) + '" novalidate><textarea name="body" maxlength="2000" required aria-label="Message to ' + esc(p.person.name) + '" placeholder="Write to ' + esc(first(p.person.name)) + '"></textarea>' +
-      '<button class="btn primary" type="submit">Send<span class="sr"> to ' + esc(p.person.name) + '</span></button><p class="error" role="alert" tabindex="-1" hidden></p></form>' + (p.as === "about" ? '<p class="sub small block-s">Leave out who reported it.</p>' : "")
-      : '<p class="sub block-s">This account is suspended.</p>') + "</section>";
+  const p = x.parties.find((y) => y.person.id === withId);
+  if (withId && !p) return notFound();
+  const at = "/admin/reports/" + id;
+  const tab = (href, label, unread) => '<a href="' + href + '"' + (href === at + (p ? "/" + withId : "") ? ' aria-current="page"' : "") + ">" + esc(label) + (unread ? '<span class="mark wait">New</span>' : "") + "</a>";
   return {
     id, title: "Report about " + about,
     html: '<div class="pane-top">' + backTo("/admin/reports", "reports", "phone-only") + '<span class="ava small all">' + icon("flag") + "</span><div><h1>" + esc(about) + '</h1><p class="sub">' + esc(fmtStamp(x.at)) + openWord(x.open) + "</p></div></div>" +
-      '<div class="actions tools">' + (x.sitter ? adminTool(x.sitter.hidden ? "plus" : "minus", hideSays(x.sitter), hideData(x.sitter)) : "") + (x.open ? adminTool("check", "Close report", 'id="close-report"') : adminTool("back", "Open again", 'id="reopen-report"')) + "</div>" +
-      '<div class="pair"><section class="boxed"><h2>Report</h2><p class="prose block-s">' + esc(x.reason) + '</p><dl class="facts">' +
-      adminFact("From", '<span class="names">' + parentLink(x.reporter) + "</span>") + adminFact("About", x.sitter ? esc(x.sitter.first_name) : '<span class="names">' + parentLink(x.account) + "</span>") +
-      (x.sitter ? adminFact("Parent", '<span class="names">' + parentLink(x.sitter.parent) + "</span>") : "") +
-      adminFact("Booking", b ? '<span class="names"><a href="/admin/bookings/' + esc(x.request_id) + '">' + esc(b.sitter) + " for " + esc(b.hirer.name) + "</a></span><br>" + esc(fmtSpan(b)) : "") +
-      adminFact("Sent from", from) + adminFact("Closed", x.closed_at ? esc(fmtStamp(x.closed_at)) : "") + adminFact("What was done", esc(x.note)) + "</dl></section>" + x.parties.map(party).join("") + "</div>",
+      '<div class="actions tools">' + (x.open ? tool("check", "Close report", 'id="close-report"') : tool("back", "Open again", 'id="reopen-report"')) + "</div>" +
+      (x.parties.length ? '<nav class="tabs" aria-label="Report">' + tab(at, "Report") + x.parties.map((y) => tab(at + "/" + y.person.id, y.person.name, y.unread)).join("") + "</nav>" : "") +
+      (p ? '<section class="party"><p class="sub">' + names(parentLink(p.person)) + DOT + esc(p.as === "reporter" ? "Reported it" : x.sitter ? capital(x.sitter.first_name) + "'s parent" : "Who it is about") + "</p>" +
+        '<div class="talk block-s" id="talk" tabindex="0" role="region" aria-label="Messages with ' + esc(p.person.name) + '">' + saidAll(p.messages, p.person.name) + "</div>" +
+        (p.open ? sayForm() + (p.as === "about" ? '<p class="sub small block-s">Leave out who reported it.</p>' : "") : '<p class="sub block-s">This account is suspended.</p>') + "</section>"
+        : '<div class="pair"><section class="boxed"><h2>Report</h2><p class="prose block-s">' + esc(x.reason) + '</p><dl class="facts">' +
+        fact("From", names(parentLink(x.reporter))) + fact("About", x.sitter ? names(sitterLink(x.sitter.id, x.sitter.first_name)) : names(parentLink(x.account))) +
+        (x.sitter ? fact("Parent", names(parentLink(x.sitter.parent))) : "") +
+        fact("Booking", b ? '<span class="names"><a href="/admin/bookings/' + esc(x.request_id) + '">' + esc(b.sitter) + " for " + esc(b.hirer.name) + "</a></span><br>" + esc(fmtSpan(b)) : "") +
+        fact("Sent from", from) + fact("Closed", x.closed_at ? esc(fmtStamp(x.closed_at)) : "") + fact("What was done", esc(x.note)) + "</dl></section></div>"),
     bind() {
-      for (const box of $$(".party .talk")) box.scrollTop = box.scrollHeight;
-      for (const f of $$("form.say[data-to]")) onSubmit(f, async (v) => {
-        if (!v.body) throw new Error("Write a message first.");
-        await api("admin_message", { id: f.dataset.to, body: v.body });
-        await render();
-      });
-      bindHide();
+      if (p) { const box = $("#talk"); box.scrollTop = box.scrollHeight; bindSay((body) => api("admin_message", { id: withId, body })); }
       if ($("#close-report")) $("#close-report").addEventListener("click", () => dialog({
         title: "Close this report",
         body: field("What was done", '<textarea name="note" maxlength="1000"></textarea>', "Kept with the report. Nobody is told."),
@@ -3563,69 +3642,76 @@ async function adminReportView(id) {
 }
 
 /** Writes to any active parent, found by a name or an email as it is typed. */
-async function newMessageDialog() {
-  const { people } = await api("admin_people");
-  const known = new Map(people.filter((p) => p.status === "active" && p.id !== S.me.id).map((p) => [(p.name ? p.name + ", " : "") + p.email, p.id]));
-  dialog({
+function newMessageDialog() {
+  let chosen = null;
+  // Two parents of one name are told apart by their email.
+  const find = async (text) => { const { people } = await api("admin_find", { text }); return people.map((p) => ({ id: p.id, names: [p.name, p.second].map((x) => x.toLowerCase()), text: people.filter((o) => o.name === p.name).length > 1 ? p.name + ", " + p.email : p.name + (p.second ? " and " + p.second : "") })); };
+  const d = dialog({
     title: "New message",
-    body: field("To", '<input type="text" name="to" list="all-people" autocomplete="off" required placeholder="Name or email">') +
-      field("Message", '<textarea name="body" maxlength="2000" required></textarea>', "It comes from " + SITE + ", not from you.") + '<datalist id="all-people">' + [...known.keys()].map((x) => '<option value="' + esc(x) + '"></option>').join("") + "</datalist>",
+    body: field("To", '<input type="text" name="to" autocomplete="off" required maxlength="120">') +
+      field("Message", '<textarea name="body" maxlength="2000" required></textarea>', "It comes from " + SITE + ", not from you."),
     submit: "Send",
     work: async (v) => {
-      const typed = v.to.trim().toLowerCase();
-      const some = [...known].filter(([x]) => x.toLowerCase().includes(typed));
-      const to = known.get(v.to.trim()) || (typed && some.length === 1 && some[0][1]);
-      if (!to) throw new Error(some.length > 1 && typed ? "More than one parent matches. Choose one from the list." : "Choose a parent from the list.");
-      await api("admin_message", { id: to, body: v.body });
-      go("/admin/messages/" + to);
+      const some = chosen && chosen.text === v.to ? [chosen] : v.to ? await find(v.to) : [];
+      // A whole name is that parent, though it begins another's.
+      const whole = some.filter((p) => p.names.includes(v.to.toLowerCase()) || p.text.toLowerCase() === v.to.toLowerCase());
+      if (whole.length === 1) some.splice(0, some.length, ...whole);
+      if (some.length !== 1) throw new Error(some.length ? "More than one parent matches. Choose one from the list." : "Choose a parent from the list.");
+      await api("admin_message", { id: some[0].id, body: v.body });
+      go("/admin/messages/" + some[0].id);
     },
   });
+  typeahead($("[name=to]", d), { label: "Parents", words: ["parent", "parents"], min: 1, wait: 150, find: async (text) => ({ list: await find(text).catch(() => []) }), taken: (one) => { chosen = one; $("textarea", d).focus(); } });
 }
 /** The conversations the site has with parents, with one of them open beside the list. */
 async function adminMessagesPage(id) {
   const view = id && await adminTalkView(id);
   const { talks } = await asAdmin("admin_talks");
-  if (!id && talks.length && isWide()) return go("/admin/messages/" + talks[0].person.id, true);
+  if (!id && talks.length && isWide()) return moveTo("/admin/messages/" + talks[0].person.id);
   const row = (x) => paneRow({ href: "/admin/messages/" + x.person.id, on: x.person.id === id, unread: x.unread, at: x.at, face: initialOf(x.person.name),
     text: '<span class="thread-title">' + esc(x.person.name) + '</span><span class="thread-preview">' + (x.mine ? "You: " : "") + esc(x.preview) + "</span>" });
   const lines = (some) => (some.length ? '<ul class="threads">' + some.map(row).join("") + "</ul>" : "");
   return panes("Messages", { view, key: "/admin/messages", more: '<button type="button" class="find" id="new-message" aria-label="New message">' + icon("pencil") + "</button>",
     find: { says: "Search messages", run: (text) => lines(talks.filter((x) => hasWords(x.person.name + " " + x.preview, text))) }, list: lines(talks), empty: "No messages yet.",
-    bind() { $("#new-message").addEventListener("click", () => orToast(newMessageDialog())); } });
+    bind() { $("#new-message").addEventListener("click", newMessageDialog); } });
 }
 
 /** Every parent, the newest first, with one of them open beside the list. */
 async function adminParentsPage(id) {
-  const view = id && await adminParentView(id);
-  const { people } = await asAdmin("admin_people");
-  if (!id && people.length && isWide()) return go("/admin/parents/" + people[0].id, true);
-  const row = (p) => paneRow({ href: "/admin/parents/" + p.id, on: p.id === id, face: initialOf(p.name || p.email),
+  const { people, schools } = await adminList("admin_people", id);
+  const by = narrowed("/admin/parents", [["school", "School or group", schools.map((x) => [x.id, x.name])], ["account", "Account", [["active", "Active"], ["suspended", "Suspended"]]], ["students", "Students", [["some", "Has a student page"], ["none", "No student page"]]]]);
+  const some = people.filter((p) => (!by.is.school || p.schools.includes(by.is.school)) && (!by.is.account || p.status === by.is.account) && (!by.is.students || (p.sitters > 0) === (by.is.students === "some")));
+  if (!id && some.length && isWide()) return moveTo("/admin/parents/" + some[0].id + by.qs);
+  const view = id && await adminParentView(id, by.qs);
+  const row = (p) => paneRow({ href: "/admin/parents/" + p.id + by.qs, on: p.id === id, face: initialOf(p.name || p.email),
     text: '<span class="thread-title">' + esc(p.name || "No name yet") + '</span><span class="thread-preview">' + esc(p.email) + "</span>" + (p.status === "suspended" ? '<span class="word">Suspended</span>' : "") });
-  const lines = (some) => (some.length ? '<ul class="threads">' + some.map(row).join("") + "</ul>" : "");
-  return panes("Parents", { view, key: "/admin/parents", find: { says: "Search parents", run: (text) => lines(people.filter((p) => hasWords(p.name + " " + p.email + " " + p.email.replace(/[@.]/g, " "), text))) }, list: lines(people), empty: "Nobody yet." });
+  const lines = (rows) => (rows.length ? '<ul class="threads">' + rows.map(row).join("") + "</ul>" : "");
+  return panes("Parents", { view, key: "/admin/parents", more: by.button, find: { says: "Search parents", run: (text) => lines(some.filter((p) => hasWords([p.name, p.email, p.second && p.second.name, p.second && p.second.email].join(" "), text))) },
+    list: cutAt(people, 2000) + by.says + (lines(some) || '<p class="empty">No parents match.</p>'), empty: "Nobody yet.", bind: by.bind });
 }
+// A student in a line: grade, kind, price, and how the page stands if it is not shown.
+const sitterFacts = (s) => [s.grade > 12 ? "" : gradeOf(s), LEVEL[s.level], s.rate == null ? "" : "$" + s.rate + "/hr", s.state === "shown" ? "" : SITTER_STATE[s.state]].filter(Boolean).join(DOT);
+/** Lines under a heading, on a parent's or a student's page in Admin. */
+const lineList = (title, items) => (items.length ? '<section class="block"><h2>' + title + '</h2><ul class="people block-s">' + items.join("") + "</ul></section>" : "");
 const bookingLine = (b) => '<li><a class="hire" href="/admin/bookings/' + esc(b.id) + '"><span><strong>' + esc(b.sitter) + " for " + esc(b.hirer ? b.hirer.name : "a parent") + "</strong><span>" + whenOf(b) + adminWord(b) + "</span></span></a></li>";
 const reportLine = (x, says) => '<li><a class="hire" href="/admin/reports/' + esc(x.id) + '"><span><strong>' + says + '</strong><span class="two-lines">' + esc(x.reason) + "</span></span></a>" + (x.open ? '<span class="mark wait">Open</span>' : "") + "</li>";
-async function adminParentView(id) {
+async function adminParentView(id, qs = "") {
   const { person: p } = await asAdmin("admin_person", { id });
   const off = p.status === "suspended";
-  const rows = (title, items) => (items.length ? '<section class="block"><h2>' + title + '</h2><ul class="people block-s">' + items.join("") + "</ul></section>" : "");
   return {
     id, title: p.name || p.email,
-    html: '<div class="pane-top">' + backTo("/admin/parents", "parents", "phone-only") + initialOf(p.name || p.email) + "<div><h1>" + esc(p.name || "No name yet") + '</h1><p class="sub">' + esc(p.email) + (off ? DOT + '<span class="word">Suspended</span>' : "") + "</p></div></div>" +
+    html: '<div class="pane-top">' + backTo("/admin/parents" + qs, "parents", "phone-only") + initialOf(p.name || p.email) + "<div><h1>" + esc(p.name || "No name yet") + '</h1><p class="sub">' + esc(p.email) + (off ? DOT + '<span class="word">Suspended</span>' : "") + "</p></div></div>" +
       (p.id === S.me.id ? "" : '<div class="actions tools">' + (off ? "" : '<a class="btn tool" href="/admin/messages/' + esc(p.id) + '">' + icon("messages") + "Message</a>") +
-        adminTool(off ? "check" : "close", off ? "Restore" : "Suspend", 'id="suspend"', off ? "" : " danger") + "</div>") +
-      '<div class="pair"><section class="boxed"><h2>Account</h2><dl class="facts">' + adminFact("Joined", esc(fmtStamp(p.at))) + adminFact("Last here", p.seen_at ? esc(fmtStamp(p.seen_at)) : "") + adminFact("Town", esc(p.town)) +
-      adminFact("Second parent", p.second ? esc(p.second.name) + "<br>" + esc(p.second.email) + (p.second.agreed ? "" : "<br>Not joined yet") : "") + adminFact("Kids", p.kids || "") + adminFact("Schools", p.schools.map(esc).join("<br>")) +
-      adminFact("Invited by", p.invited_by.length ? '<span class="names">' + p.invited_by.map(parentLink).join(", ") + "</span>" : "") + adminFact("Says they know", p.knows ? plural(p.knows, "parent", "parents") : "") + adminFact("Known by", p.known_by ? plural(p.known_by, "parent", "parents") : "") +
-      adminFact("New here", p.newcomer ? "Yes, no parent has said they know them" : "") + "</dl></section></div>" +
-      rows("Students", p.sitters.map((s) => "<li><span><strong>" + esc(s.first_name) + '</strong><span class="sub block-line">' + esc([s.grade > 12 ? "" : gradeOf(s), LEVEL[s.level], s.rate == null ? "" : "$" + s.rate + "/hr", s.state === "shown" ? "" : SITTER_STATE[s.state]].filter(Boolean).join(DOT)) + "</span></span>" +
-        (s.state === "draft" ? "" : adminButton(hideSays(s), "of " + s.first_name, hideData(s))) + "</li>")) +
-      rows("Bookings", p.bookings.map(bookingLine)) +
-      rows("Reports", p.reports.map((x) => reportLine(x, x.theirs ? "They reported" : "About them"))) +
-      rows("Invitations", p.invited.map((i) => "<li><span>" + (i.joined ? '<span class="names">' + parentLink(i.joined) + "</span>" : esc(i.name || i.email)) + '<span class="sub block-line">' + esc(i.email) + DOT + esc(fmtStamp(i.at)) + "</span></span>" + (i.joined ? "" : '<span class="mark wait">Pending</span>') + "</li>")),
+        tool(off ? "check" : "close", off ? "Restore" : "Suspend", 'id="suspend"', off ? "" : " danger") + "</div>") +
+      '<div class="pair"><section class="boxed"><h2>Account</h2><dl class="facts">' + fact("Joined", esc(fmtStamp(p.at))) + fact("Last here", p.seen_at ? esc(fmtStamp(p.seen_at)) : "") + fact("Town", esc(p.town)) +
+      fact("Second parent", p.second ? esc(p.second.name) + "<br>" + esc(p.second.email) + (p.second.agreed ? "" : "<br>Not joined yet") : "") + fact("Kids", p.kids || "") + fact("Schools", p.schools.map(esc).join("<br>")) +
+      fact("Invited by", p.invited_by.length ? '<span class="names">' + p.invited_by.map(parentLink).join(", ") + "</span>" : "") + fact("Says they know", p.knows ? plural(p.knows, "parent", "parents") : "") + fact("Known by", p.known_by ? plural(p.known_by, "parent", "parents") : "") +
+      fact("New here", p.newcomer ? "Yes, no parent has said they know them" : "") + "</dl></section></div>" +
+      lineList("Students", p.sitters.map((s) => '<li><a class="hire" href="/admin/sitters/' + esc(s.id) + '"><span><strong>' + esc(s.first_name) + "</strong><span>" + esc(sitterFacts(s)) + "</span></span></a></li>")) +
+      lineList("Bookings", p.bookings.map(bookingLine)) +
+      lineList("Reports", p.reports.map((x) => reportLine(x, x.theirs ? "They reported" : "About them"))) +
+      lineList("Invitations", p.invited.map((i) => "<li><span>" + (i.joined ? names(parentLink(i.joined)) : esc(i.name || i.email)) + '<span class="sub block-line">' + esc(i.email) + DOT + esc(fmtStamp(i.at)) + "</span></span>" + (i.joined ? "" : '<span class="mark wait">Pending</span>') + "</li>")),
     bind() {
-      bindHide();
       if ($("#suspend")) $("#suspend").addEventListener("click", async () => {
         if (!off && !(await confirmFirst("Suspend " + (p.name || "this account") + "?", "They cannot sign in. Any booking coming up is canceled, and the other parent is told.", "Suspend"))) return;
         try { await api("admin_set_account", { id, status: off ? "active" : "suspended" }); toast(off ? "Restored" : "Suspended"); } catch (x) { if (!(x instanceof Halt)) toast(x.message); }
@@ -3638,64 +3724,70 @@ async function adminParentView(id) {
 /** Every booking asked for, the latest date first, with one of them open beside the list. */
 async function adminBookingsPage(id) {
   const view = id && await adminBookingView(id);
-  const { bookings } = await asAdmin("admin_bookings");
-  if (!id && bookings.length && isWide()) return go("/admin/bookings/" + bookings[0].id, true);
+  const { bookings } = await adminList("admin_bookings", id);
+  if (!id && bookings.length && isWide()) return moveTo("/admin/bookings/" + bookings[0].id);
   const row = (b) => paneRow({ href: "/admin/bookings/" + b.id, on: b.id === id, face: initialOf(b.sitter),
     text: '<span class="thread-title">' + esc(b.sitter) + adminWord(b) + "</span><span>" + whenOf(b) + '</span><span class="thread-preview">For ' + esc(b.hirer ? b.hirer.name : "a parent") + "</span>" });
   const lines = (some) => (some.length ? '<ul class="threads">' + some.map(row).join("") + "</ul>" : "");
-  const words = (b) => [b.sitter, b.hirer && b.hirer.name, b.parent && b.parent.name, dateOf(b.day).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" }), b.status].join(" ");
-  return panes("Bookings", { view, key: "/admin/bookings", find: { says: "Search bookings", run: (text) => lines(bookings.filter((b) => hasWords(words(b), text))) }, list: lines(bookings), empty: "No bookings yet." });
+  const words = (b) => [b.sitter, b.hirer && b.hirer.name, b.parent && b.parent.name, dateOf(b.day).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" }), adminState(b)[1]].join(" ");
+  return panes("Bookings", { view, key: "/admin/bookings", find: { says: "Search bookings", run: (text) => lines(bookings.filter((b) => hasWords(words(b), text))) }, list: cutAt(bookings, 1000) + lines(bookings), empty: "No bookings yet." });
 }
-// What the site did with a booking, as its page says it.
-const SITE_DID = { admin_cancel_booking: "Canceled by " + SITE, admin_move_booking: "Date or time changed by " + SITE };
+// What happened to a booking, as its page says it, before the name of the parent who did it.
+const BOOKING_DID = { asked: "Asked by", moved: "Date or time changed by", accepted: "Accepted by", declined: "Declined by", canceled: "Canceled by", admin_cancel_booking: "Canceled by " + SITE, admin_move_booking: "Date or time changed by " + SITE };
 async function adminBookingView(id) {
   const { booking: b } = await asAdmin("admin_booking", { id });
   const live = ["sent", "accepted"].includes(b.status) && !b.over;
   const hours = hoursBetween(b.start, b.end);
-  const names = (html) => (html ? '<span class="names">' + html + "</span>" : "");
   return {
     id, title: "Booking of " + b.sitter,
     html: '<div class="pane-top">' + backTo("/admin/bookings", "bookings", "phone-only") + initialOf(b.sitter) + "<div><h1>" + esc(b.sitter) + '</h1><p class="sub">' + whenOf(b) + adminWord(b) + "</p></div></div>" +
-      (live ? '<div class="actions tools">' + adminTool("clock", "Change", 'id="move"') + adminTool("close", "Cancel", 'id="cancel"', " danger") + "</div>" : "") +
-      '<div class="pair"><section class="boxed"><h2>Details</h2><dl class="facts">' + adminFact("Sitter", esc(b.sitter)) + adminFact("Sitter's parent", names(parentLink(b.parent))) + adminFact("Hired by", names(parentLink(b.hirer))) +
-      adminFact("Date", esc(fmtDate(b.day))) + adminFact("Time", b.start && b.end ? esc(fmtHoursOf(b.start, b.end)) : "") + adminFact("Price", b.rate == null ? "" : hours ? "$" + Math.round(b.rate * hours) : "$" + esc(b.rate) + "/hr") +
-      adminFact("Kids", kidsSay(b)) + adminFact("Town", esc(b.area)) + adminFact("Comes along", b.with_adult ? "The sitter's parent" : b.stranger && b.status === "accepted" ? "Nobody" : "") + adminFact("Parent at home", b.parent_home ? "Yes" : "No") +
-      adminFact("Asked", esc(fmtStamp(b.at))) + adminFact("Answered", b.decided_at ? esc(fmtStamp(b.decided_at)) : "") +
-      adminFact("Change asked", b.change ? esc(b.change.by || "A parent") + " asked for " + esc(fmtSpan(b.change)) : "") +
-      adminFact("Other dates", b.dates.map((x) => '<a href="/admin/bookings/' + esc(x.id) + '">' + esc(fmtSpan(x)) + "</a>").join("<br>")) +
-      adminFact("By the site", b.log.map((l) => esc(SITE_DID[l.action] || "") + DOT + esc(fmtStamp(l.at))).join("<br>")) + "</dl></section></div>" +
-      (b.reports.length ? '<section class="block"><h2>Reports</h2><ul class="people block-s">' + b.reports.map((x) => reportLine(x, "Report")).join("") + "</ul></section>" : ""),
+      (live ? '<div class="actions tools">' + tool("clock", "Change", 'id="move"') + tool("close", "Cancel", 'id="cancel"', " danger") + "</div>" : "") +
+      '<div class="pair"><section class="boxed"><h2>Details</h2><dl class="facts">' + fact("Sitter", names(sitterLink(b.sitter_id, b.sitter))) + fact("Sitter's parent", names(parentLink(b.parent))) + fact("Hired by", names(parentLink(b.hirer))) +
+      fact("Date", esc(fmtDate(b.day))) + fact("Time", b.start && b.end ? esc(fmtHoursOf(b.start, b.end)) : "") + fact("Price", b.rate == null ? "" : hours ? "$" + Math.round(b.rate * hours) : "$" + esc(b.rate) + "/hr") +
+      fact("Kids", kidsSay(b)) + fact("Town", esc(b.area)) + fact("Comes along", b.with_adult ? "The sitter's parent" : b.stranger && b.status === "accepted" ? "Nobody" : "") + fact("Parent at home", b.parent_home ? "Yes" : "No") +
+      fact("Change asked", b.change ? esc(b.change.by || "A parent") + " asked for " + esc(fmtSpan(b.change)) : "") +
+      fact("Other dates", b.dates.map((x) => '<a href="/admin/bookings/' + esc(x.id) + '">' + esc(fmtSpan(x)) + "</a>").join("<br>")) +
+ "</dl></section></div>" +
+      '<section class="block"><h2>Activity</h2><ul class="people block-s">' + b.activity.map((x) => "<li><span><strong>" + esc((BOOKING_DID[x.what] + (x.by ? " " + x.by : "")).replace(/ by$/, "")) + '</strong><span class="sub block-line">' + esc(fmtStamp(x.at)) + "</span></span></li>").join("") + "</ul></section>" +
+      lineList("Reports", b.reports.map((x) => reportLine(x, "Report"))),
     bind() {
       if (!live) return;
       $("#cancel").addEventListener("click", async () => {
-        if (!(await confirmFirst("Cancel this booking?", "Both parents get an email that " + SITE + " canceled it.", "Cancel booking", "Keep it"))) return;
+        if (!(await confirmFirst(b.status === "sent" ? "Cancel this request?" : "Cancel this booking?", "Both parents get an email that " + SITE + " canceled it.", b.status === "sent" ? "Cancel request" : "Cancel booking", "Keep it"))) return;
         try { await api("admin_cancel_booking", { id }); toast("Canceled"); } catch (x) { if (!(x instanceof Halt)) toast(x.message); }
         render();
       });
-      $("#move").addEventListener("click", () => dialog({
-        title: "Change date or time",
-        body: field("Date", '<input type="date" name="day" min="' + today() + '" max="' + addDays(today(), 365) + '" required value="' + esc(b.day) + '">') +
-          '<div class="row">' + field("Start", '<select name="start">' + startOptions(b.start) + "</select>") + field("End", '<select name="end">' + endOptions(b.end, b.start) + "</select>") + "</div>" +
-          '<p class="sub small block-s">Both parents get an email that ' + SITE + " changed it.</p>",
-        submit: "Change",
-        work: async (v) => {
-          if (!v.day) throw new Error("Choose a date.");
-          if (!hoursBetween(v.start, v.end)) throw new Error("The end has to be after the start.");
-          await api("admin_move_booking", { id, ...v });
-          toast("Changed");
-          render();
-        },
-      }));
+      $("#move").addEventListener("click", () => whenDialog(b, { says: "Both parents get an email that " + SITE + " changed it.", submit: "Change", send: async (v) => { await api("admin_move_booking", { id, ...v }); return "Changed"; } }));
     },
   };
 }
 
-async function adminSittersPage() {
-  const { sitters } = await asAdmin("admin_sitters");
-  return tablePage("Sitters", adminTable("sitters", ["Student", "Parent", "Grade", "Kind", "Price", "Bookings", "Listed", "Status"], sitters.map((s) => ({
-    cells: [esc(s.first_name), parentLink(s.parent), s.grade > 12 ? "" : esc(s.grade), LEVEL[s.level], s.rate == null ? "" : ["$" + esc(s.rate), s.rate], esc(s.sits), adminWhen(s.at), s.state === "shown" ? "Shown" : '<span class="mark off">' + SITTER_STATE[s.state] + "</span>"],
-    does: s.state === "draft" ? "" : adminButton(hideSays(s), "of " + s.first_name, hideData(s)), is: { state: s.state } })),
-  { order: [[6, "desc"]], none: "No students yet.", filters: [["state", "Status", Object.entries(SITTER_STATE)]] }), bindHide);
+/** Every student with a page, the newest first, with one of them open beside the list. */
+async function adminSittersPage(id) {
+  const { sitters, schools } = await adminList("admin_sitters", id);
+  const by = narrowed("/admin/sitters", [["school", "School or group", schools.map((x) => [x.id, x.name])], ["state", "Page", Object.entries(SITTER_STATE)], ["kind", "Kind", Object.entries(LEVEL)]]);
+  const some = sitters.filter((s) => (!by.is.school || s.schools.includes(by.is.school)) && (!by.is.state || s.state === by.is.state) && (!by.is.kind || s.level === by.is.kind));
+  if (!id && some.length && isWide()) return moveTo("/admin/sitters/" + some[0].id + by.qs);
+  const view = id && await adminSitterView(id, by.qs);
+  const row = (s) => paneRow({ href: "/admin/sitters/" + s.id + by.qs, on: s.id === id, face: initialOf(s.first_name),
+    text: '<span class="thread-title">' + esc(s.first_name) + '</span><span class="thread-preview">' + esc(s.parent ? s.parent.name : "") + "</span>" + (s.state === "shown" ? "" : '<span class="word">' + SITTER_STATE[s.state] + "</span>") });
+  const lines = (rows) => (rows.length ? '<ul class="threads">' + rows.map(row).join("") + "</ul>" : "");
+  return panes("Sitters", { view, key: "/admin/sitters", more: by.button, find: { says: "Search sitters", run: (text) => lines(some.filter((s) => hasWords(s.first_name + " " + (s.parent ? s.parent.name : ""), text))) },
+    list: cutAt(sitters, 2000) + by.says + (lines(some) || '<p class="empty">No students match.</p>'), empty: "No students yet.", bind: by.bind });
+}
+// Who may see a student's page, as their parent chose.
+const SEEN_BY = { everyone: "Every member", school: "Families of their schools", known: "Parents their parent knows" };
+async function adminSitterView(id, qs = "") {
+  const { sitter: s } = await asAdmin("admin_sitter", { id });
+  return {
+    id, title: s.first_name,
+    html: '<div class="pane-top">' + backTo("/admin/sitters" + qs, "sitters", "phone-only") + initialOf(s.first_name) + "<div><h1>" + esc(s.first_name) + '</h1><p class="sub">' + esc(sitterFacts({ ...s, state: "shown" })) + (s.state === "shown" ? "" : DOT + '<span class="word">' + SITTER_STATE[s.state] + "</span>") + "</p></div></div>" +
+      (s.state === "draft" ? "" : '<div class="actions tools">' + tool(s.hidden ? "plus" : "minus", hideSays(s), hideData(s)) + "</div>") +
+      '<div class="pair"><section class="boxed"><h2>Page</h2><dl class="facts">' + fact("Parent", names(parentLink(s.parent))) + fact("Listed", esc(fmtStamp(s.at))) +
+      fact("Seen by", SEEN_BY[s.visible_to]) + fact("Schools", s.schools.map(esc).join("<br>")) + fact("Past bookings", s.sits || "") + fact("About", esc(s.about)) + "</dl></section></div>" +
+      lineList("Bookings", s.bookings.map(bookingLine)) + lineList("Reports", s.reports.map((x) => reportLine(x, "Report"))),
+    bind: bindHide,
+  };
 }
 
 async function adminSchoolsPage() {
@@ -3744,28 +3836,11 @@ async function adminSchoolsPage() {
   });
 }
 
-async function adminInvitationsPage() {
-  const { invitations } = await asAdmin("admin_invitations");
-  return tablePage("Invitations", adminTable("invitations", ["Name", "Email", "Invited by", "Sent", "Status"], invitations.map((i) => ({
-    cells: [i.joined ? parentLink(i.joined) : esc(i.name), esc(i.email), parentLink(i.by), adminWhen(i.at), i.joined ? "Joined" : '<span class="mark wait">Pending</span>'], does: "", is: { state: i.joined ? "joined" : "pending" } })),
-  { order: [[3, "desc"]], none: "No invitations yet.", filters: [["state", "Status", [["joined", "Joined"], ["pending", "Pending"]]]] }));
-}
-
-// What an admin did, in a few words before who or what it was done to.
-const ADMIN_DID = { admin_set_account: (d) => (d.status === "suspended" ? "Suspended" : "Restored"), admin_set_sitter: (d) => (d.hidden ? "Hid the page of" : "Showed the page of"), admin_close_report: () => "Closed a report", admin_reopen_report: () => "Opened a report again",
-  admin_message: () => "Wrote to", admin_cancel_booking: () => "Canceled the booking of", admin_move_booking: () => "Changed the booking of", admin_add_school: () => "Added", admin_edit_school: () => "Edited", admin_merge_school: () => "Merged", admin_remove_school: () => "Removed a school" };
-async function adminActivityPage() {
-  const { log } = await asAdmin("admin_log");
-  return tablePage("Activity", adminTable("activity", ["What", "Admin", "When"], log.map((l) => ({
-    cells: [esc(((ADMIN_DID[l.action] || (() => capital(l.action.replace(/^admin_/, "").replace(/_/g, " "))))(l.detail || {}) + " " + l.about).trim()), esc(l.by ? l.by.name : ""), adminWhen(l.at)], does: "", is: {} })),
-  { order: [[2, "desc"]], none: "Nothing yet.", filters: [] }));
-}
-
 /** A dead end: what is missing, what to do if there is anything, and the way back. */
 function lost(title, say) {
   return {
     title,
-    html: hero("<h1>" + title + '</h1>' + (say ? '<p class="say">' + say + "</p>" : "") + '<a class="btn primary" href="/">' + (S.me ? "Find a sitter" : "Go to the homepage") + "</a>",
+    html: hero("<h1>" + title + '</h1>' + (say ? '<p class="say">' + say + "</p>" : "") + '<a class="btn primary" href="' + (S.me ? "/sitters" : "/") + '">' + (S.me ? "Find a sitter" : "Go to the homepage") + "</a>",
       "lost", "The front porch of a house, with its number on the steps."),
   };
 }
@@ -3788,23 +3863,30 @@ function drawNav() {
   const path = here();
   const signed = !!(S.me && S.me.welcomed && S.me.agreed !== false);
   const out = !S.me && !S.down && path !== "/login";
+  const admin = signed && S.admin && inAdmin(path);
+  if (!admin) S.kept = null;
+  // Over the top of Admin a bar says that this is it, with the way back to the pages of a parent.
+  const bar = $(".view-bar");
+  if (bar && !admin) bar.remove();
+  if (admin && !bar) $(".top").insertAdjacentHTML("beforebegin", '<div class="view-bar"><p>Admin view</p><a class="btn" href="/sitters">Switch to parent view</a></div>');
+  // From the parent view the name of the site leads to the parent's own first page, and not back to Admin.
+  $(".brand").setAttribute("href", BASE + (signed && S.admin && !admin ? "/sitters" : "/"));
   nav.hidden = !signed && !out;
   main.inert = false;
   document.body.classList.toggle("signed-in", signed);
   if (!signed) { nav.innerHTML = out ? '<a class="btn" href="/login">Log in</a>' : ""; return; }
   const at = (key) => (path === "/" + key || path.startsWith("/" + key + "/") ? ' aria-current="page"' : "");
   // Admin is laid out as a parent's pages are: three pictures for what is opened most, with how much waits, and the rest under the face.
-  const admin = S.admin && inAdmin(path);
   const waits = S.waiting || {};
   const tops = admin ? [["admin/bookings", "Bookings", "bookings", 0], ["admin/messages", "Messages", "messages", waits.messages], ["admin/reports", "Reports", "flag", waits.reports]]
     : [["bookings", "Bookings", "bookings", S.me.unread.bookings], ["messages", "Messages", "messages", S.me.unread.messages], ["notifications", "Notifications", "notifications", S.me.unread.notices]];
   const initial = (S.me.called || S.me.name || S.me.email || "?").trim().charAt(0).toUpperCase();
-  nav.innerHTML = (admin ? '<span class="mark">Admin</span>' : "") + tops.map(([key, label, pic, n]) => '<a class="top-link" href="/' + key + '"' + at(key) + ' aria-label="' + label + (n ? ", " + n + (admin ? " waiting" : " new") : "") + '">' + icon(pic) +
+  nav.innerHTML = tops.map(([key, label, pic, n]) => '<a class="top-link" href="/' + key + '"' + at(key) + ' aria-label="' + label + (n ? ", " + n + (admin ? " waiting" : " new") : "") + '">' + icon(pic) +
       (n ? '<span class="count" aria-hidden="true">' + esc(n) + "</span>" : "") + "</a>").join("") +
     '<div class="menu"><button type="button" class="me" id="me" aria-expanded="false" aria-controls="me-list" aria-label="Your account">' + icon("menu") +
     '<span class="face" aria-hidden="true">' + esc(initial) + (BASE ? "" : '<img src="/auth/avatar?of=' + faceKey(S.me.login) + '" alt="" width="36" height="36">') + "</span></button>" +
     '<div class="menu-list" id="me-list" hidden><p class="menu-name">' + esc(S.me.called || S.me.name || S.me.email) + "</p>" +
-    (admin ? ADMIN_MENU.map(([href, label]) => '<a href="' + href + '"' + ((href === "/admin" ? path === href : path.startsWith(href)) ? ' aria-current="page"' : "") + ">" + label + "</a>").join("") + '<a href="/sitters">Parent view</a>' : Object.entries({ "My students": [["/family"]], "My saved sitters": [["/saved"]], [PARENTS]: [["/parents"]], ...SECTIONS }).map(([name, pages]) => '<a href="' + pages[0][0] + '"' + (pages.some(([href]) => at(href.slice(1))) ? ' aria-current="page"' : "") + ">" + name + "</a>").join("") +
+    (admin ? ADMIN_MENU.map(([href, label]) => '<a href="' + href + '"' + ((href === "/admin" ? path === href : path.startsWith(href)) ? ' aria-current="page"' : "") + ">" + label + "</a>").join("") : Object.entries({ "My students": [["/family"]], "My saved sitters": [["/saved"]], [PARENTS]: [["/parents"]], ...SECTIONS }).map(([name, pages]) => '<a href="' + pages[0][0] + '"' + (pages.some(([href]) => at(href.slice(1))) ? ' aria-current="page"' : "") + ">" + name + "</a>").join("") +
     (S.admin ? '<a href="/admin">Admin</a>' : "")) + '<button type="button" id="out">' + (BASE ? "Leave the demo" : "Sign out") + "</button></div></div>";
   const me = $("#me");
   me.addEventListener("click", () => {
@@ -3845,8 +3927,8 @@ function show(view) {
 }
 
 // Admin's pages are an admin's alone.
-const ADMIN_ROUTES = [[/^\/admin$/, adminHomePage], [new RegExp("^/admin/reports(?:/" + ID + ")?$"), adminReportsPage], [new RegExp("^/admin/messages(?:/" + ID + ")?$"), adminMessagesPage], [new RegExp("^/admin/parents(?:/" + ID + ")?$"), adminParentsPage],
-  [new RegExp("^/admin/bookings(?:/" + ID + ")?$"), adminBookingsPage], [/^\/admin\/sitters$/, adminSittersPage], [/^\/admin\/schools$/, adminSchoolsPage], [/^\/admin\/invitations$/, adminInvitationsPage], [/^\/admin\/activity$/, adminActivityPage],
+const ADMIN_ROUTES = [[/^\/admin$/, adminHomePage], [new RegExp("^/admin/reports(?:/" + ID + "(?:/" + ID + ")?)?$"), adminReportsPage], [new RegExp("^/admin/messages(?:/" + ID + ")?$"), adminMessagesPage], [new RegExp("^/admin/parents(?:/" + ID + ")?$"), adminParentsPage],
+  [new RegExp("^/admin/bookings(?:/" + ID + ")?$"), adminBookingsPage], [new RegExp("^/admin/sitters(?:/" + ID + ")?$"), adminSittersPage], [/^\/admin\/schools$/, adminSchoolsPage],
   [/^\/admin\/people$/, () => go("/admin/parents", true)]].map(([re, page]) => [re, (...at) => (S.admin ? page(...at) : notFound())]);
 const ROUTES = [
   [/^\/sitters$/, sittersPage], [new RegExp("^/sitters/" + ID + "(?:/(refer))?$"), sitterPage], [/^\/s\/([0-9A-Za-z]{16})$/, openLinkPage],
@@ -3881,6 +3963,7 @@ async function render(firstLoad) {
       else {
         keepAfter(path + location.search);
         history.replaceState(null, "", "/login");
+        signinAt = "/login";
         view = logInPage();
       }
     } else if (S.me.agreed === false) view = partnerPage();
@@ -3898,10 +3981,13 @@ async function render(firstLoad) {
     view = { title: "", html: '<div class="panel"><h1>That did not load</h1><p class="block">' + esc(x.message) + '</p><p class="block"><a href="/">Go to the start</a></p></div>' };
   }
   if (mine !== turn || !view) return;
+  if (view.to) return go(view.to, true);
   show(view);
   if (!firstLoad) { main.focus({ preventScroll: true }); window.scrollTo(0, 0); }
 }
 
+/** What a page gives back in place of itself when another address is the one to show. render() goes there, unless the reader has gone somewhere else meanwhile. */
+const moveTo = (to) => ({ to });
 function go(to, replace) {
   const path = BASE && !/^\/demo(\/|$)/.test(to) ? BASE + to : to;
   if (replace) history.replaceState(null, "", path); else history.pushState(null, "", path);

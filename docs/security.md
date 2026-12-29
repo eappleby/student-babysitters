@@ -1,6 +1,7 @@
 # Security
 
-What the site protects, from whom, and what a review on 2026-12-26 found.
+What the site protects, from whom, and what the reviews of 2026-12-26 and
+2026-12-29 found.
 `tests/attack.test.mjs` tries each attack here again on every `npm test`.
 
 ## What matters most
@@ -36,13 +37,20 @@ what they are allergic to, and the wifi password.
 | Add someone as a second parent, so that she signs in to the attacker's account | Medium | She is told whose account it is and can say it is not her family |
 | Reach the live database through old deployments, which Pages never takes down | Medium | New ones refuse. `npm run live prune` deletes the old |
 | Be accepted for two sits by two answers at one moment | Low | One waits for the other |
-| Put a student's first name and grade with a parent's full name and every school | High | Members see Marcus C. and only schools they share, until the families have something to do with each other |
+| Put a student's first name and grade with a parent's full name and every school | High | A student who is held back has no name, and nothing leads from a parent's name to one, until the families have something to do with each other. Members see only schools they share |
 | Read a family's house info, address and phone after they block you, on the day of a sit | Medium | A block closes them at once |
 | Work out a last name that is held back from the order of a list | Medium | Lists are in the order of what is shown |
 | Learn who a waiting parent is by typing their email on a link of your own | Medium | Only opening the link signed in counts |
 | Read house info with an address mistyped for a second parent | Low | It opens nothing until they say it is them |
 | Send a parent your own sign-in link, so they write in your account | Low | The page says whose account it is |
 | Keep a parent's phone number for good after one sit | Low | 30 days |
+| Read a family's address and kids as a second parent added by a wrong address | Medium | They are told whose family it is, and nothing else until they agree |
+| Learn a held back student's hours, and when they are out, from 98 searches | Medium | Such a search lists them whether they are free or not |
+| Pass a daily limit with many tries at one moment | Medium | Each waits its turn |
+| Write to parents under the site's own name | Medium | Such names are refused, with accents and look-alike letters too |
+| Come back by a student's link after being turned away, blocked or removed | Medium | The family's links end with them |
+| Put a link in an email's subject by hiding it in a name | Medium | Taken apart after the signs that hide it are gone |
+| Ask after one address after another to learn who is a member | Low | Each ask counts |
 
 ## Tried, and held
 
@@ -58,9 +66,14 @@ what they are allergic to, and the wifi password.
 
 ## What code cannot fix
 
+* **Three things Evan chose to keep**, on 2026-12-29. Blocking a parent hides their
+  student, which can tell whose student it was, for up to 5 parents a day. Unpausing a
+  page brings its old link back. A block goes when either account is deleted.
+* **Messages, house info and addresses are not encrypted by column.** Supabase encrypts
+  the whole database at rest, and whoever can open its dashboard can read them.
 * **Nobody is checked.** An adult can lie about who they are, and a school
-  is a member's own word. An invitation, a parent's word or the admin's
-  approval is the only door, and an approved member can send 100 invitations a day. The names and schools of the people let in are worth reading.
+  is a member's own word. Anyone may join. What stands between a new member and a student's name is a
+  connection: a parent who says they know them, the student's link, or a booking accepted. The names and schools of the people who join are worth reading.
 * **A member's email is their key.** Whoever is in it is in the account.
 * **The admin's most of all.** It opens everything. So do the Supabase,
   Cloudflare and GitHub accounts. Turn on two-step sign-in for all four,
@@ -71,7 +84,7 @@ what they are allergic to, and the wifi password.
 ## When something goes wrong
 
 1. Suspend the account in Admin. It works at once.
-2. In People, sort by who invited them, and look at who they brought in.
+2. On their page in Admin, look at who invited them and at Invitations, for who they brought in.
 3. If a key may be out, make a new one in Supabase, run `npm run live keys`
    and `npm run live deploy`, then delete the old one.
 4. New York and most states have a law on telling people whose private

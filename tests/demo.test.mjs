@@ -36,12 +36,11 @@ test("the demo's answers have the shape of the real ones", async () => {
 
   const [all, some] = [await real("sitters"), await fake("sitters")];
   same("sitters", all, some);
-  const quoted = (x) => x.sitters.find((s) => s.quote);
-  same("a tile", quoted(all), quoted(some));
-  same("a quote", quoted(all).quote, quoted(some).quote);
-  same("a school", quoted(all).schools[0], quoted(some).schools[0]);
+  const full = (x) => x.sitters.find((s) => s.recs);
+  same("a tile", full(all), full(some));
+  same("a school", full(all).schools[0], full(some).schools[0]);
 
-  const [s, t] = [(await real("sitter", { id: quoted(all).id })).sitter, (await fake("sitter", { id: quoted(some).id })).sitter];
+  const [s, t] = [(await real("sitter", { id: full(all).id })).sitter, (await fake("sitter", { id: full(some).id })).sitter];
   same("a sitter", s, t);
   const other = w.browser();
   await other.signIn("tomas@example.com");
@@ -73,13 +72,10 @@ test("the demo's answers have the shape of the real ones", async () => {
   await w.db.query("update account_schools set class_years = array[sbs_school_year() + 9]");
   await w.db.query("insert into connections (account_id, other_id) select id, $1 from accounts where email in ('hannah@example.com', 'leah@example.com') on conflict do nothing", [me.me.id]);
   same("a parent found by name", (await (async () => { await w.db.exec("update accounts set initial_only = false"); return real("find_parent", { name: "Priya Shah" }); })()).people[0], (await fake("find_parent", { name: "Priya Raman" })).people[0]);
-  const [known, shown] = [await real("classmates"), await fake("classmates")];
-  same("who you know", known, shown);
-  same("a parent in the same grade", known.people[0], shown.people[0]);
   await w.db.exec("insert into accounts (email, name, welcomed_at, lat, lng) select 'near@example.com', 'Nell Nearby', now(), lat, lng from accounts where email = 'dana@example.com'");
   await w.db.query("insert into connections (account_id, other_id) select id, $1 from accounts where email = 'near@example.com'", [me.me.id]);
   same("a notification", (await real("notices")).notices.find((n) => n.kind === "says"), (await fake("notices")).notices.find((n) => n.kind === "says"));
-  same("a parent who says they know you", (await real("classmates")).says[0], shown.says[0]);
+  same("a parent who says they know you", (await real("may_know")).says[0], (await fake("may_know")).says[0]);
   await w.db.query("delete from connections where other_id = $1", [me.me.id]);
   const [may, might] = [await real("may_know"), await fake("may_know")];
   same("parents you may know", may, might);

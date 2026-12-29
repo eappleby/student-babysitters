@@ -28,6 +28,6 @@ more sections, a way to see how the site grows, and the means to act for parents
 
 ## Consequences
 
-* What an admin does not see is still in the database. Whether to encrypt it there
-  is not decided.
+* What an admin does not see is still in the database. Evan decided on
+  2026-12-29 not to encrypt those columns. Supabase encrypts the whole database at rest.
 * The old addresses under `/admin` lead to the new ones.

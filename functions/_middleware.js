@@ -29,8 +29,12 @@ export function canonicalTarget(requestUrl, method, canonical) {
  */
 export function retired(requestUrl) {
   const url = new URL(requestUrl);
-  const host = url.hostname.toLowerCase();
-  return host.endsWith(".pages.dev") && host.split(".").length > 3 && /^\/(api|auth|tasks|unsubscribe)\//.test(url.pathname);
+  const host = url.hostname.toLowerCase().replace(/\.$/, "");
+  if (!host.endsWith(".pages.dev") || host.split(".").length <= 3) return false;
+  // However the path is spelled.
+  let path;
+  try { path = decodeURIComponent(url.pathname); } catch { return true; }
+  return /^\/+(api|auth|tasks|unsubscribe)(\/|$)/i.test(path);
 }
 
 export const SECURITY_HEADERS = {

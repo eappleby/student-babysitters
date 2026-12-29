@@ -43,10 +43,11 @@ test, which would mean writing the older tests again.
 
 | Kind | What it looks like | Stopped by |
 | --- | --- | --- |
-| No reader | a column, class, action or argument nothing uses | `npm run check`, `repo.test.mjs` |
+| No reader | a column, class, id, picture, action or argument nothing uses | `npm run check`, `repo.test.mjs` |
 | Second copy | the demo or a page keeps its own version of a rule | `demo.test.mjs` for the demo |
 | Stale reader | something changes and what reads it does not | |
 | Silent default | a miss or a failure that reads as an answer | |
-| Race | two parents at one moment | `repo.test.mjs` for sits. A new kind is run on a real Postgres with two sessions |
-| Wrong measure | today, a date or a count of something else | `repo.test.mjs` for today, `sbs_over()` for whether a sit is over |
+| Race | two parents, or two pages, at one moment | `repo.test.mjs` for sits, for daily limits and for a page that goes elsewhere after waiting. A new kind is run on a real Postgres with many sessions |
+| Wrong measure | today, a date or a count of something else | `repo.test.mjs` for today and for who canceled, `sbs_over()` for whether a sit is over |
 | Untested | a promise with no test that fails without it | |
+| Fix left half done | a review's own fix covers the place it was found in and not the others | Most of what later rounds find. Before fixing, list every place. When a fix moves the mistake, look for one thing that means two |

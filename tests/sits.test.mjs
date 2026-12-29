@@ -35,7 +35,7 @@ test("a sit may run past midnight, up to 4 in the morning", async () => {
   const { id } = await ok(priya, "send_request", sit);
   await ok(dana, "decide_request", { id, accept: true });
   // It is over only once the next morning has come.
-  await w.db.query("update requests set day = (now() at time zone 'Pacific/Honolulu')::date, start_time = '06:00', end_time = '04:00' where id = $1", [id]);
+  await w.db.query("update requests set day = (now() at time zone 'America/New_York')::date, start_time = '06:00', end_time = '04:00' where id = $1", [id]);
   assert.equal((await w.one("select sbs_over(r) o from requests r where id = $1", [id])).o, false);
   await ok(dana, "set_days", { id: leo, from: day, to: day, mode: "hours", start: "18:00", end: "00:30" });
   await no(dana, "set_days", { id: leo, from: day, to: day, mode: "hours", start: "18:00", end: "17:00" }, "hours");
@@ -221,6 +221,9 @@ test("a second parent signs in to the same account, hears what the first does, a
   assert.deepEqual(to, ["dana", "sam"]);
   await ok(sam, "send_message", { id, body: "He is free", _by: "dana@example.com" });
   assert.deepEqual((await ok(priya, "talk", { id: (await ok(priya, "request", { id })).request.other.id })).talk.messages.slice(-1).map((m) => [m.body, m.signed]), [["He is free", "Sam Rivera"]]);
+  // Blocking gives back who is signed in, and not the parent whose account it is.
+  const other = (await me(priya)).id;
+  for (const on of [true, false]) assert.deepEqual([(await ok(sam, "block", { id: other, on })).me].map((x) => [x.owner, x.called]), [[false, "Sam Rivera"]]);
   await no(sam, "delete_account", {}, "owner");
   await no(sam, "add_partner", { name: "X", email: "x@example.net" }, "owner");
   await no(sam, "delete_account", { _by: "dana@example.com" }, "owner");
@@ -366,6 +369,7 @@ test("a sitter's page removed or an account suspended calls off what is ahead an
   assert.equal((await evan.api("admin_set_account", { id: d, status: "suspended" })).status, 200);
   assert.deepEqual(w.outbox.map((m) => m.to), ["priya@example.com"]);
   assert.match(w.outbox[0].plain, /The other dates are canceled too\./);
+  assert.equal(w.outbox[0].subject, "Student Babysitters canceled Leo's booking", "Dana did not");
   const line = (await ok(priya, "requests")).requests.find((r) => r.id === id);
   assert.deepEqual([line.status, line.unread], ["canceled", true]);
   assert.equal((await priya.api("send_message", { account_id: d, body: "Hello?" })).data.reason, "closed");
@@ -499,6 +503,9 @@ test("whether a sit is over goes by the clock where it is", async () => {
   await w.db.query("update requests set change = jsonb_build_object('by', from_id, 'day', to_char(current_date + 30, 'YYYY-MM-DD'), 'start', '12:00', 'end', '15:00') where id = $1", [id]);
   await ok(priya, "cancel_request", { id: later, all: true });
   assert.equal((await ok(priya, "sitter", { id: leo })).sitter.canceled, 0, "what the parent who hires calls off is not held against him");
+  // Whoever writes the latest news on the first date is not who canceled another.
+  await w.db.query("update requests set state_by = to_id where id = $1", [id]);
+  assert.equal((await ok(priya, "sitter", { id: leo })).sitter.canceled, 0);
   assert.equal((await ok(priya, "request", { id })).request.status, "accepted");
   await ok(dana, "block", { id: (await priya.get("/auth/me")).data.me.id, on: true });
   assert.equal((await ok(priya, "request", { id })).request.change, null);
@@ -571,13 +578,13 @@ test("families are connected by what both of them say, or by a grade, seen from 
   await know(priya, "leah");
   assert.equal((await tie(leah, "priya")).known, false);
   // Leah is told, and says it back from there.
-  assert.deepEqual((await ok(leah, "classmates")).says.map((x) => [x.id, x.name]), [[id.priya, "Priya Shah"]]);
+  assert.deepEqual((await ok(leah, "may_know")).says.map((x) => [x.id, x.name]), [[id.priya, "Priya Shah"]]);
   const news = async (who) => (await ok(who, "notices")).notices.filter((n) => ["says", "too"].includes(n.kind)).map((n) => [n.kind, n.person.name, n.new]);
   assert.ok((await ok(leah, "sitters")).unread.notices >= 1);
   assert.deepEqual(await news(leah), [["says", "Priya Shah", true]]);
   assert.equal((await ok(leah, "sitters")).unread.notices, 0, "once she has looked");
   await know(leah, "priya");
-  assert.deepEqual((await ok(leah, "classmates")).says, []);
+  assert.deepEqual((await ok(leah, "may_know")).says, []);
   // And Priya sees that, the same way.
   assert.deepEqual(await news(priya), [["too", "Leah Kim", true]]);
   assert.deepEqual(await news(priya), [["too", "Leah Kim", false]]);
@@ -617,9 +624,10 @@ test("families are connected by what both of them say, or by a grade, seen from 
     return r;
   };
   await grade(hannah, [3, 0]);
-  assert.deepEqual((await ok(hannah, "classmates")).people, []);
+  const inClass = async () => (await ok(hannah, "may_know")).people.filter((p) => p.why === "class");
+  assert.deepEqual(await inClass(), []);
   await grade(priya, [3, 5]);
-  const [mate] = (await ok(hannah, "classmates")).people;
+  const [mate] = await inClass();
   assert.deepEqual([mate.id, mate.tie.class.map((c) => [c.school, c.grade])], [id.priya, [["Maple Street School", 3]]]);
   assert.match(mate.name, /^Priya \w\.$/, "a last name stays held back");
   assert.doesNotMatch(JSON.stringify(mate), /"grade":5/, "nor any grade that is not shared");
@@ -801,7 +809,7 @@ test("a parent who says they know you comes with where you may know them from", 
   const [p, h] = [await id("priya"), await id("hannah")];
   await w.db.exec("delete from requests; delete from connections; delete from invitations; update accounts set kids = '[]'; delete from account_schools");
   await ok(hannah, "know", { id: p, on: true });
-  const why = async () => { const [x] = (await ok(priya, "classmates")).says; assert.equal(x.id, h); assert.doesNotMatch(JSON.stringify(x), /miles|area_/); return [x.why, x.at, x.grade]; };
+  const why = async () => { const [x] = (await ok(priya, "may_know")).says; assert.equal(x.id, h); assert.doesNotMatch(JSON.stringify(x), /miles|area_/); return [x.why, x.at, x.grade]; };
   await w.db.query("update accounts set lat = o.lat, lng = o.lng from (select lat, lng from accounts where id = $2) o where id = $1", [h, p]);
   assert.deepEqual(await why(), ["", "", null], "living near is not a reason, and is not said");
   await w.db.query("insert into account_schools (account_id, school_id) select a, s.id from unnest(array[$1, $2]::text[]) a, schools s where s.name = 'Maple Street School'", [p, h]);
@@ -832,6 +840,7 @@ test("a change nobody answers in time calls the booking off, once, and both pare
   await lapse();
   await lapse();
   assert.equal((await ok(dana, "request", { id })).request.status, "canceled");
+  assert.equal((await w.one("select canceled_at is not null and canceled_by is null as ok from requests where id = $1", [id])).ok, true, "neither of them did it");
   assert.deepEqual(w.outbox.map((m) => m.to).sort(), ["dana@example.com", "priya@example.com"], "once each, whatever they turned off");
   assert.match(w.outbox.find((m) => m.to.startsWith("priya")).plain, /Dana Rivera did not answer about the new date or time by/);
   assert.match(w.outbox.find((m) => m.to.startsWith("dana")).plain, /You did not answer Priya Shah/);
@@ -942,7 +951,7 @@ test("the emails about a reminder, a review, a referral, a school and a report s
   const [p, d] = [await id("priya"), await id("dana")];
   w.outbox.length = 0;
   await ok(priya, "add_school", { school: "Birch Hill School", city: "Queens", state: "NY", school_zip: "11427" });
-  assert.ok(["/members/" + p, "Birch Hill School", "Queens, NY 11427", "google.com/maps"].every((t) => w.outbox[0].html.includes(t)), w.outbox[0].plain);
+  assert.ok(["/admin/parents/" + p, "Birch Hill School", "Queens, NY 11427", "google.com/maps"].every((t) => w.outbox[0].html.includes(t)), w.outbox[0].plain);
   const booked = await ok(priya, "send_request", { sitter_id: leo, day: saturday(), start: "12:00", end: "15:00", who: { school: 1 }, address: "9 Secret Street, Brooklyn, NY 11215" });
   w.outbox.length = 0;
   await ok(dana, "report", { request_id: booked.id, account_id: p, reason: "They wrote something odd" });
@@ -950,7 +959,7 @@ test("the emails about a reminder, a review, a referral, a school and a report s
   const [about, student] = w.outbox;
   assert.equal(about.subject, "Dana Rivera reported a concern about Priya Shah");
   assert.match(about.plain, /Booking: Leo for Priya Shah: \S+\nDate: \w+day, .*\nTime: 12-3 PM\nStatus: Not answered yet\nLeo's parent: Dana Rivera/);
-  assert.ok(about.html.includes("/members/" + p) && about.html.includes("/members/" + d));
+  assert.ok(about.html.includes("/admin/parents/" + p) && about.html.includes("/admin/parents/" + d));
   assert.doesNotMatch(about.html, /Secret|odd/, "not where it is, nor what was written");
   assert.equal(student.subject, "Priya Shah reported a concern about Leo");
   assert.match(student.plain, /About: Leo.*\nLeo's parent: Dana Rivera/);
@@ -1051,4 +1060,208 @@ test("what the second parent does is in their name, and the primary parent can h
   // Nothing of either is left when the account goes.
   await ok(dana, "delete_account");
   assert.equal((await w.one("select count(*)::int n from accounts where email in ('dana@example.com', 'sam@example.net')")).n, 0);
+});
+
+test("what the code review of 2026-12-29 found stays fixed", async () => {
+  const { w, dana, priya, marcus, leo, ok, no } = await scene();
+  const evan = w.browser();
+  await evan.signIn("evan@example.com");
+  const id = Object.fromEntries((await w.db.query("select id, split_part(email, '@', 1) as who from accounts")).rows.map((r) => [r.who, r.id]));
+  // Someone with no connection asks, the parent comes to know them, and accepts without being asked about going along.
+  const nina = w.browser();
+  await w.db.query("insert into accounts (email, name, newcomer, welcomed_at, lat, lng, home, address) select 'nina@example.com', 'Nina New', true, now(), lat, lng, home, address from accounts where email = 'priya@example.com'");
+  await nina.signIn("nina@example.com");
+  const n = (await w.one("select id from accounts where email = 'nina@example.com'")).id;
+  const day = saturday();
+  const ask = async (d) => (await ok(nina, "send_request", { sitter_id: leo, day: d, start: "12:00", end: "15:00", who: { school: 1 }, address: "288 12th St, Brooklyn, NY 11215" })).id;
+  const one = await ask(day);
+  assert.equal((await ok(nina, "request", { id: one })).request.needs_ride, null, "nor how he gets home, before an answer");
+  await ok(nina, "change_request", { id: one, day: plus(day, 7), start: "12:00", end: "15:00" });
+  await ok(dana, "know", { id: n, on: true });
+  w.outbox.length = 0;
+  await ok(dana, "decide_request", { id: one, accept: true });
+  assert.doesNotMatch(w.outbox[0].plain, /without a parent|come along/, "nothing is said that nobody was asked");
+  assert.equal((await ok(nina, "request", { id: one })).request.stranger, false);
+  // Both changes to it are listed in Admin, by whoever asked for them.
+  await ok(dana, "change_request", { id: one, day, start: "12:00", end: "15:00" });
+  await ok(nina, "answer_change", { id: one, accept: true });
+  assert.deepEqual((await ok(evan, "admin_booking", { id: one })).booking.activity.map((x) => [x.what, x.by]), [["moved", "Dana Rivera"], ["accepted", "Dana Rivera"], ["moved", "Nina New"], ["asked", "Nina New"]]);
+  // A request taken back before an answer is not a canceled booking.
+  const canceled = async () => (await ok(evan, "admin_home")).totals.canceled;
+  const before = await canceled();
+  const two = await ask(plus(day, 14));
+  w.outbox.length = 0;
+  await ok(nina, "cancel_request", { id: two });
+  assert.equal(await canceled(), before);
+  assert.match(w.outbox[0].subject, /canceled their request for Leo/);
+  // Turned away, someone new no longer finds the page or writes, however they came.
+  const zoe = (await w.one("select id from sitters where first_name = 'Zoe'")).id;
+  await w.db.query("insert into accounts (email, name, newcomer, welcomed_at) values ('omar@example.com', 'Omar New', true, now())");
+  const omar = w.browser();
+  await omar.signIn("omar@example.com");
+  const o = (await w.one("select id from accounts where email = 'omar@example.com'")).id;
+  await ok(omar, "message_parent", { sitter_id: zoe, body: "Hello" });
+  const asked = async () => (await ok(marcus, "talk", { id: o })).talk.unconfirmed;
+  assert.equal(await asked(), true);
+  await ok(marcus, "confirm", { id: o, yes: false });
+  assert.equal(await asked(), false);
+  await no(omar, "sitter", { id: zoe }, "not_found");
+  await no(omar, "message_parent", { sitter_id: zoe, body: "Hello again" }, "not_found");
+  // A report keeps who it was about when the page goes, and who made it when they do.
+  await ok(nina, "report", { sitter_id: zoe, reason: "Something" });
+  await ok(marcus, "remove_sitter", { id: zoe });
+  const report = (await ok(evan, "admin_reports")).reports.find((r) => r.reason === "Something").id;
+  const shown = async () => (await ok(evan, "admin_report", { id: report })).report;
+  assert.deepEqual([(await shown()).account.name, (await shown()).note, (await shown()).parties.length], ["Marcus Chen", "About Zoe, whose page was removed.", 2]);
+  await ok(nina, "delete_account");
+  assert.match((await shown()).note, /Reported by Nina New, nina@example\.com, who deleted their account\./);
+  // A parent whose referral was removed is not asked for another.
+  await ok(dana, "know", { id: id.priya, on: true });
+  await w.db.query("delete from recommendations where sitter_id = $1 and author_id = $2", [leo, id.priya]);
+  await ok(priya, "recommend", { sitter_id: leo, relation: "hired", note: "Fine" });
+  await ok(dana, "drop_referral", { id: (await w.one("select id from recommendations where sitter_id = $1 and author_id = $2", [leo, id.priya])).id });
+  assert.equal((await ok(dana, "referral_people", { id: leo })).people.some((p) => p.id === id.priya), false);
+  await no(dana, "ask_referral", { id: leo, account_id: id.priya }, "not_found");
+  // Restored, a suspended parent finds what was called off, as news.
+  const { id: three } = await ok(priya, "send_request", { sitter_id: leo, day: plus(day, 21), start: "12:00", end: "15:00", who: { school: 1 } });
+  await ok(dana, "decide_request", { id: three, accept: true });
+  await ok(dana, "request", { id: three });
+  await ok(evan, "admin_set_account", { id: id.dana, status: "suspended" });
+  await ok(evan, "admin_set_account", { id: id.dana, status: "active" });
+  w.forget();
+  assert.equal((await ok(dana, "requests")).requests.find((r) => r.id === three).unread, true);
+  // A second parent is found in Admin, and is signed out on leaving.
+  await ok(dana, "add_partner", { name: "Rob Rivera", email: "rob@example.net" });
+  const rob = w.browser();
+  await rob.signIn("rob@example.net");
+  await ok(rob, "partner_agree");
+  assert.deepEqual((await ok(evan, "admin_find", { text: "rob" })).people.map((p) => [p.name, p.second]), [["Dana Rivera", "Rob Rivera"]]);
+  await w.db.query("insert into invitations (inviter_id, email, name) values ($1, 'rob@example.net', 'Rob')", [id.priya]);
+  await ok(rob, "remove_partner");
+  assert.equal((await rob.get("/auth/me")).data.me, null);
+});
+
+test("what the second code review of 2026-12-29 found stays fixed", async () => {
+  const { w, dana, priya, marcus, leo, ok, no } = await scene();
+  const evan = w.browser();
+  await evan.signIn("evan@example.com");
+  const id = Object.fromEntries((await w.db.query("select id, split_part(email, '@', 1) as who from accounts")).rows.map((r) => [r.who, r.id]));
+  const zoe = (await w.one("select id from sitters where first_name = 'Zoe'")).id;
+  await w.db.query("insert into accounts (email, name, newcomer, welcomed_at) values ('omar@example.com', 'Omar New', true, now())");
+  const omar = w.browser();
+  await omar.signIn("omar@example.com");
+  const o = (await w.one("select id from accounts where email = 'omar@example.com'")).id;
+  // Turned away by a parent with no student page, he is not asked about again until he writes again.
+  const asked = async (b) => (await ok(b, "talk", { id: o })).talk.unconfirmed;
+  await ok(omar, "message_parent", { account_id: id.priya, body: "Hello" });
+  assert.equal(await asked(priya), true);
+  await ok(priya, "confirm", { id: o, yes: false });
+  assert.equal(await asked(priya), false);
+  // Nor does his page say he came by a link, and once he is known the family's link works.
+  await ok(omar, "message_parent", { sitter_id: zoe, body: "Hello" });
+  await ok(marcus, "confirm", { id: o, yes: false });
+  assert.deepEqual((await ok(marcus, "member", { id: o })).member.activity.filter((x) => x.kind === "joined"), []);
+  const { token } = await ok(marcus, "sitter_link", { id: zoe });
+  await no(omar, "open_link", { token }, "link");
+  await ok(marcus, "know", { id: o, on: true });
+  await ok(omar, "open_link", { token });
+  // Closing a report adds to what it says of who has left.
+  await ok(priya, "report", { sitter_id: zoe, reason: "Something" });
+  await ok(marcus, "remove_sitter", { id: zoe });
+  const report = (await ok(evan, "admin_reports")).reports.find((r) => r.reason === "Something").id;
+  await ok(evan, "admin_close_report", { id: report, note: "Wrote to both." });
+  assert.equal((await ok(evan, "admin_report", { id: report })).report.note, "About Zoe, whose page was removed. Wrote to both.");
+  // A referral that was removed is not asked for by email either.
+  await ok(dana, "know", { id: id.priya, on: true });
+  await w.db.query("delete from recommendations where sitter_id = $1 and author_id = $2", [leo, id.priya]);
+  await ok(priya, "recommend", { sitter_id: leo, relation: "hired", note: "Fine" });
+  await ok(dana, "drop_referral", { id: (await w.one("select id from recommendations where sitter_id = $1 and author_id = $2", [leo, id.priya])).id });
+  w.outbox.length = 0;
+  await no(dana, "ask_referral", { id: leo, name: "Priya", email: "priya@example.com" }, "dropped");
+  assert.equal(w.outbox.length, 0);
+  // What was never answered is called a request, by whoever calls it off.
+  const ask = async (n) => (await ok(priya, "send_request", { sitter_id: leo, day: plus(saturday(), 7 * n), start: "12:00", end: "15:00", who: { school: 1 } })).id;
+  const one = await ask(0);
+  w.outbox.length = 0;
+  await ok(evan, "admin_cancel_booking", { id: one });
+  assert.deepEqual([...new Set(w.outbox.map((m) => m.subject))], ["Student Babysitters canceled a request for Leo"]);
+  await ask(1);
+  w.outbox.length = 0;
+  await ok(priya, "block", { id: id.dana, on: true });
+  assert.match(w.outbox.map((m) => m.subject).join(), /canceled their request for Leo/);
+  await ok(priya, "block", { id: id.dana, on: false });
+  await ask(2);
+  w.outbox.length = 0;
+  await ok(dana, "remove_sitter", { id: leo });
+  assert.match(w.outbox.map((m) => m.subject).join(), /canceled your request for Leo/);
+  // The summary counts what was accepted since, whatever is newer about an old booking.
+  await w.db.query("update requests set status = 'accepted', decided_at = now() - interval '5 days', state_at = now() where id = $1", [one]);
+  const booked = (await w.one("select sbs_digest(now() - interval '1 day') -> 'new' ->> 'booked' as n")).n;
+  await w.db.query("update requests set decided_at = now() where id = $1", [one]);
+  assert.equal(Number((await w.one("select sbs_digest(now() - interval '1 day') -> 'new' ->> 'booked' as n")).n), Number(booked) + 1);
+  // A second parent is found by a whole name or email, before others it begins.
+  await w.db.query("insert into partners (account_id, email, name, agreed_at) values ($1, 'rob@example.net', 'Rob Lee', now())", [id.dana]);
+  await w.db.exec("insert into accounts (email, name, welcomed_at) select 'robert' || n || '@example.net', 'Al Robson Leeds' || n, now() from generate_series(1, 6) n");
+  const found = async (text) => (await ok(evan, "admin_find", { text })).people.map((p) => p.name);
+  assert.deepEqual([(await found("rob lee"))[0], await found("rob@example.net")], ["Dana Rivera", ["Dana Rivera"]]);
+});
+
+test("someone turned away stays so, whatever they are to the family before or after", async () => {
+  const { w, dana, priya, marcus, leo, ok, no } = await scene();
+  const zoe = (await w.one("select id from sitters where first_name = 'Zoe'")).id;
+  await w.db.query("update sitters set visible_to = 'known' where id = $1", [zoe]);
+  const newcomer = async (who) => {
+    await w.db.query("insert into accounts (email, name, newcomer, welcomed_at) values ($1, $2, true, now())", [who.toLowerCase() + "@example.com", who + " New"]);
+    const b = w.browser();
+    await b.signIn(who.toLowerCase() + "@example.com");
+    b.id = (await b.get("/auth/me")).data.me.id;
+    return b;
+  };
+  const { token } = await ok(marcus, "sitter_link", { id: zoe });
+  const [omar, nia] = [await newcomer("Omar"), await newcomer("Nia")];
+  // He never had the link. She came by it, and Marcus wrote to her first.
+  await w.db.query("insert into requests (sitter_name, from_id, to_id, status) select '', $1, id, 'chat' from accounts where email = 'marcus@example.com'", [omar.id]);
+  await ok(nia, "open_link", { token });
+  await ok(marcus, "message_parent", { account_id: nia.id, body: "Who are you?" });
+  for (const b of [omar, nia]) {
+    await ok(marcus, "confirm", { id: b.id, yes: false });
+    await no(b, "sitter", { id: zoe }, "not_found");
+    await no(b, "open_link", { token }, "link");
+    await no(b, "message_parent", { account_id: (await marcus.get("/auth/me")).data.me.id, body: "Hello" }, "not_found");
+    assert.equal((await ok(marcus, "talk", { id: b.id })).talk.open, false);
+    // Known, the link works. Taken back, they are turned away as before.
+    await ok(marcus, "know", { id: b.id, on: true });
+    await ok(b, "sitter", { id: zoe });
+    await ok(marcus, "know", { id: b.id, on: false });
+    await no(b, "sitter", { id: zoe }, "not_found");
+  }
+  assert.deepEqual((await ok(marcus, "member", { id: omar.id })).member.activity.filter((x) => x.kind === "joined"), []);
+  // Nor does a new address for the account, or a student added later, let her in.
+  await w.db.query("update accounts set email = 'other@example.com' where id = $1", [nia.id]);
+  assert.equal((await ok(marcus, "notices")).notices.some((x) => x.kind === "joined"), false);
+  // Turning away and confirming work after another parent has said they know them.
+  const ola = await newcomer("Ola");
+  // Nia had come by the link, so it went with her, and Share made another.
+  await no(ola, "open_link", { token }, "link");
+  await ok(ola, "open_link", { token: (await ok(marcus, "sitter_link", { id: zoe })).token });
+  await ok(priya, "know", { id: ola.id, on: true });
+  await ok(marcus, "confirm", { id: ola.id, yes: false });
+  await no(ola, "sitter", { id: zoe }, "not_found");
+  await ok(marcus, "confirm", { id: ola.id, yes: true });
+  assert.equal((await ok(marcus, "member", { id: ola.id })).member.known, true);
+  await ok(ola, "sitter", { id: zoe });
+  // A referral refused by email does not make its writer someone the parent knows.
+  const p = (await priya.get("/auth/me")).data.me.id;
+  await ok(dana, "know", { id: p, on: true });
+  await w.db.query("delete from recommendations where sitter_id = $1 and author_id = $2", [leo, p]);
+  await ok(priya, "recommend", { sitter_id: leo, relation: "hired", note: "Fine" });
+  await ok(dana, "drop_referral", { id: (await w.one("select id from recommendations where sitter_id = $1 and author_id = $2", [leo, p])).id });
+  await ok(dana, "know", { id: p, on: false });
+  await no(dana, "ask_referral", { id: leo, name: "Priya", email: "priya@example.com" }, "dropped");
+  assert.equal((await w.one("select count(*)::int n from connections c join accounts a on a.id = c.account_id where a.email = 'dana@example.com' and c.other_id = $1", [p])).n, 0);
+  // Deleting an account says whether what it calls off was ever a booking.
+  await ok(priya, "send_request", { sitter_id: leo, day: saturday(), start: "12:00", end: "15:00", who: { school: 1 } });
+  w.outbox.length = 0;
+  await ok(priya, "delete_account");
+  assert.match(w.outbox.map((m) => m.subject).join(), /The request for Leo is canceled/);
 });
