@@ -253,7 +253,7 @@ Run `npm run live prune` after a push that fixes something, and
   has to agree.
 * **Kids and schools.** First name, birth month and year, school and grade,
   saved once, with whether they need a babysitter, babysit, or neither. The list of schools
-  begins with homeschool or not in school, and prefer not to say, and neither is kept. The
+  begins with homeschool or prefer not to say, and not in school, which has no grade. Neither is kept. The
   ones who need a sitter are counted by age in every
   search and request. Grades go up every summer, and a parent is asked to
   check them. A school a kid leaves is kept under Other schools and groups, where a

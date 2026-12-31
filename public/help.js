@@ -377,7 +377,7 @@ function stepsOf(x, guest) {
   const demo = guest && to.some((href) => !OPEN.includes(href));
   const line = (s) => s.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\[(.+?)\]\((.+?)\)/g, (_, name, href) => '<a href="' + (guest && !OPEN.includes(href) ? "/demo" : "") + href + '">' + name + "</a>");
   return '<section class="how"><h2>' + (demo ? "View it in the demo" : to.every((href) => OPEN.includes(href)) ? "Step by step" : "View it on the site") + "</h2><ol>" + x.steps.map((s) => "<li>" + line(s) + "</li>").join("") + "</ol>" +
-    (demo ? '<p class="tip"><strong>Note:</strong> The demo has sample families, so you can look around without an account. A few buttons only work after you join.</p>' : "") + "</section>";
+    (demo ? '<p class="tip"><strong>Note:</strong> The demo has sample families, so you can look around without an account.</p>' : "") + "</section>";
 }
 
 /** A page under /help, or nothing for an address that is not one: its title, what a search engine says under it, and what goes below the search. */

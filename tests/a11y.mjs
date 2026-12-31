@@ -242,12 +242,13 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click("#kid-school [name=school]");
   await page.waitForSelector("#kid-school [role=option]");
   await check("welcome-schools-near");
-  await page.click("#kid-school [role=option] >> text=Prefer not to say");
+  await page.click("#kid-school [role=option] >> text=Not in school");
   if (await page.isVisible("#kid-school [data-unlisted]")) problems.push(size + ": a school is still asked for after saying there is none to give");
   if (await page.isVisible("#kid-grade")) problems.push(size + ": a grade is asked for without a school");
-  await page.check('.kid-form [value="babysits"]');
-  if (!(await page.isVisible("#kid-grade"))) problems.push(size + ": a homeschooled student who babysits is not asked for a grade");
-  await page.check('.kid-form [value="neither"]');
+  await page.fill("#kid-school [name=school]", "home");
+  await page.click("#kid-school [role=option] >> text=Homeschool");
+  await page.selectOption(".kid-form [name=grade]", "8");
+  if (await page.isDisabled('.kid-form [value="babysits"]')) problems.push(size + ": a homeschooled 8th grader may not babysit");
   await page.fill("#kid-school [name=school]", "Lakeside");
   await page.waitForSelector("#kid-school [role=option] >> text=Lakeside");
   await page.fill("#kid-school [name=school]", size + " Academy");

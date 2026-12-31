@@ -1938,7 +1938,7 @@ const partsOf = (text) => {
 const GRADES = Array.from({ length: 14 }, (_, i) => [i - 1, gradeName(i - 1)]);
 
 // What may be said in place of a kid's school. Which it is changes nothing, so it is not kept.
-const NO_SCHOOL = ["Homeschool or not in school", "Prefer not to say"];
+const NO_SCHOOL = ["Homeschool or prefer not to say", "Not in school"];
 
 /** A kid's grade and school, such as 7th grade, MS 51. */
 const schoolLine = (k) => [k.grade === null ? "" : gradeName(k.grade), k.school ? k.school.name : ""].filter(Boolean).join(", ");
@@ -1963,15 +1963,14 @@ function kidForm(box, kid, zip, { done, stop = null, babysits = false, plain = f
     (asks ? picks("Babysitting", "does", [["needs", "Needs a babysitter"], ["babysits", "Babysits"], ["neither", "Neither"]], !kid ? "" : is.babysits ? "babysits" : is.usual ? "needs" : "neither") + '<p class="sub" id="too-young">Babysitters are in 6th to 12th grade.</p>' : "") + "</div>" +
     '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button type="submit" class="btn">' + (kid ? "Save" : plain ? "Add another kid" : "Add") + "</button>" + (stop ? '<button type="button" class="linkish" id="kid-stop">Cancel</button>' : "") + "</div></form>";
   const form = $("form", box);
-  const school = mySchoolField($("#kid-school", form), zip, { chosen: is.school, none: NO_SCHOOL });
-  // Someone with no school to name is not asked for a grade, unless they babysit.
-  const noSchool = () => NO_SCHOOL.includes(form.elements.school.value.trim());
-  const noGrade = () => asks && noSchool() && form.elements.does.value !== "babysits";
+  const school = mySchoolField($("#kid-school", form), zip, { chosen: is.school, none: asks ? NO_SCHOOL : NO_SCHOOL.slice(0, 1) });
+  // Someone not in school has no grade, and so does not babysit. A homeschooled one may have both.
+  const noGrade = () => asks && form.elements.school.value.trim() === NO_SCHOOL[1];
   if (asks) {
     const sits = $('[name=does][value="babysits"]', form);
     const drawGrade = () => {
-      const g = form.elements.grade.value;
-      sits.disabled = !noSchool() && (g === "" || g < 6);
+      const g = noGrade() ? "" : form.elements.grade.value;
+      sits.disabled = g === "" || g < 6;
       if (sits.disabled) sits.checked = false;
       $("#too-young", form).hidden = !sits.disabled;
       $("#kid-grade", form).hidden = noGrade();
@@ -1984,7 +1983,7 @@ function kidForm(box, kid, zip, { done, stop = null, babysits = false, plain = f
     if (!v.month || !v.year) throw new Error("Choose the month and year.");
     if (noGrade()) v.grade = "";
     const sits = babysits || v.does === "babysits";
-    if (((v.school && !noSchool()) || sits) && v.grade === "") throw new Error("Choose a grade.");
+    if (((v.school && !NO_SCHOOL.includes(v.school)) || sits) && v.grade === "") throw new Error("Choose a grade.");
     if (sits && v.grade < 6) throw new Error("Babysitters are in 6th to 12th grade.");
     if (asks && !v.does) throw new Error("Choose whether they need a babysitter, babysit, or neither.");
     const saved = await api("save_kids", { ...(kid ? { id: kid.id } : {}), name: v.name, born: v.year + "-" + v.month, school_id: await school.id(), grade: v.grade, ...(asks ? { usual: v.does === "needs", babysits: v.does === "babysits" } : { usual: is.usual, babysits: true }) });
