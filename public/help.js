@@ -236,8 +236,7 @@ const GROUPS = [
       "complain complaint unsafe inappropriate abuse problem worried", [
         "Open [Contact us](/contact).",
         "Choose **A safety concern**.",
-        "Tell us what happened and select **Continue**.",
-        "Select **Send my question**."]],
+        "Tell us what happened and select **Send my question**."]],
     ["how-do-i-block-a-parent", "How do I block a parent?",
       "Open that parent's page and choose Block. You won't be able to message each other or see each other's students, and any upcoming booking between you is canceled.\nWe want every parent on Student Babysitters to feel comfortable, so you don't need to give a reason. If something happened that we should know about, please report a concern to us as well.",
       "stop harass unwanted messages", [
@@ -305,7 +304,7 @@ const GROUPS = [
       "company owner behind about us made", [
         "Open [Contact us](/contact).",
         "Choose what it's about and write your question.",
-        "Select **Continue**, and then **Send my question**. We'll reply by email."]],
+        "Select **Send my question**. We'll reply by email."]],
   ] },
 ].map((g) => ({ ...g, items: g.items.map(([id, q, a, also, steps]) => ({ id, q, a, also, steps })) }));
 const ALL = GROUPS.flatMap((g) => g.items);
@@ -405,5 +404,5 @@ const seek = (text = "", icon = () => "") => '<form class="seek" role="search" n
 /** The search over a page. text is what was searched for, made safe already. */
 const around = (id, html, text, icon) => '<div class="band' + (id ? " slim" : "") + '">' + (id ? "" : "<h1>How can we help?</h1>") + seek(text, icon) + '</div><div class="block">' + html + "</div>";
 
-globalThis.studentBabysittersHelp = { paragraphs, around, sides: GROUPS.filter((g) => g.photo), all: ALL, find, listOf, page };
+globalThis.studentBabysittersHelp = { around, sides: GROUPS.filter((g) => g.photo), all: ALL, find, listOf, page };
 })();

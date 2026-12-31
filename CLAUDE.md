@@ -284,7 +284,7 @@ Later that day:
 * What a family sees of another still goes by who says they know whom (ADR 55), and being let in
   vouches for nobody. Schools have no leads (ADR 44). A Log in button is at the top right.
 
-* Turnstile on Join, Log in and the last step of Contact us, the forms that send an email
+* Turnstile on Join, Log in and Contact us, the forms that send an email
   without anyone signed in.
 * After joining, one list of steps with Back on each: About you, Kids (each
   needs a babysitter, babysits, or neither), Schools and groups, such as a

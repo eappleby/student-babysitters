@@ -955,7 +955,6 @@ const homeMore = () => {
 
 /** The questions under Help, their pages, and find(), which matches what someone types to them. See help.js. */
 const HELP = globalThis.studentBabysittersHelp;
-const asked = (list) => '<div class="asked">' + list.map((x) => "<details><summary>" + x.q + icon("plus") + "</summary>" + HELP.paragraphs(x) + "</details>").join("") + "</div>";
 /** Looks once the question is written and sent, never while it is typed. The answers are on /help, from wherever it was asked. */
 function bindSeek() {
   const form = $(".seek");
@@ -986,7 +985,7 @@ function helpPage(id) {
     bind() {
       bindSeek();
       // What was typed goes along, so nobody writes it twice.
-      if ($("#ask-us")) $("#ask-us").addEventListener("click", () => { S.asking = { v: { text }, step: "write" }; go("/contact"); });
+      if ($("#ask-us")) $("#ask-us").addEventListener("click", () => { S.asking = { v: { text } }; go("/contact"); });
     },
   };
 }
@@ -994,50 +993,52 @@ function helpPage(id) {
 // What a question may be about. TOPICS in _mail.js says the same.
 const TOPICS = { hiring: "Finding a babysitter", student: "My student babysits", account: "Joining or my account", safety: "A safety concern", press: "Schools, press or partnerships", other: "Something else" };
 
-/** Asks in two steps. The first looks for an answer, and the second sends the question to whoever still wants to. */
+/**
+ * One form. The first press looks for an answer, and what it finds is listed
+ * over the button, which then sends. With nothing found it sends at once.
+ */
 function contactPage() {
-  const now = S.asking || { v: {}, step: "write" };
+  const now = S.asking || { v: {} };
   const { v } = now;
   // Admin and members are known by their account.
-  const email = S.me ? S.me.login : v.email;
-  const page = (html, bind) => ({ title: "Contact us", html: '<div class="help"><h1>' + (now.step === "sent" ? "We got your question" : "Contact us") + "</h1>" + html + "</div>", bind });
-  if (now.step === "sent") return page('<p class="block-s">We will reply to <strong>' + esc(email) + '</strong>.</p><div class="actions"><a class="btn" href="/help">Back to Help</a></div>');
-  if (now.step === "write") return page('<form id="write" class="narrow block" novalidate>' + (S.me ? "" :
+  const page = (title, html, bind) => ({ title: "Contact us", html: '<div class="help article"><h1>' + title + "</h1>" + html + "</div>", bind });
+  if (now.sent) return page("We got your question", '<p class="block-s">We will reply to <strong>' + esc(S.me ? S.me.login : v.email) + '</strong>.</p><div class="actions block-s"><a class="btn" href="/help">Back to Help</a></div>');
+  return page("Contact us", '<form id="write" class="block" novalidate>' + (S.me ? "" :
       field("Your name", '<input type="text" name="name" maxlength="80" autocomplete="name" value="' + esc(v.name) + '">') +
       field("Email", '<input type="email" name="email" maxlength="320" autocomplete="email" autocapitalize="none" spellcheck="false" value="' + esc(v.email) + '">')) +
       field("What is it about?", '<select name="topic">' + options([["", "Choose"], ...Object.entries(TOPICS)], v.topic || "") + "</select>") +
       field("Your question", '<textarea name="text" rows="6" maxlength="2000">' + esc(v.text) + "</textarea>") +
-      '<p class="note" id="danger" hidden>If a child is in danger, call 911 first.</p>' +
-      '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Continue</button></div></form>', () => {
+      '<p class="note" id="danger" hidden>If a child is in danger, call 911 first.</p><section id="maybe" tabindex="-1" hidden></section>' +
+      '<div class="trap" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>' +
+      '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Send my question</button></div></form>', () => {
     const form = $("#write");
-    const danger = () => { $("#danger").hidden = form.elements.topic.value !== "safety"; };
-    form.elements.topic.addEventListener("change", danger);
-    danger();
-    form.addEventListener("input", () => { S.asking = { v: values(form), step: "write" }; });
+    const bot = botCheck(form, "contact");
+    // What was found stays there when someone has read an answer and comes back.
+    let found = now.found || [];
+    const draw = () => {
+      const safety = form.elements.topic.value === "safety";
+      $("#danger").hidden = !safety;
+      $("#maybe").hidden = safety || !found.length;
+      $("#maybe").innerHTML = "<h2>Do any of these answer your question?</h2>" + HELP.listOf(found);
+      $("[type=submit]", form).textContent = $("#maybe").hidden ? "Send my question" : "Still need help? Send my question";
+    };
+    const keep = () => { S.asking = { v: values(form), found }; };
+    form.elements.topic.addEventListener("change", draw);
+    form.addEventListener("input", keep);
+    draw();
     onSubmit(form, async (w) => {
       if (!S.me && !w.name) throw new Error("Enter your name.");
       if (!S.me && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(w.email)) throw new Error("Enter your email address.");
       if (!w.topic) throw new Error("Choose what it is about.");
       if (!w.text) throw new Error("Write your question.");
-      S.asking = { v: w, step: "check" };
-      render();
-    });
-  });
-  // Nobody with a safety concern is sent to read something first.
-  const found = v.topic === "safety" ? [] : HELP.find(v.text, 3);
-  return page('<div class="' + (found.length ? "split" : "narrow") + ' block">' + (found.length ? "<section><h2>Does one of these answer it?</h2>" + asked(found) + "</section>" : "") +
-    '<form id="send" novalidate><h2>' + (found.length ? "Still want to ask?" : "Send your question?") + '</h2><p class="prose boxed block-s">' + esc(v.text) + '</p><p class="sub block-s">We will reply to ' + esc(email) + ".</p>" +
-    '<div class="trap" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>' +
-    '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Send my question</button><button type="button" class="btn" id="edit">Change it</button>' +
-    (found.length ? '<a class="btn" href="/" id="answered">I have my answer</a>' : "") + "</div></form></div>", () => {
-    const form = $("#send");
-    const bot = botCheck(form, "contact");
-    if ($("#answered")) $("#answered").addEventListener("click", () => { S.asking = null; });
-    $("#edit").addEventListener("click", () => { S.asking = { v, step: "write" }; render(); });
-    onSubmit(form, async (w) => {
-      const { resp, data } = await send("/auth/ask", { ...v, website: w.website, bot: await bot.token() });
+      // Nobody with a safety concern is asked to read something first.
+      if (!found.length && w.topic !== "safety") {
+        found = HELP.find(w.text);
+        if (found.length) { keep(); draw(); $("#maybe").focus(); return; }
+      }
+      const { resp, data } = await send("/auth/ask", { ...w, bot: await bot.token() });
       if (!resp.ok) { bot.again(); throw new Error((data && data.error) || "Your question was not sent. Try again later."); }
-      S.asking = { v: { email: v.email }, step: "sent" };
+      S.asking = { v: { email: w.email }, sent: true };
       render();
     });
   });
@@ -4158,7 +4159,7 @@ let signinAt = "";
 async function render(firstLoad) {
   if (location.pathname !== signinAt) { S.signin = null; signinAt = location.pathname; }
   const mine = ++turn;
-  if (here() !== "/contact" && S.asking && S.asking.step === "sent") S.asking = null;
+  if (here() !== "/contact" && S.asking && S.asking.sent) S.asking = null;
   const path = here();
   S.joining = path.startsWith("/welcome");
   drawNav();

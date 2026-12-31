@@ -93,9 +93,14 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.fill("#write textarea", "My plans changed.\nHow do I cancel a booking, and is there a fee?");
   await check("contact");
   await page.click("#write button[type=submit]");
-  await page.waitForSelector("h2 >> text=Does one of these answer it?");
+  await page.waitForSelector("#maybe h2 >> text=Do any of these answer your question?");
   await check("contact-answers");
-  await page.click("#send button[type=submit]");
+  await page.click("#maybe a >> nth=0");
+  await page.waitForSelector(".answer");
+  await page.goBack();
+  await page.waitForSelector("#maybe a");
+  if (!(await page.inputValue("#write textarea")).startsWith("My plans changed")) problems.push(size + ": reading an answer loses the question being written");
+  await page.click("#write button[type=submit]");
   await page.waitForSelector("h1 >> text=We got your question");
   await check("contact-sent");
   await open("/help/how-do-i-report-a-concern");

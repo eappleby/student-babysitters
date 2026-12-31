@@ -830,7 +830,11 @@ td .btn { padding: 0 14px; }
 .view-more { display: inline-flex; align-items: center; gap: 4px; min-height: 48px; font-weight: 700; }
 .to-help { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; margin-bottom: 8px; font-weight: 600; }
 #found h2 { margin-bottom: 8px; font-size: 1.25rem; }
-#found:focus { outline: none; }
+#found:focus, #maybe:focus { outline: none; }
+#maybe { margin-top: 24px; }
+#maybe h2 { font-size: 1rem; }
+#maybe .ask-list { margin-top: 8px; padding: 8px 20px 8px 40px; border: 1px solid var(--edge); border-radius: 12px; }
+#maybe .ask-list a { font-weight: 600; text-decoration: underline; }
 .answer { margin-top: 16px; max-width: 68ch; font-size: 1.125rem; line-height: 1.6; }
 .answer p + p { margin-top: 16px; }
 .article { max-width: 744px; margin: 0 auto; }
@@ -850,8 +854,6 @@ td .btn { padding: 0 14px; }
 .more-help { margin-top: 56px; }
 .more-help a { display: flex; align-items: center; gap: 16px; margin-top: 12px; padding: 16px 18px; border-radius: 16px; background: none; border: 1px solid var(--line); text-decoration: none; }
 .more-help a > span { flex: 1; }
-.help h2 + .asked { margin-top: 12px; }
-.help .prose.boxed { padding: 14px 20px; overflow-wrap: anywhere; }
 @media (min-width: 760px) {
   .sides { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -862,13 +864,6 @@ td .btn { padding: 0 14px; }
   .band .big-find { flex: none; }
   .band.slim .big-find { flex: 1; }
 }
-.asked details { border-top: 1px solid var(--line); }
-.asked details:last-child { border-bottom: 1px solid var(--line); }
-.asked summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; font-weight: 600; cursor: pointer; list-style: none; }
-.asked summary::-webkit-details-marker { display: none; }
-.asked details[open] .icon path { d: path("M6 12h12"); }
-.asked p a { font-weight: 600; }
-.asked p { padding: 0 40px 16px 0; max-width: 75ch; }
 .hero-card > .ava { width: 88px; margin-bottom: 20px; }
 /* A referral someone was asked for, over their messages */
 .guest .actions { margin: 0; }
