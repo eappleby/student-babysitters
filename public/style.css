@@ -306,7 +306,8 @@ form .actions { margin-top: 20px; }
 /* The sitters someone has hired */
 .hire { display: flex; align-items: center; gap: 14px; color: var(--ink); text-decoration: none; }
 /* All of the row opens it, and not its words alone. Anything else in the row to press stays over that. */
-li:has(> .hire) { position: relative; z-index: 0; padding-left: 12px; padding-right: 12px; }
+li:has(> .hire) { position: relative; z-index: 0; }
+.people li:has(> .hire) { padding: 10px; }
 li > a.hire::after { content: ""; position: absolute; inset: 0; }
 li > a.hire ~ a, li > a.hire ~ button, li > a.hire ~ * :is(a, button) { position: relative; z-index: 1; }
 /* The same gray behind it as a line of the list at the left has. */
