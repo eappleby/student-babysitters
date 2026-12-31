@@ -306,10 +306,12 @@ form .actions { margin-top: 20px; }
 /* The sitters someone has hired */
 .hire { display: flex; align-items: center; gap: 14px; color: var(--ink); text-decoration: none; }
 /* All of the row opens it, and not its words alone. Anything else in the row to press stays over that. */
-li:has(> a.hire) { position: relative; }
+li:has(> .hire) { position: relative; z-index: 0; padding-left: 12px; padding-right: 12px; }
 li > a.hire::after { content: ""; position: absolute; inset: 0; }
 li > a.hire ~ a, li > a.hire ~ button, li > a.hire ~ * :is(a, button) { position: relative; z-index: 1; }
-li:has(> a.hire):hover > .hire strong { text-decoration: underline; }
+/* The same gray behind it as a line of the list at the left has. */
+li:has(> a.hire):hover::before { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: 16px; background: var(--wash); }
+li:has(> a.hire):hover .all { background: #fff; }
 .hire strong, .hire span span { display: block; }
 .hire span span { color: var(--ink-2); font-weight: 400; }
 .hire .word { display: inline; font-weight: 600; }
