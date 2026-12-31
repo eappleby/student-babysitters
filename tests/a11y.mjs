@@ -239,6 +239,10 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   // The kids, one form at a time, and Continue keeps the one still open.
   await page.waitForSelector("#kid-school [data-unlisted]:not([hidden])");
   await check("welcome-kids");
+  await page.check(".kid-form [name=no_school]");
+  if (await page.isVisible("#kid-school")) problems.push(size + ": a school is still asked for after saying there is none to give");
+  await check("welcome-no-school");
+  await page.uncheck(".kid-form [name=no_school]");
   await page.click("#kid-school [name=school]");
   await page.waitForSelector("#kid-school [role=option]");
   await check("welcome-schools-near");

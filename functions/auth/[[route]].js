@@ -139,7 +139,7 @@ async function avatar(env, request) {
   }
 }
 
-const JOIN_SAY = { email: "Enter your email address.", name: "Enter your name.", site_name: "That name belongs to the site. Use your own.", zip: "That ZIP code was not found.", wants: "Choose what you want to do.", agree: "Agree to the privacy policy and terms first.", busy: "Too many people asked today. Try again tomorrow." };
+const JOIN_SAY = { email: "Enter your email address.", name: "Enter your name.", site_name: "That name belongs to the site. Use your own.", zip: "That ZIP code was not found.", wants: "Choose what you want to do.", agree: "Confirm that you are 18 or older and agree to the privacy policy and terms.", busy: "Too many people asked today. Try again tomorrow." };
 
 async function join(env, request, body, later) {
   // A field people never see. Only a script fills it in.

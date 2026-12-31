@@ -741,7 +741,7 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   `tests/demo.test.mjs` fails until they match. Its people, schools and town
   are invented and its phone numbers start 555. Keep them so. What would
   reach a real person is refused there, not pretended. See ADR 19.
-* `/join` has a box to check before its button works, and the server refuses a request without it.
+* `/join` has a box to check, for being 18 or older and the terms, before its button works, and the server refuses a request without it.
 * `agree()` is the line over the button on Welcome that says the
   reader is 18 or older and accepts both. Every new account passes Welcome.
   Which version someone accepted is not recorded.

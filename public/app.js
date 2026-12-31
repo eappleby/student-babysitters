@@ -1045,7 +1045,7 @@ function homePage() {
 }
 
 function logInPage() {
-  const card = signInCard("<h1>" + (S.signin ? "Check your email" : invited ? "Join" : "Log in") + "</h1>", { late: '<p class="sub">No email? You may not be able to join yet. <a href="/join">Join the waitlist</a></p>' });
+  const card = signInCard("<h1>" + (S.signin ? "Check your email" : invited ? "Join" : "Log in") + "</h1>", { late: '<p class="sub">Don\'t have an account? <a href="/join">Join the waitlist</a></p>' });
   return { title: "Log in", html: hero(card.html), bind: card.bind };
 }
 
@@ -1055,13 +1055,13 @@ const WANTS = [["family", "Find a babysitter"], ["sitter", "Help my student baby
 /** Asks to join. Whoever may sign in already gets a link to, and the page says the same to everyone. */
 function joinPage() {
   const shown = (card) => hero(card, "join", "A student kneels on a playground, playing a hand game with a younger girl.");
-  if (S.signin) return { title: "Join the Waitlist", html: shown('<h1>You are on the list</h1><p class="say">We will email you when you can join.</p><p class="sub block-s">Already invited, or have an account? We just sent you a link to sign in.</p><a class="btn" href="/demo">See a demo</a>') };
+  if (S.signin) return { title: "Join the Waitlist", html: shown('<h1>You are on the list</h1><p class="say">We will email you when you can join.</p><a class="btn" href="/demo">See the demo for now</a>') };
   const form = '<form id="start" novalidate>' +
     field("Your name", '<input type="text" name="name" maxlength="80" autocomplete="name" required>') +
     field("Email", '<input type="email" name="email" autocomplete="email" autocapitalize="none" spellcheck="false" required>') +
     field("ZIP code", '<input type="text" name="zip" inputmode="numeric" maxlength="5" autocomplete="postal-code" required>') + picks("I want to", "wants", WANTS, "") +
     '<div class="trap" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>' +
-    '<label class="check"><input type="checkbox" name="agree"><span>I agree to <a href="/privacy" target="_blank">privacy policy<span class="sr">, opens in a new tab</span></a> &amp; <a href="/terms" target="_blank">terms<span class="sr">, opens in a new tab</span></a></span></label>' +
+    '<label class="check"><input type="checkbox" name="agree"><span>I am 18 or older and agree to the <a href="/privacy" target="_blank">privacy policy<span class="sr">, opens in a new tab</span></a> &amp; <a href="/terms" target="_blank">terms<span class="sr">, opens in a new tab</span></a></span></label>' +
     '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit" disabled>Request to join</button></div></form>';
   const card = signInCard("<h1>Join the Waitlist</h1>", { form, action: "join",
     ask: (v) => {
@@ -1948,12 +1948,17 @@ function kidForm(box, kid, zip, { done, stop = null, babysits = false }) {
     field("First name", '<input type="text" name="name" maxlength="40" autocomplete="off" required value="' + esc(is.name) + '">') +
     '<div class="row">' + field("Birth month", '<select name="month"><option value=""></option>' + options(LONG_MONTHS.map((m, i) => [pad(i + 1), m]), is.born.slice(5)) + "</select>") +
     field("Birth year", '<select name="year"><option value=""></option>' + options(Array.from({ length: 19 }, (_, i) => [now - i, now - i]), is.born.slice(0, 4)) + "</select>") + "</div>" +
-    '<div id="kid-school" class="field"></div>' +
-    field("Grade", '<select name="grade"><option value="">Not in school</option>' + options(GRADES, is.grade === null ? "" : is.grade) + "</select>") +
+    '<div id="kid-school" class="field"></div><label class="check"><input type="checkbox" name="no_school"' + (kid && !is.school ? " checked" : "") + "><span>Homeschooled, not in school, or prefer not to say</span></label>" +
+    field("Grade", '<select name="grade"><option value="">Not in school, or prefer not to say</option>' + options(GRADES, is.grade === null ? "" : is.grade) + "</select>") +
     (asks ? picks("Babysitting", "does", [["needs", "Needs a babysitter"], ["babysits", "Babysits"], ["neither", "Neither"]], !kid ? "" : is.babysits ? "babysits" : is.usual ? "needs" : "neither") + '<p class="sub" id="too-young">Babysitters are in 6th to 12th grade.</p>' : "") + "</div>" +
     '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button type="submit" class="btn">' + (kid ? "Save" : "Add") + "</button>" + (stop ? '<button type="button" class="linkish" id="kid-stop">Cancel</button>' : "") + "</div></form>";
   const form = $("form", box);
   const school = mySchoolField($("#kid-school", form), zip, { chosen: is.school });
+  // Without a school to name, the field for it is put away. Which of the three it is changes nothing, so it is not kept.
+  const none = form.elements.no_school;
+  const drawSchool = () => { $("#kid-school", form).hidden = none.checked; };
+  none.addEventListener("change", drawSchool);
+  drawSchool();
   if (asks) {
     const sits = $('[name=does][value="babysits"]', form);
     const young = () => {
@@ -1968,10 +1973,10 @@ function kidForm(box, kid, zip, { done, stop = null, babysits = false }) {
   onSubmit(form, async (v) => {
     if (!v.name) throw new Error("Enter a first name.");
     if (!v.month || !v.year) throw new Error("Choose the month and year.");
-    if ((v.school || babysits) && v.grade === "") throw new Error("Choose a grade.");
+    if (((v.school && !v.no_school) || babysits) && v.grade === "") throw new Error("Choose a grade.");
     if (babysits && v.grade < 6) throw new Error("Babysitters are in 6th to 12th grade.");
     if (asks && !v.does) throw new Error("Choose whether they need a babysitter, babysit, or neither.");
-    const saved = await api("save_kids", { ...(kid ? { id: kid.id } : {}), name: v.name, born: v.year + "-" + v.month, school_id: await school.id(), grade: v.grade, ...(asks ? { usual: v.does === "needs", babysits: v.does === "babysits" } : { usual: is.usual, babysits: true }) });
+    const saved = await api("save_kids", { ...(kid ? { id: kid.id } : {}), name: v.name, born: v.year + "-" + v.month, school_id: v.no_school ? "" : await school.id(), grade: v.grade, ...(asks ? { usual: v.does === "needs", babysits: v.does === "babysits" } : { usual: is.usual, babysits: true }) });
     const had = S.me.kids.map((k) => k.id);
     keepKids(saved);
     toast("Saved");
