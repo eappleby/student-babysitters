@@ -142,6 +142,8 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.waitForSelector("#cal button:not([disabled])");
   await check("demo-sitter");
   await page.click("#b-day");
+  // Next month, since this one may have no days left.
+  await page.click("dialog [data-move='1']");
   await page.click("dialog .day:not([disabled]) >> nth=1");
   await page.selectOption("#b-start", { index: 2 });
   await page.selectOption("#b-end", { index: 3 });

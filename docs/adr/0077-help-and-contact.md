@@ -17,6 +17,8 @@ an answer before it sends him a question.
 * The search answers when it is sent, not while someone types, so nobody is told there is no answer halfway through a question.
 * Each side has a page and so does each question, `/help/how-do-i-cancel-a-booking`. The server writes the title, the description and
   the answer into the page, so a search engine does not have to run the script. An address with no question is a 404. `/sitemap.xml` lists them.
+* Answers are for parents who do not use the site yet (2026-12-31). Each answers in its first sentence and then says how
+  the site works around that, written as Evan writes. The pages it is about are in a box of their own under it, which open in the demo for a guest.
 * The homepage has no questions and no search of its own, since Help has both. It links to Help at the foot.
 * The questions, answers and other words for them are in `public/help.js`.
 * Matching is done in the browser: the words of what was typed against the words of each

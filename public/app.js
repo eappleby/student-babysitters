@@ -953,7 +953,7 @@ const homeMore = () => {
 
 /** The questions under Help, their pages, and find(), which matches what someone types to them. See help.js. */
 const HELP = globalThis.studentBabysittersHelp;
-const asked = (list) => '<div class="asked">' + list.map((x) => "<details><summary>" + x.q + icon("plus") + "</summary><p>" + x.a + "</p></details>").join("") + "</div>";
+const asked = (list) => '<div class="asked">' + list.map((x) => "<details><summary>" + x.q + icon("plus") + "</summary>" + HELP.paragraphs(x) + "</details>").join("") + "</div>";
 /** Looks once the question is written and sent, never while it is typed. The answers are on /help, from wherever it was asked. */
 function bindSeek() {
   const form = $(".seek");
@@ -972,7 +972,7 @@ function bindSeek() {
 
 /** Help, laid out as on ForOurSchool.org: a wide search over a photo for each side, and a page for every question. */
 function helpPage(id) {
-  const page = HELP.page(id, icon);
+  const page = HELP.page(id, icon, !S.me);
   if (!page) return notFound();
   const text = id ? "" : S.helping;
   const found = text ? HELP.find(text) : [];
@@ -4179,7 +4179,7 @@ document.addEventListener("click", async (e) => {
   const a = e.target.closest && e.target.closest("a[href]");
   if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target) return;
   const href = a.getAttribute("href");
-  if (!href.startsWith("/") || href.startsWith("//") || href === "/privacy" || href === "/terms" || href === "/demo" || a.closest(".demo-bar")) return;
+  if (!href.startsWith("/") || href.startsWith("//") || href === "/privacy" || href === "/terms" || (!BASE && /^\/demo(\/|$)/.test(href)) || href === "/demo" || a.closest(".demo-bar")) return;
   e.preventDefault();
   if (await mayLeave()) go(href);
 });

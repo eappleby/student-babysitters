@@ -15,12 +15,17 @@ test("every question has an address of its own and an answer, and its links are 
   for (const x of all) {
     assert.match(x.id, /^[a-z0-9-]+$/);
     assert.ok(x.q && x.a && x.also, x.id);
-    for (const [, href] of x.a.matchAll(/href="([^"]+)"/g)) assert.ok(app.includes('"' + href + '"') || app.includes(href.replaceAll("/", "\\/") + "$/"), x.id + " links to " + href);
+    assert.ok(!/[<>\u2013\u2014]/.test(x.a) && x.a.split("\n").length > 1, x.id + " has no links or dashes in its answer");
+    assert.ok(x.links.length, x.id);
+    for (const [, href] of x.links) assert.ok(app.includes('"' + href + '"') || app.includes(href.replaceAll("/", "\\/") + "$/"), x.id + " links to " + href);
+    // A guest is never sent to a page that asks them to log in, and a member never to the demo.
+    assert.ok(!/href="\/(?:sitters|family|bookings|account|parents|house|kids|emails|messages)/.test(page(x.id).html), x.id);
+    assert.ok(!page(x.id, () => "", false).html.includes("/demo"), x.id);
   }
 });
 
 test("a question typed in a parent's words finds its answer near the top, and one about something else finds none", () => {
-  const asks = { "forgot my password": "how-do-i-log-in", "i never got the code": "i-did-not-get-the-email-with-my-code", "how much does it cost": "what-does-student-babysitters-cost", "can i pay with venmo": "how-do-i-pay-the-babysitter", "my son is in 5th grade can he babysit": "what-age-or-grade-does-a-student-have-to-be", "cancelation": "how-do-i-cancel-a-booking", "need to reschedule": "how-do-i-change-the-date-or-time-of-a-booking", "how do i chnage the time": "how-do-i-change-the-date-or-time-of-a-booking",
+  const asks = { "forgot my password": "how-do-i-log-in", "i never got the code": "i-did-not-get-the-email-with-my-code", "is it free": "what-does-student-babysitters-cost", "how much does it cost": "what-does-student-babysitters-cost", "can i pay with venmo": "how-do-i-pay-the-babysitter", "my son is in 5th grade can he babysit": "what-age-or-grade-does-a-student-have-to-be", "cancelation": "how-do-i-cancel-a-booking", "need to reschedule": "how-do-i-change-the-date-or-time-of-a-booking", "how do i chnage the time": "how-do-i-change-the-date-or-time-of-a-booking",
     "are sitters vetted": "are-babysitters-or-parents-background-checked", "is it safe": "are-babysitters-or-parents-background-checked", "can my wife log in too": "can-both-parents-use-the-account", "my school isnt listed": "how-do-i-add-or-correct-a-school", "who can see my address": "who-sees-my-home-address", "how do I list my daughter as a babysitter": "how-do-i-list-my-student", "what should my daughter charge per hour": "how-much-should-we-charge",
     "they havent responded to my request": "a-parent-has-not-answered-my-request", "how long until I get off the waiting list": "how-long-is-the-waitlist", "take down my students page for a while": "how-do-i-pause-or-remove-my-students-page", "do you have an iphone app": "is-there-an-app",
     "Hi, I love the idea! My twins are at PS 321 and we have a peanut allergy. How would I tell the sitter about that?": "how-do-i-tell-the-sitter-about-allergies-wifi-and-bedtime" };
@@ -51,5 +56,5 @@ test("each question is a page of its own that a search engine can read", async (
   const map = await get("/sitemap.xml");
   for (const x of all) assert.ok(map.html.includes("/help/" + x.id + "</loc>"), x.id);
   // A question is on the page of its side, and never among those offered beside itself.
-  for (const x of all) assert.ok(!page(x.id).html.includes('href="/help/' + x.id + '"') && (page(x.id).html.match(/<li>/g) || []).length === 4, x.id);
+  for (const x of all) assert.ok(!page(x.id).html.includes('href="/help/' + x.id + '"') && (page(x.id).html.split("Other questions")[1].match(/<li>/g) || []).length === 4, x.id);
 });

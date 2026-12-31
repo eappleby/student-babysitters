@@ -831,6 +831,12 @@ td .btn { padding: 0 14px; }
 .others h2, #found h2 { margin-bottom: 8px; font-size: 1.25rem; }
 #found:focus { outline: none; }
 .answer { margin-top: 16px; max-width: 68ch; font-size: 1.125rem; line-height: 1.6; }
+.answer p + p { margin-top: 16px; }
+.go-see { max-width: 760px; margin: 32px 0; padding: 20px 28px 12px; border-radius: 20px; background: var(--wash); }
+.go-see h2 { font-size: 1.125rem; }
+.go-see p { margin-top: 4px; }
+.go-see ul { display: flex; flex-wrap: wrap; column-gap: 28px; list-style: none; }
+.go-see a { display: inline-flex; align-items: center; min-height: 48px; font-weight: 600; }
 .help h2 + .asked { margin-top: 12px; }
 .help .prose.boxed { padding: 14px 20px; overflow-wrap: anywhere; }
 @media (min-width: 760px) {
@@ -849,7 +855,7 @@ td .btn { padding: 0 14px; }
 .asked summary::-webkit-details-marker { display: none; }
 .asked details[open] .icon path { d: path("M6 12h12"); }
 .asked p a { font-weight: 600; }
-.asked p { padding: 0 40px 20px 0; max-width: 75ch; }
+.asked p { padding: 0 40px 16px 0; max-width: 75ch; }
 .hero-card > .ava { width: 88px; margin-bottom: 20px; }
 /* A referral someone was asked for, over their messages */
 .guest .actions { margin: 0; }
