@@ -274,7 +274,8 @@ Later that day:
   browser, once the question is sent and never while it is typed. `/help` shows the two sides alone, with a photo each. The other questions
   are found by searching. Each has a page, `/help/<id>`, with its words as the id, and `functions/_help.js` writes the title and
   answer into it for search engines. Never change an id. An answer is for a parent who does not use the site yet, in Evan's voice: answered in the
-  first sentence, then how the site works around it, contractions and all. This is the one place that is not kept to few words. Links go in the box
+  first sentence, then how the site works around it, contractions and all. Spell it out: "the ages of the children
+  they're comfortable watching", never the site's shorthand ("the ages they watch"). This is the one place that is not kept to few words. Links go in the box
   under it, to the demo for a guest and the real page for a member. The arrow on every page leads to Help. `/sitemap.xml` lists them all. When something on the site changes, change its answer in the same commit. Add how parents ask to
   `tests/help.test.mjs`. A safety concern is never answered with a list of questions first.
 * `sbs_ask()` counts a question and keeps nothing of it. The email to the admins has what was written, the one
