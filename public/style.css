@@ -251,6 +251,7 @@ form .actions { margin-top: 20px; }
 .suggest { position: relative; }
 .suggest-in { position: absolute; z-index: 8; left: 0; right: 0; top: 6px; padding: 8px 0 0; background: #fff; border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 10px 36px rgb(34 48 60 / 0.16); }
 .suggest li { display: flex; align-items: center; min-height: 48px; padding: 6px 16px; cursor: pointer; }
+.suggest li.ruled { margin-top: 8px; border-top: 1px solid var(--line); }
 .suggest li:hover, .suggest li[aria-selected="true"] { background: var(--wash); }
 .suggest li[aria-selected="true"] { box-shadow: inset 3px 0 0 var(--teal); }
 .suggest-from { padding: 0 16px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: 0.875rem; }
@@ -828,16 +829,27 @@ td .btn { padding: 0 14px; }
 .ask-list a:hover { text-decoration: underline; }
 .view-more { display: inline-flex; align-items: center; gap: 4px; min-height: 48px; font-weight: 700; }
 .to-help { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; margin-bottom: 8px; font-weight: 600; }
-.others { margin-top: 56px; padding-top: 32px; border-top: 1px solid var(--line); }
-.others h2, #found h2 { margin-bottom: 8px; font-size: 1.25rem; }
+#found h2 { margin-bottom: 8px; font-size: 1.25rem; }
 #found:focus { outline: none; }
 .answer { margin-top: 16px; max-width: 68ch; font-size: 1.125rem; line-height: 1.6; }
 .answer p + p { margin-top: 16px; }
-.go-see { max-width: 760px; margin: 32px 0; padding: 20px 28px 12px; border-radius: 20px; background: var(--wash); }
-.go-see h2 { font-size: 1.125rem; }
-.go-see p { margin-top: 4px; }
-.go-see ul { display: flex; flex-wrap: wrap; column-gap: 28px; list-style: none; }
-.go-see a { display: inline-flex; align-items: center; min-height: 48px; font-weight: 600; }
+.article { max-width: 744px; margin: 0 auto; }
+.path { display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; margin-bottom: 8px; color: var(--ink-2); }
+.path a { display: inline-flex; align-items: center; min-height: 48px; color: inherit; }
+.path .icon { width: 18px; height: 18px; }
+.how { margin-top: 40px; padding-top: 32px; border-top: 1px solid var(--line); }
+.how ol { margin-top: 12px; padding-left: 24px; list-style: decimal; font-size: 1.0625rem; line-height: 1.6; }
+.how li { padding: 6px 0 6px 6px; }
+.how li a { font-weight: 600; }
+.how .tip { margin-top: 20px; padding: 16px 20px; border-radius: 16px; background: var(--wash); }
+.turn { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 12px; margin-top: 40px; }
+.turn a { display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 12px 18px; border: 1px solid var(--edge); border-radius: 16px; font-weight: 600; text-decoration: none; }
+.turn a:hover, .more-help a:hover { background: var(--wash); }
+.turn .next { justify-content: flex-end; text-align: right; }
+.turn small, .more-help small { display: block; color: var(--ink-2); font-size: 0.875rem; font-weight: 400; }
+.more-help { margin-top: 56px; }
+.more-help a { display: flex; align-items: center; gap: 16px; margin-top: 12px; padding: 16px 18px; border-radius: 16px; background: none; border: 1px solid var(--line); text-decoration: none; }
+.more-help a > span { flex: 1; }
 .help h2 + .asked { margin-top: 12px; }
 .help .prose.boxed { padding: 14px 20px; overflow-wrap: anywhere; }
 @media (min-width: 760px) {
@@ -894,7 +906,7 @@ td .btn { padding: 0 14px; }
 .hero-card .choice-pic svg { width: 52px; height: 52px; }
 .choices.two { grid-template-columns: 1fr 1fr; }
 .choices + .row { margin-top: 20px; }
-.field > label { display: block; font-weight: 600; margin-bottom: 6px; }
+.field > label:not(.field) { display: block; font-weight: 600; margin-bottom: 6px; }
 .bot:not(:empty) { margin-top: 16px; }
 .picks + .split { margin-top: 28px; }
 #new-school { margin-top: 16px; }

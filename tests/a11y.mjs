@@ -239,13 +239,15 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   // The kids, one form at a time, and Continue keeps the one still open.
   await page.waitForSelector("#kid-school [data-unlisted]:not([hidden])");
   await check("welcome-kids");
-  await page.check(".kid-form [name=no_school]");
-  if (await page.isVisible("#kid-school")) problems.push(size + ": a school is still asked for after saying there is none to give");
-  await check("welcome-no-school");
-  await page.uncheck(".kid-form [name=no_school]");
   await page.click("#kid-school [name=school]");
   await page.waitForSelector("#kid-school [role=option]");
   await check("welcome-schools-near");
+  await page.click("#kid-school [role=option] >> text=Prefer not to say");
+  if (await page.isVisible("#kid-school [data-unlisted]")) problems.push(size + ": a school is still asked for after saying there is none to give");
+  if (await page.isVisible("#kid-grade")) problems.push(size + ": a grade is asked for without a school");
+  await page.check('.kid-form [value="babysits"]');
+  if (!(await page.isVisible("#kid-grade"))) problems.push(size + ": a homeschooled student who babysits is not asked for a grade");
+  await page.check('.kid-form [value="neither"]');
   await page.fill("#kid-school [name=school]", "Lakeside");
   await page.waitForSelector("#kid-school [role=option] >> text=Lakeside");
   await page.fill("#kid-school [name=school]", size + " Academy");
@@ -267,7 +269,6 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click(".kid-form button[type=submit]");
   await page.waitForSelector("[data-kid]");
   await check("welcome-kid-added");
-  await page.click("#add-kid");
   await page.waitForSelector("#kid-school [data-unlisted]:not([hidden])");
   await kid("Bea", 2020, "1");
   await page.check('.kid-form [value="neither"]');
@@ -420,7 +421,8 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     if (await page.innerText("#next") !== "Finish") problems.push(size + ": the last step does not say Finish");
     await check("welcome-may-know");
     await page.click("[data-know] >> nth=0");
-    await page.waitForSelector('[data-know][aria-pressed="true"]');
+    await page.waitForSelector('#mine [data-know][aria-pressed="true"]');
+    await check("welcome-added-so-far");
     // Taken back, so nobody's page changes for the second size.
     await page.click("[data-know] >> nth=0");
     await page.waitForSelector('[data-know][aria-pressed="true"]', { state: "detached" });
@@ -575,7 +577,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.fill(".kid-form [name=name]", "Sam");
   await page.selectOption(".kid-form [name=month]", "03");
   await page.selectOption(".kid-form [name=year]", "2020");
-  await school("#kid-school");
+  await school("#kid-school", "Maple");
   await page.selectOption(".kid-form [name=grade]", "3");
   await page.check('.kid-form [value="needs"]');
   await check("kid");
@@ -650,7 +652,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.fill(".kid-form [name=name]", asha);
   await page.selectOption(".kid-form [name=month]", "03");
   await page.selectOption(".kid-form [name=year]", String(new Date().getFullYear() - 13));
-  await school("#kid-school");
+  await school("#kid-school", "Maple");
   await page.selectOption(".kid-form [name=grade]", "8");
   await check("new-student");
   await page.click(".kid-form button[type=submit]");

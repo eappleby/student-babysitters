@@ -16,8 +16,11 @@ test("every question has an address of its own and an answer, and its links are 
     assert.match(x.id, /^[a-z0-9-]+$/);
     assert.ok(x.q && x.a && x.also, x.id);
     assert.ok(!/[<>\u2013\u2014]/.test(x.a) && x.a.split("\n").length > 1, x.id + " has no links or dashes in its answer");
-    assert.ok(x.links.length, x.id);
-    for (const [, href] of x.links) assert.ok(app.includes('"' + href + '"') || app.includes(href.replaceAll("/", "\\/") + "$/"), x.id + " links to " + href);
+    const steps = x.steps.join(" ");
+    assert.ok(x.steps.length > 1 && !/[<>\u2013\u2014]/.test(steps), x.id);
+    // A button is called what the site calls it. The last ones are a phone's own.
+    for (const [, name] of steps.matchAll(/\*\*(.+?)\*\*/g)) assert.ok(app.includes(name) || ["Share", "Add to Home Screen", "Add to Home screen"].includes(name), x.id + " names " + name);
+    for (const [, href] of steps.matchAll(/\]\(([^)]+)\)/g)) assert.ok(app.includes('"' + href + '"') || app.includes(href.replaceAll("/", "\\/") + "$/"), x.id + " links to " + href);
     // A guest is never sent to a page that asks them to log in, and a member never to the demo.
     assert.ok(!/href="\/(?:sitters|family|bookings|account|parents|house|kids|emails|messages)/.test(page(x.id).html), x.id);
     assert.ok(!page(x.id, () => "", false).html.includes("/demo"), x.id);
@@ -55,6 +58,6 @@ test("each question is a page of its own that a search engine can read", async (
   assert.equal((await get("/help/nothing-here")).status, 404);
   const map = await get("/sitemap.xml");
   for (const x of all) assert.ok(map.html.includes("/help/" + x.id + "</loc>"), x.id);
-  // A question is on the page of its side, and never among those offered beside itself.
-  for (const x of all) assert.ok(!page(x.id).html.includes('href="/help/' + x.id + '"') && (page(x.id).html.split("Other questions")[1].match(/<li>/g) || []).length === 4, x.id);
+  // Back and Next lead to other questions, and every page to the contact page.
+  for (const x of all) assert.ok(!page(x.id).html.includes('href="/help/' + x.id + '"') && /class="(?:prior|next)"/.test(page(x.id).html) && page(x.id).html.includes('href="/contact"'), x.id);
 });
