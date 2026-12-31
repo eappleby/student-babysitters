@@ -400,7 +400,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await open("/messages");
   await check("stranger-messages");
   await open(new URL(strange).pathname);
-  await page.waitForSelector("a >> text=Open your request");
+  await page.waitForSelector(".ahead >> text=You sent a request for the");
   await open("/account");
   await page.waitForSelector("#add-partner");
   await check("account-new");

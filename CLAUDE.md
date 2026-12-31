@@ -626,6 +626,8 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   in the name.
 * `sitsCalendar()` draws the calendar on Bookings and on a sitter's `/hired/ID`.
   `calendar()` takes `from`, `faces` and `onMonth` for it. See ADR 32.
+* What a member has ahead with a sitter is one line under the name (`aheadWith()`), however many there are. One opens
+  itself, and more open `/bookings?with=<id>`, which shows that sitter alone.
 * A sitter's page opens with a small avatar, the name, Save and one line under it
   with the sits and referrals, as Airbnb has. Then About, training as tags over a box
   of rows with icons, ages as colored tiles, More in a box, the calendar, and

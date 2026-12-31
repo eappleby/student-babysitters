@@ -1581,7 +1581,6 @@ function bookBox(s, { free, state, title, months }) {
       '<div class="book-who" id="b-who" role="group" aria-label="Kids" hidden><div></div><p class="sub small max">Max ' + esc(s.max_kids) + "</p></div>" +
       (s.level === "helper" ? '<label class="check"><input type="checkbox" id="b-home"><span>A parent will be home the whole time</span></label>' : "") +
       area + (s.limited && s.my_request ? "" : '<button type="button" class="btn primary" id="ask"' + (s.in_area === false ? " disabled" : "") + ">Request</button>") +
-      (s.my_request ? '<a class="btn" href="/bookings/' + esc(s.my_request) + '">Open your request</a>' : "") +
       '<button type="button" class="btn" id="msg">Message ' + esc(parent) + "</button>" +
       '<p class="sub small center">' + (s.limited ? "Their parent says whether they are free" : esc(parent) + ", " + esc(first(s.parent.name)) + ", answers messages") + "</p>",
     bind(cal) {
@@ -1645,14 +1644,14 @@ function bookBox(s, { free, state, title, months }) {
 }
 
 /** What a family with no connection sees of a student, and how to ask. Whether they are free is for their parent to say, so every date can be asked for. */
-function limitedPage(s) {
+function limitedPage(s, ahead) {
   const last = addDays(today(), 365);
   const box = bookBox(s, { free: (day) => (day && day >= today() && day <= last ? { spans: [["06:00", LATEST]] } : undefined), state: (day) => ({ open: day <= last, says: "" }), title: "Choose a date", months: 12 });
   const comes = s.level !== "with_adult";
   return {
     title: calledAs(s),
     html: '<div class="profile"><div class="profile-head"><div class="head"><div class="who">' + backTo("/sitters" + queryString(S.q), "Find a sitter") + avatar(s, "small") + "<div><h1>" + esc(calledAs(s)) + '</h1><p class="lead">' + esc(LEVEL[s.level]) + "</p>" + (s.sits ? '<p class="record">' + plural(s.sits, "sit", "sits") + "</p>" : "") + "</div></div></div>" +
-      '<p class="note block-s">Their name and full page are hidden until you connect with their parent or have a parent in common. <a href="/parents">Find parents you know</a></p></div>' +
+      '<p class="note block-s">Their name and full page are hidden until you connect with their parent or have a parent in common. <a href="/parents">Find parents you know</a></p>' + ahead + '</div>' +
       '<div class="profile-side"><div class="sticky"><div class="book">' + box.html + "</div></div></div>" +
       '<div class="profile-body">' + trainingTags(s.training.map((k) => TRAINING[k])) +
       '<ul class="rows boxed block-s">' + sitterRow(LEVEL_ICON[s.level], "Up to " + plural(s.max_kids, "kid", "kids") + " at once", LEVEL_SAYS[s.level].trim()) + sitterRow("clock", "Up to " + fmtHours(s.max_hours) + " at a time", "") +
@@ -1668,6 +1667,20 @@ const sitterRow = (ic, strong, sub, more = "") => "<li>" + icon(ic) + "<div><str
 const trainingTags = (some) => (some.length ? '<ul class="tags block" aria-label="Training">' + some.map((x) => "<li>" + icon("check") + "<span>" + x + "</span></li>").join("") + "</ul>" : "");
 const agesBlock = (s) => (s.ages.length ? '<section class="block"><h2>Ages</h2><ul class="ages">' + Object.keys(WHO).filter((k) => s.ages.includes(k)).map((k) =>
   '<li class="age-' + k + '">' + pic(k) + "<strong>" + WHO[k][0] + "</strong><span>" + WHO[k][1] + "</span></li>").join("") + "</ul></section>" : "");
+/** One line for what this member has ahead with a sitter and waits to hear about. One booking opens itself, and more open Bookings with only those of the sitter. */
+async function aheadWith(s) {
+  if (!s.my_request) return "";
+  const some = (await api("requests")).requests.filter((r) => r.asked && r.sitter_id === s.id && ["sent", "accepted"].includes(r.status) && !isOver(r)).sort((a, b) => (a.day + a.start).localeCompare(b.day + b.start));
+  if (!some.length) return "";
+  // Dates asked for together are one of them.
+  const count = (status) => some.filter((r) => r.status === status).reduce((n, r) => n + 1 + (r.more || 0), 0);
+  const [booked, waits] = [count("accepted"), count("sent")];
+  const next = some.find((r) => r.status === (booked ? "accepted" : "sent"));
+  const one = booked + waits === 1;
+  const says = !booked ? "You sent " + (waits > 1 ? waits + " requests" : "a request") + " for " : "You have " + (booked > 1 ? booked + " upcoming bookings" : "an upcoming booking") + " with ";
+  return '<a class="ahead" href="/bookings' + (one ? "/" + esc(next.id) : "?with=" + esc(s.id)) + '">' + icon("bookings") + "<span><strong>" + says + esc(next.sitter) + "</strong><span>" +
+    (booked + waits > 1 && (booked || waits) > 1 ? "Next is " : "") + whenOf(next) + (one ? (booked && !next.change ? "" : wordOf(next)) : booked && waits ? DOT + plural(waits, "request", "requests") + " waiting" : "") + "</span></span>" + icon("right") + "</a>";
+}
 async function sitterPage(id, then) {
   const q = S.q;
   if (!q.where && S.me.located) q.where = S.me.address;
@@ -1680,7 +1693,8 @@ async function sitterPage(id, then) {
     got = await api("sitter", { id });
   }
   const s = got.sitter;
-  if (s.limited) return limitedPage(s);
+  const ahead = await aheadWith(s);
+  if (s.limited) return limitedPage(s, ahead);
   const who = first(s.parent.name);
   const mineRec = s.recommendations.find((r) => r.mine);
   const free = new Map(s.calendar.map((c) => [c.day, c]));
@@ -1698,7 +1712,7 @@ async function sitterPage(id, then) {
     title: s.first_name,
     html: '<div class="profile"><div class="profile-head">' +
       '<div class="head"><div class="who">' + backTo("/sitters" + queryString(q), "Find a sitter") + avatar(s, "small") + "<div><h1>" + esc(s.first_name) + '</h1><p class="lead">' + gradeLine(s) + "</p>" + (record ? '<p class="record">' + record + "</p>" : "") + "</div></div>" + '<div class="head-side">' + (s.sits ? "" : '<span class="mark known">New</span>') + heart(s, true) + "</div></div>" +
-      marks(s) + "</div>" +
+      marks(s) + ahead + "</div>" +
       '<div class="profile-side"><div class="sticky"><div class="book">' + book + "</div></div></div>" +
       '<div class="profile-body">' + (s.about ? '<section class="block"><h2>About ' + esc(s.first_name) + '</h2><p class="prose block-s">' + esc(s.about) + "</p></section>" : "") +
       trainingTags(trainings) +
@@ -1869,9 +1883,13 @@ async function bookingsPage(id) {
   const mine = new Map();
   for (const r of requests) if (!r.asked && r.sitter_id) mine.set(r.sitter_id, r);
   const hires = requests.some((r) => r.asked);
-  const views = [["", "All", ""]].concat(hires ? [["hire", "My babysitters", ""]] : [], [...mine.values()].map((r) => [r.sitter_id, r.sitter, avatar(r, "tiny")]));
+  // A sitter's page leads here to the bookings with that sitter alone.
+  const link = new URLSearchParams(location.search).get("with");
+  if (link) { S.who = link; history.replaceState(null, "", BASE + here()); }
+  const hired = requests.find((r) => r.asked && r.sitter_id === S.who);
+  const views = [["", "All", ""]].concat(hires ? [["hire", "My babysitters", ""]] : [], (hired ? [hired] : []).concat([...mine.values()]).map((r) => [r.sitter_id, capital(r.sitter), avatar(r, "tiny")]));
   if (!views.some(([k]) => k === S.who)) S.who = "";
-  const seen = (r) => !S.who || (S.who === "hire" ? r.asked : !r.asked && r.sitter_id === S.who);
+  const seen = (r) => !S.who || (S.who === "hire" ? r.asked : r.sitter_id === S.who);
   // What the number at the top counts: what this member has to answer, and what changed since they looked.
   const counts = (r) => r.unread || (boxOf(r) === "waiting" && (!r.asked || r.change === "theirs"));
   // What waits for an answer first, then what is ahead, the soonest first, then what is over, the newest first.
@@ -4098,7 +4116,7 @@ function drawNav() {
     '<div class="menu"><button type="button" class="me" id="me" aria-expanded="false" aria-controls="me-list" aria-label="Your account">' + icon("menu") +
     '<span class="face" aria-hidden="true">' + esc(initial) + (BASE ? "" : '<img src="/auth/avatar?of=' + faceKey(S.me.login) + '" alt="" width="36" height="36">') + "</span></button>" +
     '<div class="menu-list" id="me-list" hidden><p class="menu-name">' + esc(S.me.called || S.me.name || S.me.email) + "</p>" +
-    (admin ? ADMIN_MENU.map(([href, label]) => '<a href="' + href + '"' + ((href === "/admin" ? path === href : path.startsWith(href)) ? ' aria-current="page"' : "") + ">" + label + "</a>").join("") : Object.entries({ "My students": [["/family"]], "My saved sitters": [["/saved"]], [PARENTS]: [["/parents"]], ...SECTIONS, Help: [["/help"]] }).map(([name, pages]) => '<a href="' + pages[0][0] + '"' + (pages.some(([href]) => at(href.slice(1))) ? ' aria-current="page"' : "") + ">" + name + "</a>").join("")) + '<button type="button" id="out">' + (BASE ? "Leave the demo" : "Sign out") + "</button></div></div>";
+    (admin ? ADMIN_MENU.map(([href, label]) => '<a href="' + href + '"' + ((href === "/admin" ? path === href : path.startsWith(href)) ? ' aria-current="page"' : "") + ">" + label + "</a>").join("") : Object.entries({ "My students": [["/family"]], "My saved sitters": [["/saved"]], [PARENTS]: [["/parents"]], ...SECTIONS }).map(([name, pages]) => '<a href="' + pages[0][0] + '"' + (pages.some(([href]) => at(href.slice(1))) ? ' aria-current="page"' : "") + ">" + name + "</a>").join("")) + '<button type="button" id="out">' + (BASE ? "Leave the demo" : "Sign out") + "</button></div></div>";
   const me = $("#me");
   me.addEventListener("click", () => {
     const open = me.getAttribute("aria-expanded") !== "true";
