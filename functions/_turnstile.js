@@ -1,5 +1,5 @@
-// Student Babysitters. Telling people from scripts on the two forms anyone
-// can send before signing in, Join and Log in, with Cloudflare Turnstile.
+// Student Babysitters. Telling people from scripts on the three forms anyone
+// can send without signing in, Join, Log in and Contact us, with Cloudflare Turnstile.
 //
 // Environment variables, set on the Pages project:
 //   TURNSTILE_SITE_KEY     goes to the page

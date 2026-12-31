@@ -196,6 +196,9 @@ export async function makeWorld({ origin = "http://localhost:8788", live = false
     tasks: await import("../functions/tasks/daily.js"),
     lapse: await import("../functions/tasks/lapse.js"),
     unsubscribe: await import("../functions/unsubscribe/[token].js"),
+    help: await import("../functions/help/index.js"),
+    question: await import("../functions/help/[id].js"),
+    sitemap: await import("../functions/sitemap.xml.js"),
     middleware: await import("../functions/_middleware.js"),
     shared: await import("../functions/_auth.js"),
   };
@@ -216,9 +219,9 @@ export async function makeWorld({ origin = "http://localhost:8788", live = false
       const seg = url.pathname.split("/").filter(Boolean);
       const waiting = [];
       const next = async () => {
-        const mod = seg[0] === "auth" ? mods.auth : seg[0] === "api" ? mods.api : url.pathname === "/tasks/daily" ? mods.tasks : url.pathname === "/tasks/lapse" ? mods.lapse : seg[0] === "unsubscribe" ? mods.unsubscribe : null;
-        if (!mod || seg.length < 2) return fallback(request);
-        return mod.onRequest({ request, env, params: { route: seg.slice(1), token: seg[1] }, next: () => fallback(request), waitUntil: (p) => waiting.push(p) });
+        const mod = seg[0] === "auth" ? mods.auth : seg[0] === "api" ? mods.api : url.pathname === "/tasks/daily" ? mods.tasks : url.pathname === "/tasks/lapse" ? mods.lapse : seg[0] === "unsubscribe" ? mods.unsubscribe : seg[0] === "help" && seg.length < 3 ? (seg[1] ? mods.question : mods.help) : url.pathname === "/sitemap.xml" ? mods.sitemap : null;
+        if (!mod || (seg.length < 2 && !["help", "sitemap.xml"].includes(seg[0]))) return fallback(request);
+        return mod.onRequest({ request, env, params: { route: seg.slice(1), token: seg[1], id: seg[1] }, next: () => fallback(request), waitUntil: (p) => waiting.push(p) });
       };
       const resp = await mods.middleware.onRequest({ request, env, next });
       await Promise.all(waiting);

@@ -33,9 +33,13 @@ sends. Nothing else needs to be installed. The data resets when it stops.
 
 ## What it does
 
-* **Joining** is open to any parent: what brings them and an email. Then a
+* **Help** answers questions at `/help`, with a search and a page for each question that search engines can read, and **Contact us** looks for an answer before it sends a question to the
+  addresses in `SUPERADMIN_EMAILS`. Reply to that email to answer. The questions are in `public/help.js`.
+* **Joining** is by invitation for now. A parent joins when a member invites
+  them, by a student's link, by a link you share at a school, or by asking to
+  join with a name, an email and a school and being let in from the waitlist. Then a
   page each for their name and home, their kids, the schools and groups
-  families know them from, and the page of a kid who babysits, in one list. Nobody waits to be let in.
+  families know them from, and the page of a kid who babysits, in one list.
 * **Names.** Members see each other's names, or Marcus C. for whoever chose
   that in their profile, and only the schools they share, until one invites or
   asks the other, or a request is accepted. A student and their parent's name
@@ -107,7 +111,8 @@ sends. Nothing else needs to be installed. The data resets when it stops.
   in a bar over every page goes between it and the parent view. Its overview is for the last 30, 60 or 90 days or 12
   months, or dates of your own, with the totals, a chart that shows any date's numbers
   and the schools and parents with the most. Reports, messages, parents, sitters and
-  bookings are each a list with the open one beside it, and parents and sitters can be
+  bookings are each a list with the open one beside it. The waitlist has everyone who
+  asked to join, to let in one at a time or together, and Schools makes, replaces and turns off each school's link. Parents and sitters can be
   filtered, by school for one. A report has a tab for the conversation with each
   parent. An account is suspended on the parent's page and a student's page is hidden
   on its own. A booking says what happened to it and when, and can be canceled or moved
@@ -171,9 +176,9 @@ so it is never copied by hand. The two access tokens stay on this computer.
 
 ### Signing in the first time
 
-Sign in with the address in `SUPERADMIN_EMAILS`. Under Admin, add your
-school. Then invite the first families under
-Parents, or let them join. Before any email is
+Sign in with the address in `SUPERADMIN_EMAILS`. Under Admin, Schools, add your
+school and make its link. Share that link with its families, invite people you know under
+Parents, and approve the others in the waitlist. Before any email is
 set up, `npm run live link you@example.com` prints a link that signs you in.
 
 ### Connecting the domain
@@ -201,6 +206,10 @@ not the two people in it, whose faces show. No model release comes with
 it. For a site about kids, a photo taken for the site, or a licensed
 stock photo with a release, would be safer before launch.
 
+The two on Help are from Pexels, whose license allows commercial use without credit and does not allow a photo to suggest that
+the people in it endorse the site. `public/help-student.jpg` is by Olia Danilevich, https://www.pexels.com/photo/5088186/, and
+`public/help-parent.jpg` by Ketut Subiyanto, https://www.pexels.com/photo/4474035/. Both show children's faces, as the homepage does.
+
 `public/lost.jpg`, on the not found page, is by Avi Werde on Unsplash,
 https://images.unsplash.com/photo-1566393996807-86e0a7b13315, under the
 same license. It is a front porch with nobody in it.
@@ -210,12 +219,15 @@ same license. It is a front porch with nobody in it.
 On The Vine Media, LLC is the company in both. They were written on
 2026-12-26 from what the code does, and no lawyer has read them yet.
 
+* **Read the inbox the site sends from**, `FROM_EMAIL` or `GMAIL_USER`. The email that a spot is ready asks people
+  to reply to it.
 * **privacy@studentbabysitters.com has to work.** It is the only way
   anyone can reach the company, and it is in both pages. Cloudflare's Email
   Routing forwards it to any inbox for free, once the domain is there.
 * The policy promises an answer within 30 days to anyone who asks for their
   information, or to have it corrected or deleted. Members delete their own
-  account in Profile. Someone who was invited or joined and never signed in
+  account in Profile. Someone who asked to join is removed in
+  the waitlist. Someone who was invited or let in and never signed in
   has no account: delete their address from `invitations`, `join_requests`,
   `referral_asks` and `link_visits`, and from Users under Authentication.
 * Change the date at the top of a page when you change it, and tell members

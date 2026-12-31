@@ -1,14 +1,18 @@
 // Student Babysitters. Joining, and signing in and out.
 //
+//   POST /auth/ask       { name, email, topic, text }
+//                        a question from the contact page, sent to the
+//                        admins by email. A member is known by their cookie.
 //   POST /auth/start     { email, link }  emails a sign-in link and code when
-//                        the address is a member's, was invited by one, or
-//                        comes with the link a family shared. The answer is
-//                        the same either way, so it never says which emails
-//                        are here.
-//   GET  /auth/link      the first name and avatar behind a shared link.
-//   POST /auth/join      { email, role }
-//                        the Join page. Anyone may, and what follows is the
-//                        same email and the same answer.
+//                        the address is a member's, was invited by one, was
+//                        let in by the admin, or comes with a student's or a
+//                        school's link. The answer is the same either way, so
+//                        it never says which emails are here.
+//   GET  /auth/link      the first name and avatar behind a student's link.
+//   GET  /auth/school    the name of the school behind a school's link.
+//   POST /auth/join      { name, email, school }
+//                        asks to join. Someone who may sign in already gets
+//                        the sign-in email instead, and the same answer.
 //   POST /auth/verify    { email, code } typed, or { token_hash } from the
 //                        link. Sets the session cookies.
 //   POST /auth/logout    ends the session.
@@ -21,13 +25,13 @@
 
 import { authFetch, clearCookies, configured, forget, isSuperadmin, json, liveToken, readBody, rpc,
   sameOrigin, sessionCookies, whoIs } from "../_auth.js";
-import { deliver, mailOn } from "../_mail.js";
+import { deliver, deliverAll, mailOn } from "../_mail.js";
 import { botCheckOn, isPerson } from "../_turnstile.js";
 
 const DOWN = { error: "The site cannot reach its database right now. Try again in a minute." };
 const NOT_A_PERSON = "The check that you are a person did not pass. Try again.";
 
-// What follows /s/ in a link a family shares.
+// What follows /s/ in a student's link, and /join/ in a school's.
 const TOKEN = /^[0-9A-Za-z]{16}$/;
 const EMAIL = /^[^@\s\\]+@[^@\s\\]+\.[^@\s\\]+$/;
 
@@ -82,7 +86,7 @@ async function verify(env, body) {
   if (r.error || !r.data || !r.data.ok) {
     await authFetch(env, "logout?scope=local", { method: "POST", token: s.access_token }).catch(() => {});
     if (r.error || !r.data) return json({ error: "Signing in is not working right now. Try again later." }, 503);
-    return json({ error: r.data.reason === "suspended" ? "This account is suspended." : "That email has not been invited." }, 403);
+    return json({ error: r.data.reason === "suspended" ? "This account is suspended." : "That email cannot join yet. Ask to join, and we will email you." }, 403);
   }
   return json({ ok: true }, 200, sessionCookies(s));
 }
@@ -134,17 +138,34 @@ async function avatar(env, request) {
   }
 }
 
-const JOIN_SAY = { email: "Enter your email address.", role: "Choose what brings you here.", busy: "Too many people joined today. Try again tomorrow." };
+const JOIN_SAY = { email: "Enter your email address.", name: "Enter your name.", site_name: "That name belongs to the site. Use your own.", school: "Enter your school's name.", busy: "Too many people asked today. Try again tomorrow." };
 
 async function join(env, request, body, later) {
   // A field people never see. Only a script fills it in.
   if (String(body.website || "").trim()) return json({ ok: true });
   if (!mailOn(env)) return start(env, request, body, later);
   if (!(await isPerson(env, request, body.bot, "join"))) return json({ error: NOT_A_PERSON }, 400);
-  const r = await rpc(env, "sbs_join", { p: { email: body.email, role: body.role } });
+  const r = await rpc(env, "sbs_join", { p: { name: body.name, email: body.email, school: body.school } });
   if (r.error || !r.data) return json({ error: "That could not be saved. Try again later." }, 503);
   if (!r.data.ok) return json({ error: JOIN_SAY[r.data.reason] || JOIN_SAY.email }, 400);
+  if (r.data._mail) later(deliverAll(env, request, [r.data._mail]));
   return start(env, request, { email: body.email }, later, true);
+}
+
+const ASK_SAY = { name: "Enter your name.", email: "Enter your email address.", body: "Write your question.", slow_down: "That is a lot of questions for one day. Try again tomorrow." };
+
+/** Sends a question to the admins. It waits for the email to leave, since the question is kept nowhere else. */
+async function ask(env, request, body) {
+  if (String(body.website || "").trim()) return json({ ok: true });
+  const failed = json({ error: "Your question was not sent. Try again later." }, 503);
+  if (!mailOn(env)) return failed;
+  if (!(await isPerson(env, request, body.bot, "contact"))) return json({ error: NOT_A_PERSON }, 400);
+  const who = await whoIs(request, env);
+  const p = { name: body.name, email: body.email, topic: body.topic, text: body.text };
+  const r = await rpc(env, "sbs_ask", { p: who.email ? { ...p, email: who.email, account_id: who.accountId } : p });
+  if (r.error || !r.data) return failed;
+  if (!r.data.ok) return json({ error: ASK_SAY[r.data.reason] || ASK_SAY.body }, 400, who.setCookies);
+  return (await deliver(env, request, r.data._mail)) ? json({ ok: true }, 200, who.setCookies) : failed;
 }
 
 export async function onRequest(context) {
@@ -154,12 +175,12 @@ export async function onRequest(context) {
   const route = [].concat(params.route || []).join("/");
   if (route === "me" && request.method === "GET") return me(env, request);
   if (route === "avatar" && request.method === "GET") return avatar(env, request);
-  if (route === "link" && request.method === "GET") {
+  if ((route === "link" || route === "school") && request.method === "GET") {
     const token = new URL(request.url).searchParams.get("token") || "";
-    const r = TOKEN.test(token) ? await rpc(env, "sbs_link_card", { p_token: token }) : {};
+    const r = TOKEN.test(token) ? await rpc(env, route === "link" ? "sbs_link_card" : "sbs_school_card", { p_token: token }) : {};
     if (r.error) return json(DOWN, 503);
     // Not an error: a link that has ended is an ordinary thing to open.
-    return json({ sitter: r.data || null });
+    return json({ [route === "link" ? "sitter" : "school"]: r.data || null });
   }
   if (request.method !== "POST") return json({ error: "Not found." }, 404);
   if (!sameOrigin(request)) return json({ error: "That request did not come from this site." }, 403);
@@ -169,5 +190,6 @@ export async function onRequest(context) {
   if (route === "verify") return verify(env, body);
   if (route === "logout") return logout(env, request);
   if (route === "join") return join(env, request, body, later);
+  if (route === "ask") return ask(env, request, body);
   return json({ error: "Not found." }, 404);
 }

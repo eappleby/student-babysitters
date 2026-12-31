@@ -22,6 +22,12 @@ export function canonicalTarget(requestUrl, method, canonical) {
   return site.origin + url.pathname + url.search;
 }
 
+/** The site's own address, for links that have to be whole. */
+export function siteOf(requestUrl, canonical) {
+  try { const u = new URL(String(canonical || "")); if (u.protocol === "https:") return u.origin; } catch { /* Not set. */ }
+  return new URL(requestUrl).origin;
+}
+
 /**
  * Whether this is an earlier or a preview deployment, which Pages keeps up
  * for good at an address with one more label. Old code should not go on

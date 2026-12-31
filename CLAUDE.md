@@ -183,7 +183,7 @@ Later that day:
 
 * Never word it as if a parent can come along only the first time. They can
   come along any time.
-* The homepage's questions say the parents and the student, not you.
+* The homepage has no questions and no search for them. Help has both (2026-12-30).
 * The student's parent is asked whether they know each parent who joins from a link.
 * Safe but also useful (ADR 56): families one degree away see the whole page,
   and any other may ask, with the student's parent along at least the first time
@@ -259,14 +259,29 @@ Later that day:
   person would use. It never opens with Do you know them?
 * Which parents they know is a step of signing up, the last of the parent's own.
   The last step of all says Finish.
-* Anyone may join, from a Join button in the hero, saying whether they need
-  a sitter or have a student who babysits.
-  There is no waitlist (ADR 55): what a family sees of another goes by who
-  says they know whom. Schools have no leads (ADR 44). A Log in button at the top right, which says the same thing to
-  every address.
+* Joining is by invitation for now (ADR 76). Someone new signs in when a member invited them,
+  when they come by a student's link (`/s/<token>`) or a school's (`/join/<token>`), or once an admin
+  lets them in from the waitlist. Whether they can is settled before anything but a name, an
+  email and a school is asked for. Never let someone fill in a profile and then tell them to
+  get an invitation, and never tell them to go and find one.
+* Ask to join in the hero puts them on the list (`sbs_join()`, `join_requests`). The page after it says the
+  same to everyone, since saying who is a member or invited would give them away. Someone who may
+  sign in already is sent the sign-in email instead of being listed.
+* A spot is saved for 14 days. `sbs_daily()` then puts whoever did not sign in at the end of the waitlist, where they
+  can be let in again. Waitlist is one word, on the site and in emails.
+* **Help and contact** (ADR 77). `/help` has a search over sample questions, and `/contact` looks for an answer to
+  a question before it is sent. The questions are in `public/help.js`, and `find()` there matches them in the
+  browser, once the question is sent and never while it is typed. `/help` shows the two sides alone, with a photo each. The other questions
+  are found by searching. Each has a page, `/help/<id>`, with its words as the id, and `functions/_help.js` writes the title and
+  answer into it for search engines. Never change an id. The arrow on every page leads to Help. `/sitemap.xml` lists them all. When something on the site changes, change its answer in the same commit. Add how parents ask to
+  `tests/help.test.mjs`. A safety concern is never answered with a list of questions first.
+* `sbs_ask()` counts a question and keeps nothing of it. The email to the admins has what was written, the one
+  email that does, with `Reply-To` set to whoever asked.
+* What a family sees of another still goes by who says they know whom (ADR 55), and being let in
+  vouches for nobody. Schools have no leads (ADR 44). A Log in button is at the top right.
 
-* Turnstile on Join and Log in, the two forms that send an email or write
-  a row before anyone signs in.
+* Turnstile on Join, Log in and the last step of Contact us, the forms that send an email
+  without anyone signed in.
 * After joining, one list of steps with Back on each: About you, Kids (each
   needs a babysitter, babysits, or neither), Schools and groups, such as a
   church or a soccer league, then each babysitter by name with the steps of
@@ -287,13 +302,13 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 75.
+See ADR 8 to ADR 77.
 
 ## Architecture
 
-* `public/index.html`, `style.css`, `app.js` are the whole front end.
-  Vanilla JS, DataTables for the admin alone, one typeface served from `public/fonts/`, and one photograph,
-  `home.jpg` with `home-small.jpg` for phones. Only `public/` is
+* `public/index.html`, `style.css`, `app.js` and `help.js` are the whole front end.
+  Vanilla JS, DataTables for the admin alone, one typeface served from `public/fonts/`, and a few photographs,
+  `home.jpg` with `home-small.jpg` for phones, and one for each side of Help. Only `public/` is
   published, so the migrations and tests are not on the internet. The Pages
   project's build output directory must be `public`.
 * The page talks only to its own site: `/auth/...` and `POST /api/<action>`.
@@ -307,8 +322,8 @@ See ADR 8 to ADR 75.
   `identify()` reads the `sbs_at` and `sbs_rt` HttpOnly cookies and asks
   Supabase Auth, `whoIs()` turns the proved email into an account through
   `sbs_session()`, kept for 30 seconds.
-* `functions/auth/[[route]].js`: `start`, `join`, `verify`, `logout`, `me`, `link` (the first name and avatar behind
-  a shared link),
+* `functions/auth/[[route]].js`: `start`, `join`, `ask` (the contact page), `verify`, `logout`, `me`, `link` (the first name and avatar behind
+  a student's link), `school` (the name of the school behind a school's),
   `avatar` (the member's own Gravatar, fetched here so the browser never
   calls Gravatar). `/auth/me` answers
   200 with `me: null` when signed out, so a visitor's console stays clean.
@@ -377,7 +392,7 @@ All of it is enforced in the `sbs_` functions, and `tests/site.test.mjs`
 has a case for each rule. Add a case with any new rule.
 
 * A member's address, an invited one, one that came with a live sitter's
-  link, or one that used the Join page this week is sent a sign-in email (`sbs_start()`), and the answer is
+  or a school's link, or one an admin let in within 14 days (`sbs_applied()`) is sent a sign-in email (`sbs_start()`), and the answer is
   the same for every address. A suspended account is sent none.
 * The first sign in of an invited address makes the account and ties every
   invitation sent to it. `sbs_invited_by()` lists those inviters whose own
@@ -723,7 +738,7 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   `tests/demo.test.mjs` fails until they match. Its people, schools and town
   are invented and its phone numbers start 555. Keep them so. What would
   reach a real person is refused there, not pretended. See ADR 19.
-* `agree()` is the line over the button on Join and Welcome that says the
+* `agree()` is the line over the button on Ask to join and Welcome that says the
   reader is 18 or older and accepts both. Every new account passes Welcome.
   Which version someone accepted is not recorded.
 * The typeface's zero has a slash through it. That is the typeface, not a

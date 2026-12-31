@@ -43,6 +43,7 @@ what they are allergic to, and the wifi password.
 | Learn who a waiting parent is by typing their email on a link of your own | Medium | Only opening the link signed in counts |
 | Read house info with an address mistyped for a second parent | Low | It opens nothing until they say it is them |
 | Send a parent your own sign-in link, so they write in your account | Low | The page says whose account it is |
+| Fill the admin's inbox from the contact page | Low | Turnstile, 5 questions a day for an address and 200 in all |
 | Keep a parent's phone number for good after one sit | Low | 30 days |
 | Read a family's address and kids as a second parent added by a wrong address | Medium | They are told whose family it is, and nothing else until they agree |
 | Learn a held back student's hours, and when they are out, from 98 searches | Medium | Such a search lists them whether they are free or not |
@@ -72,8 +73,11 @@ what they are allergic to, and the wifi password.
 * **Messages, house info and addresses are not encrypted by column.** Supabase encrypts
   the whole database at rest, and whoever can open its dashboard can read them.
 * **Nobody is checked.** An adult can lie about who they are, and a school
-  is a member's own word. Anyone may join. What stands between a new member and a student's name is a
+  is a member's own word. Joining is by invitation, by a student's or school's link, or by being let in
+  from the waitlist, and none of these checks who someone is. What stands between a new member and a student's name is a
   connection: a parent who says they know them, the student's link, or a booking accepted. The names and schools of the people who join are worth reading.
+* **A school's link goes as far as people pass it on.** It lets in up to 300 people a day, each new here with no
+  connection to anyone. Replace it or turn it off under Schools.
 * **A member's email is their key.** Whoever is in it is in the account.
 * **The admin's most of all.** It opens everything. So do the Supabase,
   Cloudflare and GitHub accounts. Turn on two-step sign-in for all four,

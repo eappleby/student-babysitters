@@ -920,7 +920,7 @@ test("every email says who sent it and how to stop, and stopping needs no accoun
   assert.deepEqual((await ok(dana, "save_mail", { key: "requests", on: false })).mail_off, ["requests"]);
   assert.equal((await ok(dana, "mail")).stopped, true, "one more off leaves it stopped");
   const one = await ok(dana, "save_mail", { key: "messages", on: true });
-  assert.deepEqual([one.mail_off.includes("messages"), one.mail_off.length, one.digest, (await ok(dana, "mail")).stopped], [false, 8, [], false]);
+  assert.deepEqual([one.mail_off.includes("messages"), one.mail_off.length, one.digest, (await ok(dana, "mail")).stopped], [false, 9, [], false]);
   // An address nobody wrote to for a while is dropped, and one that stopped is kept.
   await anyone.post(at);
   await w.db.query("update mail_addresses set sent_at = now() - interval '61 days'");

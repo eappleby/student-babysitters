@@ -20,6 +20,8 @@ const nothingKept = () => ({
   q: { where: "", day: "", start: "", end: "", touched: false, who: { infant: 0, toddler: 0, preschool: 0, school: 0, older: 0 } },
   // Whose bookings are listed, how far each list is scrolled, and the notifications not opened yet.
   who: "", scrolled: {}, fresh: new Set(),
+  // A question being written on the contact page, as { v, step }, and one searched for under Help.
+  asking: null, helping: "",
   // The search open over a list, as { name, text }, and what closes it.
   find: null, unfind: null, free: null,
   // The parents, and an admin's list, being gone through one after another, and the dates of Overview.
@@ -668,7 +670,11 @@ const WHAT = { school: "School", faith: "Place of worship", sports: "Sports", ot
 function mySchoolField(box, zip, opts) {
   const only = opts.groups ? {} : { only: "school" };
   const near = (async () => {
-    const all = new Map(S.me.schools.filter((x) => opts.groups || x.kind === "school").map((x) => [x.id, x]));
+    const asked = S.me.asked_school || "";
+    const of = (text) => api("schools", { find: text, ...only }).then((r) => r.schools, () => []);
+    // The school they wrote when they asked to join comes first. The town they wrote after it may not be how the school has it.
+    const wrote = !asked ? [] : [await of(asked), asked.includes(",") ? await of(asked.split(",")[0]) : []].find((x) => x.length) || [];
+    const all = new Map(wrote.concat(S.me.schools).filter((x) => opts.groups || x.kind === "school").map((x) => [x.id, x]));
     if (zip) for (const x of (await api("schools", { near: zip, ...only }).catch(() => ({ schools: [] }))).schools) all.set(x.id, x);
     return [...all.values()];
   })();
@@ -895,16 +901,17 @@ const loginForm = () => '<form id="start" novalidate>' + field("Email", '<input 
   '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Continue</button></div></form>';
 /**
  * The way in: a form with an email, then the code sent to it. link is the
- * token of a shared link, and ask is where the form goes. The page never
+ * token of a student's link, ask is where the form goes, and late is
+ * said under the code. The page never
  * says whether an address is a member's.
  */
-function signInCard(top, { link, form = loginForm(), ask = (v) => ["/auth/start", { email: v.email, link }], action = "login" } = {}) {
+function signInCard(top, { link, form = loginForm(), late = "", ask = (v) => ["/auth/start", { email: v.email, link }], action = "login" } = {}) {
   const step = S.signin;
   return {
     html: top + (step
       ? '<form id="code" novalidate><p>Use the link, or enter the code.</p><div class="block-s">' + field("Code", '<input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required>') + "</div>" +
         '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Sign in</button>' +
-        '<button type="button" class="linkish" id="again">Use a different email</button></div></form>'
+        '<button type="button" class="linkish" id="again">Use a different email</button></div>' + late + "</form>"
       : form),
     bind() {
       if (!step) {
@@ -933,54 +940,155 @@ function signInCard(top, { link, form = loginForm(), ask = (v) => ["/auth/start"
   };
 }
 
-// Under the hero: how it works, then the questions a parent has first.
+// Under the hero: how it works.
 const homeMore = () => {
   const card = (key, color, title, text) => '<li><span class="choice-pic bg-' + color + '">' + pic(key) + "</span><h3>" + title + "</h3><p>" + text + "</p></li>";
-  const ask = (q, a) => "<details><summary>" + q + icon("plus") + "</summary><p>" + a + "</p></details>";
   return '<section class="about"><h2>How it works</h2><ol class="cards">' +
     card("known", "pink", "1. Join", "Add your kids and schools, and say which parents you know.") +
     card("search", "sky", "2. Search", "See students near you, with the families you know first.") +
-    card("ask", "butter", "3. Ask", "The student's parent answers. You pay the student directly.") + "</ol></section>" +
-    '<section class="about"><h2>Questions</h2><div class="asked">' +
-    ask("Who are the babysitters?", "Students in 6th through 12th grade. Some watch kids on their own, some help while an adult is home, and some bring a parent along.") +
-    ask("Who can join?", "Parents and other adults who are 18 or older.") +
-    ask("My student babysits. What do the parents do?", "The parents do everything, except the babysitting. They can go along too, and before accepting a family they do not know they say whether they will. Parents manage the accounts and respond to every request. All communication on Student Babysitters is parent to parent.") +
-    ask("What do other parents see about a student?", "Families the parents know, or know through another family, see the student's first name, schools, calendar, referrals and what the parents wrote. Families with no connection see none of that unless a parent accepts their request. They see only the grade, price, ages, training and about how far away, and not the parent's name. The student's photo and home address are never shown.") +
-    ask("Are babysitters or parents background checked?", "No. You see which families you know, how often a student has sat here, and referrals by name. Talk with the student's parent before you decide.") + "</div></section>";
+    card("ask", "butter", "3. Ask", "The student's parent answers. You pay the student directly.") + "</ol></section>";
 };
+
+// ---- help and contact, for anyone, signed in or out ----
+
+/** The questions under Help, their pages, and find(), which matches what someone types to them. See help.js. */
+const HELP = globalThis.studentBabysittersHelp;
+const asked = (list) => '<div class="asked">' + list.map((x) => "<details><summary>" + x.q + icon("plus") + "</summary><p>" + x.a + "</p></details>").join("") + "</div>";
+/** Looks once the question is written and sent, never while it is typed. The answers are on /help, from wherever it was asked. */
+function bindSeek() {
+  const form = $(".seek");
+  const box = form.elements.ask;
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const text = box.value.trim();
+    if (!text) return box.focus();
+    S.helping = text;
+    if (here() !== "/help") history.pushState(null, "", BASE + "/help");
+    render().then(() => { const said = $("#found"); if (said) said.focus({ preventScroll: true }); });
+  });
+  // Emptied, the page is as it was.
+  box.addEventListener("input", () => { if (!box.value && S.helping) { S.helping = ""; render().then(() => $(".seek").elements.ask.focus()); } });
+}
+
+/** Help, laid out as on ForOurSchool.org: a wide search over a photo for each side, and a page for every question. */
+function helpPage(id) {
+  const page = HELP.page(id, icon);
+  if (!page) return notFound();
+  const text = id ? "" : S.helping;
+  const found = text ? HELP.find(text) : [];
+  const answers = () => '<section id="found" tabindex="-1">' + (found.length ? "<h2>" + (found.length > 1 ? "These may answer it" : "This may answer it") + "</h2>" + HELP.listOf(found) + '<p class="block">Not what you were looking for? <button type="button" class="linkish" id="ask-us">Ask us</button></p>'
+    : "<h2>We could not find an answer to that</h2><p>Send us your question and we will reply by email.</p>" + '<div class="actions block-s"><button type="button" class="btn primary" id="ask-us">Ask us</button></div>') + "</section>";
+  return {
+    title: page.title,
+    html: HELP.around(id, text ? answers() : page.html, esc(text), icon),
+    bind() {
+      bindSeek();
+      // What was typed goes along, so nobody writes it twice.
+      if ($("#ask-us")) $("#ask-us").addEventListener("click", () => { S.asking = { v: { text }, step: "write" }; go("/contact"); });
+    },
+  };
+}
+
+// What a question may be about. TOPICS in _mail.js says the same.
+const TOPICS = { hiring: "Finding a babysitter", student: "My student babysits", account: "Joining or my account", safety: "A safety concern", press: "Schools, press or partnerships", other: "Something else" };
+
+/** Asks in two steps. The first looks for an answer, and the second sends the question to whoever still wants to. */
+function contactPage() {
+  const now = S.asking || { v: {}, step: "write" };
+  const { v } = now;
+  // Admin and members are known by their account.
+  const email = S.me ? S.me.login : v.email;
+  const page = (html, bind) => ({ title: "Contact us", html: '<div class="help"><h1>' + (now.step === "sent" ? "We got your question" : "Contact us") + "</h1>" + html + "</div>", bind });
+  if (now.step === "sent") return page('<p class="block-s">We will reply to <strong>' + esc(email) + '</strong>.</p><div class="actions"><a class="btn" href="/help">Back to Help</a></div>');
+  if (now.step === "write") return page('<form id="write" class="narrow block" novalidate>' + (S.me ? "" :
+      field("Your name", '<input type="text" name="name" maxlength="80" autocomplete="name" value="' + esc(v.name) + '">') +
+      field("Email", '<input type="email" name="email" maxlength="320" autocomplete="email" autocapitalize="none" spellcheck="false" value="' + esc(v.email) + '">')) +
+      field("What is it about?", '<select name="topic">' + options([["", "Choose"], ...Object.entries(TOPICS)], v.topic || "") + "</select>") +
+      field("Your question", '<textarea name="text" rows="6" maxlength="2000">' + esc(v.text) + "</textarea>") +
+      '<p class="note" id="danger" hidden>If a child is in danger, call 911 first.</p>' +
+      '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Continue</button></div></form>', () => {
+    const form = $("#write");
+    const danger = () => { $("#danger").hidden = form.elements.topic.value !== "safety"; };
+    form.elements.topic.addEventListener("change", danger);
+    danger();
+    form.addEventListener("input", () => { S.asking = { v: values(form), step: "write" }; });
+    onSubmit(form, async (w) => {
+      if (!S.me && !w.name) throw new Error("Enter your name.");
+      if (!S.me && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(w.email)) throw new Error("Enter your email address.");
+      if (!w.topic) throw new Error("Choose what it is about.");
+      if (!w.text) throw new Error("Write your question.");
+      S.asking = { v: w, step: "check" };
+      render();
+    });
+  });
+  // Nobody with a safety concern is sent to read something first.
+  const found = v.topic === "safety" ? [] : HELP.find(v.text, 3);
+  return page('<div class="' + (found.length ? "split" : "narrow") + ' block">' + (found.length ? "<section><h2>Does one of these answer it?</h2>" + asked(found) + "</section>" : "") +
+    '<form id="send" novalidate><h2>' + (found.length ? "Still want to ask?" : "Send your question?") + '</h2><p class="prose boxed block-s">' + esc(v.text) + '</p><p class="sub block-s">We will reply to ' + esc(email) + ".</p>" +
+    '<div class="trap" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>' +
+    '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Send my question</button><button type="button" class="btn" id="edit">Change it</button>' +
+    (found.length ? '<a class="btn" href="/" id="answered">I have my answer</a>' : "") + "</div></form></div>", () => {
+    const form = $("#send");
+    const bot = botCheck(form, "contact");
+    if ($("#answered")) $("#answered").addEventListener("click", () => { S.asking = null; });
+    $("#edit").addEventListener("click", () => { S.asking = { v, step: "write" }; render(); });
+    onSubmit(form, async (w) => {
+      const { resp, data } = await send("/auth/ask", { ...v, website: w.website, bot: await bot.token() });
+      if (!resp.ok) { bot.again(); throw new Error((data && data.error) || "Your question was not sent. Try again later."); }
+      S.asking = { v: { email: v.email }, step: "sent" };
+      render();
+    });
+  });
+}
 
 function homePage() {
   return {
     title: "",
-    html: hero('<h1>Book a babysitter, parent to parent</h1><p class="say">Students in 6th to 12th grade near you. Their parents answer every request.</p><a class="btn primary" href="/join">Join</a><a class="btn" href="/demo">See a demo</a>') + homeMore(),
+    html: hero('<h1>Book a babysitter, parent to parent</h1><p class="say">Students in 6th to 12th grade near you. Their parents answer every request.</p><a class="btn primary" href="/join">Ask to join</a><a class="btn" href="/demo">See a demo</a>') + homeMore(),
   };
 }
 
 function logInPage() {
-  const card = signInCard("<h1>" + (S.signin ? "Check your email" : "Log in") + "</h1>");
+  const card = signInCard("<h1>" + (S.signin ? "Check your email" : invited ? "Join" : "Log in") + "</h1>", { late: '<p class="sub">No email? You may not be able to join yet. <a href="/join">Ask to join</a></p>' });
   return { title: "Log in", html: hero(card.html), bind: card.bind };
 }
 
-async function joinPage() {
-  if (S.signin) { const card = signInCard("<h1>Check your email</h1>"); return { title: "Join", html: hero(card.html), bind: card.bind }; }
-  const form = '<form id="start" novalidate>' +
-    choices("I am here because", choice("radio", "role", "family", false, "sitter", "mint", "I need a babysitter", "") + choice("radio", "role", "sitter", false, "known", "peach", "My student babysits", ""), "small two") +
-    '<div class="block-s">' + field("Email", '<input type="email" name="email" autocomplete="email" autocapitalize="none" spellcheck="false" required>') + "</div>" +
-    '<div class="trap" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>' + agree("joining") +
-    '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Join</button></div></form>';
-  const card = signInCard("<h1>Join</h1>", { form, action: "join",
+/** Asks to join. Whoever may sign in already gets a link to, and the page says the same to everyone. */
+function joinPage() {
+  if (S.signin) return { title: "Ask to join", html: hero('<h1>You are on the list</h1><p class="say">We will email you when you can join.</p><p class="sub block-s">Already invited, or have an account? We just sent you a link to sign in.</p><a class="btn" href="/demo">See a demo</a>') };
+  const form = '<form id="start" novalidate><p>Joining is by invitation for now. We will email you when you can join.</p><div class="block-s">' +
+    field("Your name", '<input type="text" name="name" maxlength="80" autocomplete="name" required>') +
+    field("Email", '<input type="email" name="email" autocomplete="email" autocapitalize="none" spellcheck="false" required>') +
+    field("Your kids' school", '<input type="text" name="school" maxlength="120" autocomplete="off" required>', "Name and town") + "</div>" +
+    '<div class="trap" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>' + agree("asking to join") +
+    '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Ask to join</button></div></form>';
+  const card = signInCard("<h1>Ask to join</h1>", { form, action: "join",
     ask: (v) => {
-      if (!v.role) throw new Error("Choose what brings you here.");
+      if (!v.name) throw new Error("Enter your name.");
+      if (!v.school) throw new Error("Enter your kids' school.");
       return ["/auth/join", v];
     } });
+  return { title: "Ask to join", html: hero(card.html), bind: card.bind };
+}
+
+/** What a shared link is for, asked while signed out: the student's or the school's. */
+async function linkFor(kind, token) {
+  const resp = await fetch("/auth/" + kind + "?token=" + token, { credentials: "same-origin" }).catch(() => null);
+  if (!resp || !resp.ok) throw new Error("The site cannot be reached right now. Try again in a minute.");
+  return (await resp.json())[kind === "link" ? "sitter" : "school"];
+}
+
+// Someone signed out who opened a school's link.
+async function schoolLinkPage(token) {
+  const s = await linkFor("school", token);
+  if (!s) return lost("This link is not in use", "You can still ask to join from the homepage.");
+  const card = signInCard("<h1>" + (S.signin ? "Check your email" : "Join other parents at " + esc(s.name)) + "</h1>", { ask: (v) => ["/auth/start", { email: v.email, link: token }] });
   return { title: "Join", html: hero(card.html), bind: card.bind };
 }
 
 // Someone signed out who opened a link a family shared.
 async function linkPage(token) {
-  const resp = await fetch("/auth/link?token=" + token, { credentials: "same-origin" }).catch(() => null);
-  if (!resp || !resp.ok) throw new Error("The site cannot be reached right now. Try again in a minute.");
-  const s = (await resp.json()).sitter;
+  const s = await linkFor("link", token);
   if (!s) return lost("This link is not in use", "Check with the family who sent it.");
   const card = signInCard(avatar(s, "small") + "<h1>Hire " + esc(s.first_name) + " to babysit</h1>", { link: token });
   return {
@@ -1968,7 +2076,7 @@ async function housePage() {
 // The emails a member may turn off, and the admin's own.
 const MAILS = [["requests", "Requests", "New requests, and answers to yours."], ["reminders", "Reminders", "The day before a booking."], ["after", "How it went", "The first time a sitter babysits for you."]];
 const PARENT_MAILS = [["messages", "Messages", "When a parent writes to you."], ["referrals", "Referral requests", "When a parent asks you to write one."], ["links", "New from your link", "When someone joins from your student's link."]];
-const ADMIN_MAILS = [["admin_school", "Schools", "When a parent adds one."], ["admin_report", "Concerns", "When a parent reports one."], ["admin_looks", "Unusual activity", "When a parent opens 200 pages in a day, or a new one adds several schools."]];
+const ADMIN_MAILS = [["admin_join", "Waitlist", "When someone asks to join."], ["admin_school", "Schools", "When a parent adds one."], ["admin_report", "Concerns", "When a parent reports one."], ["admin_looks", "Unusual activity", "When a parent opens 200 pages in a day, or a new one adds several schools."]];
 const DIGESTS = [["daily", "Daily", "Only when there is something new."], ["weekly", "Weekly", "Mondays."], ["monthly", "Monthly", "The first of the month."]];
 
 // What goes to everyone, whatever they stopped.
@@ -3368,7 +3476,7 @@ const adminKept = {};
 function adminTable(key, heads, rows, { order, none, filters, top = "" }) {
   adminTables[key] = { rows, order, none };
   const kept = (adminKept[key] || {}).filters || {};
-  return '<div class="admin-table" data-table="' + key + '"><div class="table-filters">' + filters.filter(([, , pairs]) => pairs.length > 1).map(([k, label, pairs]) =>
+  return '<div class="admin-table' + (key === "waiting" ? " waiting" : "") + '" data-table="' + key + '"><div class="table-filters">' + filters.filter(([, , pairs]) => pairs.length > 1).map(([k, label, pairs]) =>
     '<label class="field"><span>' + label + '</span><select data-filter="' + k + '"><option value="">All</option>' + options(pairs, kept[k]) + "</select></label>").join("") + top + "</div>" +
     "<table><thead><tr>" + heads.map((h) => '<th scope="col">' + h + "</th>").join("") + '<th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>' +
     rows.map((x) => "<tr>" + x.cells.map((c, i) => { const [html, by] = [].concat(c); const tag = i ? "td" : 'th scope="row"';
@@ -3395,6 +3503,8 @@ function bindAdminTables() {
       apply();
       f.addEventListener("change", () => { kept.filters[k] = f.value; apply(); table.draw(); });
     }
+    // Which rows are left by the search and the filters, on every page of the table.
+    adminTables[box.dataset.table].shown = () => table.rows({ search: "applied" }).indexes().toArray();
     const pages = () => { $(".dt-paging", box).hidden = table.page.info().pages < 2; };
     table.on("draw", () => { pages(); kept.search = table.search(); kept.order = table.order(); kept.page = table.page(); });
     table.draw(false);
@@ -3402,7 +3512,7 @@ function bindAdminTables() {
 }
 
 // One tab to an address, such as /admin/schools, so an email opens the right one and a reload stays there.
-// The pages of Admin under the face. Bookings, Messages and Reports are pictures beside it.
+// The pages of Admin under the face. The waitlist, Bookings, Messages and Reports are pictures beside it.
 const ADMIN_MENU = [["/admin", "Overview"], ["/admin/parents", "Parents"], ["/admin/sitters", "Sitters"], ["/admin/schools", "Schools"]];
 const inAdmin = (path) => path === "/admin" || path.startsWith("/admin/");
 /** Asks as an admin, and keeps how much waits for one, which the links show. */
@@ -3790,6 +3900,59 @@ async function adminSitterView(id, qs = "") {
   };
 }
 
+/** Who asked to join, to let in one at a time or everyone the search leaves. Whoever was let in stays here until they sign in. */
+async function adminWaitingPage() {
+  const { people } = await asAdmin("admin_list");
+  // A few at a time, since each is an email.
+  const letIn = async (emails) => {
+    try {
+      for (let i = 0; i < emails.length; i += 10) await api("admin_let_in", { emails: emails.slice(i, i + 10) });
+      toast(emails.length > 1 ? plural(emails.length, "email", "emails") + " sent" : "Email sent");
+    } catch (x) { if (!(x instanceof Halt)) toast(x.message); }
+    render();
+  };
+  return tablePage("Waitlist", adminTable("waiting", ["Name", "Email", "School", "Asked", "Status"], people.map((x, i) => ({
+    cells: [esc(x.name), esc(x.email), esc(x.school), adminWhen(x.at), [x.approved_at ? "Approved " + esc(fmtStamp(x.approved_at)) : "Waiting", x.approved_at || ""]],
+    does: adminButton(x.approved_at ? "Email again" : "Approve", x.name, 'data-let-in="' + i + '"') + adminButton("Remove", x.name, 'data-drop-asker="' + i + '"'), is: { state: x.approved_at ? "approved" : "waiting" } })),
+  { top: people.some((x) => !x.approved_at) ? '<button type="button" class="btn" id="let-all">Approve all</button>' : "", order: [[4, "asc"], [3, "asc"]], none: "Nobody is waiting.", filters: [["state", "Status", [["waiting", "Waiting"], ["approved", "Approved"]]]] }),
+  () => {
+    for (const b of $$("[data-let-in]")) b.addEventListener("click", () => letIn([people[b.dataset.letIn].email]));
+    for (const b of $$("[data-drop-asker]")) b.addEventListener("click", async () => {
+      const x = people[b.dataset.dropAsker];
+      if (!(await confirmFirst("Remove " + x.name + "?", "They get no email, and can ask again.", "Remove"))) return;
+      try { await api("admin_drop_asker", { email: x.email }); toast("Removed"); } catch (e) { if (!(e instanceof Halt)) toast(e.message); }
+      render();
+    });
+    if ($("#let-all")) $("#let-all").addEventListener("click", async () => {
+      const some = (adminTables.waiting.shown ? adminTables.waiting.shown().map((i) => people[i]) : people).filter((x) => !x.approved_at);
+      if (!some.length) return toast("Nobody in this list is waiting.");
+      if (await confirmFirst("Approve " + plural(some.length, "person", "people") + "?", "Everyone waiting in this list gets an email that they can join. Search first to approve only one school.", "Approve")) letIn(some.map((x) => x.email));
+    });
+  });
+}
+
+/** A school's link, to make, copy, replace or turn off. */
+function schoolLinkDialog(x) {
+  const set = async (on) => { x.link = (await api("admin_school_link", { id: x.id, on })).token; render(); };
+  if (!x.link) return dialog({ title: "Make a link for " + x.name + "?", body: "<p>Anyone who has it can join without waiting.</p>", submit: "Make a link", work: async () => { await set(true); schoolLinkDialog(x); } });
+  const d = dialog({
+    title: "Link for " + x.name,
+    body: '<p class="sub">Anyone who has it can join without waiting.</p>' + field("Link", '<input type="text" readonly id="link" value="' + esc(location.origin + "/join/" + x.link) + '">') +
+      '<p><button type="button" class="linkish" id="link-new">Replace it</button>' + DOT + '<button type="button" class="linkish" id="link-off">Turn it off</button></p>',
+    submit: "Copy link",
+    work: async () => { try { await navigator.clipboard.writeText($("#link", d).value); } catch { $("#link", d).select(); throw new Error("Copy the link from the field."); } toast("Link copied"); },
+  });
+  $("#link", d).addEventListener("focus", (e) => e.target.select());
+  const asks = (id, title, label, on, done) => $(id, d).addEventListener("click", async () => {
+    d.close();
+    if (!(await confirmFirst(title, "The link you shared stops working. Whoever joined with it stays.", label))) return;
+    try { await set(on); toast(done); if (on) schoolLinkDialog(x); } catch (e) { if (!(e instanceof Halt)) toast(e.message); }
+  });
+  asks("#link-new", "Replace this link?", "Replace", true, "Link replaced");
+  asks("#link-off", "Turn off this link?", "Turn off", false, "Link turned off");
+  return d;
+}
+
 async function adminSchoolsPage() {
   const { schools } = await asAdmin("admin_schools");
   const act = async (action, body, done) => {
@@ -3799,10 +3962,11 @@ async function adminSchoolsPage() {
   const uniq = (list) => [...new Set(list.filter(Boolean))].sort().map((x) => [x, x]);
   return tablePage("Schools", adminTable("schools", ["Name", "Type", "City", "State", "ZIP code", "Families", "Added by", "Added"], schools.map((x) => ({
     cells: [esc(x.name), WHAT[x.kind], esc(x.city), esc(x.state), esc(x.zip), esc(x.families), parentLink(x.by), adminWhen(x.at)],
-    does: adminButton("Edit", x.name, 'data-edit-school="' + esc(x.id) + '"') + adminButton("Merge", x.name, 'data-merge-school="' + esc(x.id) + '"') + adminButton("Remove", x.name, 'data-remove-school="' + esc(x.id) + '"'), is: { state: x.state, kind: x.kind } })),
+    does: adminButton(x.link ? "Link" : "Make link", x.name, 'data-link-school="' + esc(x.id) + '"') + adminButton("Edit", x.name, 'data-edit-school="' + esc(x.id) + '"') + adminButton("Merge", x.name, 'data-merge-school="' + esc(x.id) + '"') + adminButton("Remove", x.name, 'data-remove-school="' + esc(x.id) + '"'), is: { state: x.state, kind: x.kind } })),
   { top: '<button type="button" class="btn" id="new-school">Add a school or group</button>', order: [[7, "desc"], [0, "asc"]], none: "No schools yet.", filters: [["kind", "Type", Object.entries(WHAT)], ["state", "State", uniq(schools.map((x) => x.state))]] }),
   () => {
       const named = (id) => schools.find((y) => y.id === id);
+      for (const b of $$("[data-link-school]")) b.addEventListener("click", () => schoolLinkDialog(named(b.dataset.linkSchool)));
       for (const b of $$("[data-merge-school]")) b.addEventListener("click", () => {
         const from = named(b.dataset.mergeSchool);
         const others = schools.filter((y) => y.id !== from.id).sort((a, c) => (c.state === from.state) - (a.state === from.state) || a.name.localeCompare(c.name));
@@ -3886,9 +4050,9 @@ function drawNav() {
   document.body.classList.toggle("signed-in", signed);
   if (!signed) { nav.innerHTML = out ? '<a class="btn" href="/login">Log in</a>' : ""; return; }
   const at = (key) => (path === "/" + key || path.startsWith("/" + key + "/") ? ' aria-current="page"' : "");
-  // Admin is laid out as a parent's pages are: three pictures for what is opened most, with how much waits, and the rest under the face.
+  // Admin is laid out as a parent's pages are: pictures for what is opened most, with how much waits, and the rest under the face.
   const waits = S.waiting || {};
-  const tops = admin ? [["admin/bookings", "Bookings", "bookings", 0], ["admin/messages", "Messages", "messages", waits.messages], ["admin/reports", "Reports", "flag", waits.reports]]
+  const tops = admin ? [["admin/waiting", "Waitlist", "people", waits.joining], ["admin/bookings", "Bookings", "bookings", 0], ["admin/messages", "Messages", "messages", waits.messages], ["admin/reports", "Reports", "flag", waits.reports]]
     : [["bookings", "Bookings", "bookings", S.me.unread.bookings], ["messages", "Messages", "messages", S.me.unread.messages], ["notifications", "Notifications", "notifications", S.me.unread.notices]];
   const initial = (S.me.called || S.me.name || S.me.email || "?").trim().charAt(0).toUpperCase();
   nav.innerHTML = tops.map(([key, label, pic, n]) => '<a class="top-link" href="/' + key + '"' + at(key) + ' aria-label="' + label + (n ? ", " + n + (admin ? " waiting" : " new") : "") + '">' + icon(pic) +
@@ -3896,7 +4060,7 @@ function drawNav() {
     '<div class="menu"><button type="button" class="me" id="me" aria-expanded="false" aria-controls="me-list" aria-label="Your account">' + icon("menu") +
     '<span class="face" aria-hidden="true">' + esc(initial) + (BASE ? "" : '<img src="/auth/avatar?of=' + faceKey(S.me.login) + '" alt="" width="36" height="36">') + "</span></button>" +
     '<div class="menu-list" id="me-list" hidden><p class="menu-name">' + esc(S.me.called || S.me.name || S.me.email) + "</p>" +
-    (admin ? ADMIN_MENU.map(([href, label]) => '<a href="' + href + '"' + ((href === "/admin" ? path === href : path.startsWith(href)) ? ' aria-current="page"' : "") + ">" + label + "</a>").join("") : Object.entries({ "My students": [["/family"]], "My saved sitters": [["/saved"]], [PARENTS]: [["/parents"]], ...SECTIONS }).map(([name, pages]) => '<a href="' + pages[0][0] + '"' + (pages.some(([href]) => at(href.slice(1))) ? ' aria-current="page"' : "") + ">" + name + "</a>").join("")) + '<button type="button" id="out">' + (BASE ? "Leave the demo" : "Sign out") + "</button></div></div>";
+    (admin ? ADMIN_MENU.map(([href, label]) => '<a href="' + href + '"' + ((href === "/admin" ? path === href : path.startsWith(href)) ? ' aria-current="page"' : "") + ">" + label + "</a>").join("") : Object.entries({ "My students": [["/family"]], "My saved sitters": [["/saved"]], [PARENTS]: [["/parents"]], ...SECTIONS, Help: [["/help"]] }).map(([name, pages]) => '<a href="' + pages[0][0] + '"' + (pages.some(([href]) => at(href.slice(1))) ? ' aria-current="page"' : "") + ">" + name + "</a>").join("")) + '<button type="button" id="out">' + (BASE ? "Leave the demo" : "Sign out") + "</button></div></div>";
   const me = $("#me");
   me.addEventListener("click", () => {
     const open = me.getAttribute("aria-expanded") !== "true";
@@ -3937,7 +4101,7 @@ function show(view) {
 
 // Admin's pages are an admin's alone.
 const ADMIN_ROUTES = [[/^\/admin$/, adminHomePage], [new RegExp("^/admin/reports(?:/" + ID + "(?:/" + ID + ")?)?$"), adminReportsPage], [new RegExp("^/admin/messages(?:/" + ID + ")?$"), adminMessagesPage], [new RegExp("^/admin/parents(?:/" + ID + ")?$"), adminParentsPage],
-  [new RegExp("^/admin/bookings(?:/" + ID + ")?$"), adminBookingsPage], [new RegExp("^/admin/sitters(?:/" + ID + ")?$"), adminSittersPage], [/^\/admin\/schools$/, adminSchoolsPage],
+  [new RegExp("^/admin/bookings(?:/" + ID + ")?$"), adminBookingsPage], [new RegExp("^/admin/sitters(?:/" + ID + ")?$"), adminSittersPage], [/^\/admin\/schools$/, adminSchoolsPage], [/^\/admin\/waiting$/, adminWaitingPage],
   [/^\/admin\/people$/, () => go("/admin/parents", true)]].map(([re, page]) => [re, (...at) => (S.admin ? page(...at) : notFound())]);
 const ROUTES = [
   [/^\/sitters$/, sittersPage], [new RegExp("^/sitters/" + ID + "(?:/(refer))?$"), sitterPage], [/^\/s\/([0-9A-Za-z]{16})$/, openLinkPage],
@@ -3951,11 +4115,13 @@ const ROUTES = [
   [new RegExp("^/members/" + ID + "$"), (id) => memberPage(id)], ...ADMIN_ROUTES,
 ];
 
+const SCHOOL_LINK = /^\/join\/[0-9A-Za-z]{16}$/;
 // A half finished sign-in belongs to the page it was started on.
 let signinAt = "";
 async function render(firstLoad) {
   if (location.pathname !== signinAt) { S.signin = null; signinAt = location.pathname; }
   const mine = ++turn;
+  if (here() !== "/contact" && S.asking && S.asking.step === "sent") S.asking = null;
   const path = here();
   S.joining = path.startsWith("/welcome");
   drawNav();
@@ -3963,10 +4129,13 @@ async function render(firstLoad) {
   try {
     if (S.down) view = { title: "", html: '<p class="panel">' + esc(S.down) + "</p>" };
     else if (/^\/unsubscribe\/\w+$/.test(path)) view = unsubscribePage(path.slice(13), S.unsubscribed === path.slice(13));
+    else if (path === "/contact") view = contactPage();
+    else if (/^\/help(\/[a-z-]+)?$/.test(path)) view = helpPage(path.slice(6));
     else if (!S.me) {
       if (path === "/login") view = loginPage();
       else if (path === "/") view = homePage();
-      else if (path === "/join") view = await joinPage();
+      else if (path === "/join") view = joinPage();
+      else if (SCHOOL_LINK.test(path)) view = await schoolLinkPage(path.slice(6));
       else if (/^\/s\/[0-9A-Za-z]{16}$/.test(path)) view = await linkPage(path.slice(3));
       else if (!ROUTES.some(([re]) => re.test(path))) view = notFound();
       else {
@@ -3977,10 +4146,10 @@ async function render(firstLoad) {
       }
     } else if (S.me.agreed === false) view = partnerPage();
     else if (!S.me.welcomed && path !== "/welcome") {
-      if (!["/", "/login", "/join"].includes(path) && !path.startsWith("/welcome/")) keepAfter(path);
+      if (!["/", "/login", "/join"].includes(path) && !SCHOOL_LINK.test(path) && !path.startsWith("/welcome/")) keepAfter(path);
       return go("/welcome", true);
     }
-    else if (["/", "/login", "/join"].includes(path)) return go(S.admin ? "/admin" : "/sitters", true);
+    else if (["/", "/login", "/join"].includes(path) || SCHOOL_LINK.test(path)) return go(S.admin ? "/admin" : "/sitters", true);
     else {
       const hit = ROUTES.map(([re, fn]) => [path.match(re), fn]).find(([m]) => m);
       view = hit ? await hit[1](hit[0][1], hit[0][2]) : notFound();
@@ -3999,6 +4168,8 @@ async function render(firstLoad) {
 const moveTo = (to) => ({ to });
 function go(to, replace) {
   const path = BASE && !/^\/demo(\/|$)/.test(to) ? BASE + to : to;
+  // Going to Help opens the whole of it. The browser's Back returns to what was searched for.
+  if (to === "/help") S.helping = "";
   if (replace) history.replaceState(null, "", path); else history.pushState(null, "", path);
   return render();
 }
@@ -4025,7 +4196,7 @@ window.addEventListener("beforeunload", (e) => { if (unsaved()) e.preventDefault
 if (BASE) {
   const bar = document.createElement("div");
   bar.className = "demo-bar";
-  bar.innerHTML = '<p>You are viewing a demo site</p><a class="btn" href="/join">Join</a>';
+  bar.innerHTML = '<p>You are viewing a demo site</p><a class="btn" href="/join">Ask to join</a>';
   $(".top").before(bar);
   // A link opened in a new tab stays in the demo too.
   const keep = (e) => {

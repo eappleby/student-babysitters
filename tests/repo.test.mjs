@@ -8,9 +8,9 @@ import { makeWorld } from "./world.mjs";
 
 const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 const migrations = readdirSync(new URL("../supabase/migrations/", import.meta.url)).sort().map((f) => read("supabase/migrations/" + f)).join("\n");
-const functions = ["_auth.js", "_geo.js", "_gmail.js", "_mail.js", "_middleware.js", "_turnstile.js", "api/[[route]].js", "auth/[[route]].js", "tasks/daily.js", "tasks/lapse.js", "unsubscribe/[token].js"].map((f) => read("functions/" + f)).join("\n");
+const functions = ["_auth.js", "_geo.js", "_gmail.js", "_mail.js", "_middleware.js", "_turnstile.js", "api/[[route]].js", "auth/[[route]].js", "tasks/daily.js", "tasks/lapse.js", "unsubscribe/[token].js", "_help.js", "sitemap.xml.js"].map((f) => read("functions/" + f)).join("\n");
 const api = read("functions/api/[[route]].js");
-const pages = ["app.js", "demo.js", "index.html", "privacy.html", "terms.html"].map((f) => read("public/" + f)).join("\n");
+const pages = ["app.js", "help.js", "demo.js", "index.html", "privacy.html", "terms.html"].map((f) => read("public/" + f)).join("\n");
 /** The keys of the map that starts after this text. */
 const keysAfter = (text, start) => {
   const from = text.indexOf(start);

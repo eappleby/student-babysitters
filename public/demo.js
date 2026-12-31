@@ -94,7 +94,7 @@ const personOf = (a) => ({ id: a.id, name: nameOf(a), newcomer: false });
 const byId = (key) => Object.values(people).find((a) => a.id === key);
 
 let stopped = false;
-const me = { zip: "10000", new_year: false, role: "family", email: "alex@example.com", phone: ME.phone, start: null, mail_off: [], digest: ["daily"], initial_only: false, address: HOME, home: { street: "24 Cedar Lane", apt: "", city: "Fairview", state: "NY", zip: "10000" }, newcomer: false, located: true, welcomed: true, owner: true, agreed: true, with: "", partner: null, kids: [] };
+const me = { zip: "10000", new_year: false, asked_school: null, role: "family", email: "alex@example.com", phone: ME.phone, start: null, mail_off: [], digest: ["daily"], initial_only: false, address: HOME, home: { street: "24 Cedar Lane", apt: "", city: "Fairview", state: "NY", zip: "10000" }, newcomer: false, located: true, welcomed: true, owner: true, agreed: true, with: "", partner: null, kids: [] };
 const blocked = new Set();
 // The house info Alex keeps, and what other families do.
 let house = { contact: "Ruth next door, 555 555 0150", wifi: "Cedar Guest", wifi_password: "pancakes", health: "Sam is allergic to peanuts. The epinephrine pen is on top of the fridge.", routine: "Pasta at 6. Teeth, two books, lights out at 8.", other: "" };

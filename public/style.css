@@ -710,6 +710,10 @@ td .btn { padding: 0 14px; }
 @media (max-width: 349px) {
   .brand span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
+/* So do phones in Admin, which has four pictures beside it. */
+@media (max-width: 419px) {
+  .top:has(.top-link:nth-child(4)) .brand span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 
 /* Phones */
 @media (max-width: 759px) {
@@ -791,11 +795,52 @@ td .btn { padding: 0 14px; }
 .cards .choice-pic { height: 160px; border-radius: 20px; }
 .cards h3 { margin-top: 16px; font-size: 1.125rem; }
 .cards p { margin-top: 4px; }
+/* Help and Contact us. The band is as wide as the window, without making the page wider. */
+.band { margin-top: -32px; padding: 64px 0 72px; background: var(--wash); box-shadow: 0 0 0 100vmax var(--wash); clip-path: inset(0 -100vmax); }
+.band h1 { margin-bottom: 28px; font-size: 2.5rem; text-align: center; }
+.band form { display: flex; gap: 12px; max-width: 920px; margin: 0 auto; }
+.band .btn { min-height: 60px; padding: 0 28px; }
+.band.slim { padding: 28px 0; }
+.band.slim form { max-width: none; }
+.band.slim .btn { min-height: 48px; }
+.big-find { position: relative; display: block; flex: 1; min-width: 0; }
+.big-find .icon { position: absolute; left: 20px; top: 50%; transform: translateY(-50%); pointer-events: none; }
+.big-find input { width: 100%; height: 60px; padding: 10px 16px 10px 56px; border: 1px solid var(--edge); border-radius: 12px; background: #fff; font-size: 1.125rem; appearance: none; }
+.slim .big-find input { height: 48px; font-size: 1rem; }
+.sides { display: grid; gap: 40px; }
+.sides h2 { margin-bottom: 16px; font-size: 1.625rem; text-align: center; }
+.sides h2 a { color: inherit; text-decoration: none; }
+.sides h2 a:hover { text-decoration: underline; }
+.side { overflow: hidden; border: 1px solid var(--line); border-radius: 20px; }
+.side img { display: block; width: 100%; height: auto; aspect-ratio: 2; object-fit: cover; }
+.side > div { padding: 16px 28px 12px; }
+.ask-list { list-style: disc; padding-left: 20px; }
+.ask-list a { display: flex; align-items: center; min-height: 48px; color: inherit; text-decoration: none; }
+.ask-list a:hover { text-decoration: underline; }
+.view-more { display: inline-flex; align-items: center; gap: 4px; min-height: 48px; font-weight: 700; }
+.to-help { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; margin-bottom: 8px; font-weight: 600; }
+.others { margin-top: 56px; padding-top: 32px; border-top: 1px solid var(--line); }
+.others h2, #found h2 { margin-bottom: 8px; font-size: 1.25rem; }
+#found:focus { outline: none; }
+.answer { margin-top: 16px; max-width: 68ch; font-size: 1.125rem; line-height: 1.6; }
+.help h2 + .asked { margin-top: 12px; }
+.help .prose.boxed { padding: 14px 20px; overflow-wrap: anywhere; }
+@media (min-width: 760px) {
+  .sides { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 759px) {
+  .band { margin-top: -20px; padding: 40px 0 44px; }
+  .band h1 { font-size: 1.875rem; }
+  .band:not(.slim) form { flex-direction: column; }
+  .band .big-find { flex: none; }
+  .band.slim .big-find { flex: 1; }
+}
 .asked details { border-top: 1px solid var(--line); }
 .asked details:last-child { border-bottom: 1px solid var(--line); }
 .asked summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; font-weight: 600; cursor: pointer; list-style: none; }
 .asked summary::-webkit-details-marker { display: none; }
 .asked details[open] .icon path { d: path("M6 12h12"); }
+.asked p a { font-weight: 600; }
 .asked p { padding: 0 40px 20px 0; max-width: 75ch; }
 .hero-card > .ava { width: 88px; margin-bottom: 20px; }
 /* A referral someone was asked for, over their messages */
@@ -855,6 +900,13 @@ td .btn { padding: 0 14px; }
 .admin-table tbody th { font-size: 1rem; color: var(--ink); }
 .admin-table td .actions { flex-wrap: nowrap; justify-content: flex-end; margin: 0; }
 .admin-table td .btn { white-space: nowrap; }
+/* On a phone each person on the waitlist is a block, so Approve is never off to the side. */
+@media (max-width: 759px) {
+  .waiting thead { display: none; }
+  .waiting tr { display: block; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .waiting tbody th, .waiting td { display: block; padding: 0; border: 0; overflow-wrap: anywhere; }
+  .waiting td .actions { justify-content: flex-start; margin-top: 8px; }
+}
 .admin-table th.dt-orderable-asc, .admin-table th.dt-orderable-desc { cursor: pointer; }
 .dt-column-header { display: flex; align-items: center; gap: 6px; }
 .dt-column-order { display: inline-block; width: 8px; height: 12px; flex: none; color: var(--ink-2); }
