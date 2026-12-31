@@ -976,7 +976,7 @@ function helpPage(id) {
   if (!page) return notFound();
   const text = id ? "" : S.helping;
   const found = text ? HELP.find(text) : [];
-  const answers = () => '<section id="found" tabindex="-1">' + (found.length ? "<h2>" + (found.length > 1 ? "These may answer it" : "This may answer it") + "</h2>" + HELP.listOf(found) + '<p class="block">Not what you were looking for? <button type="button" class="linkish" id="ask-us">Ask us</button></p>'
+  const answers = () => '<section id="found" tabindex="-1" aria-label="Answers">' + (found.length ? HELP.listOf(found) + '<p class="block">Not what you were looking for? <button type="button" class="linkish" id="ask-us">Ask us</button></p>'
     : "<h2>We could not find an answer to that</h2><p>Send us your question and we will reply by email.</p>" + '<div class="actions block-s"><button type="button" class="btn primary" id="ask-us">Ask us</button></div>') + "</section>";
   return {
     title: page.title,
@@ -2243,7 +2243,7 @@ function goingDialog(r, who, decide) {
   d.className = "dlg";
   d.setAttribute("aria-labelledby", "dlg-title");
   d.innerHTML = '<div class="dlg-in"><div class="dlg-top"><h2 id="dlg-title">Will you go along?</h2><button type="button" class="find" data-close aria-label="Close">' + icon("close") + "</button></div>" +
-    '<p class="sub">You do not know ' + esc(who) + " yet, so you may want to be there the first time. " + esc(who) + ' will see your answer.</p><div class="two-ways"><button type="button" class="btn" data-going="1">I will go along</button><button type="button" class="btn" data-going="">' + esc(capital(r.sitter)) + " can go without me</button></div></div>";
+    '<p class="sub">We recommend it, since this is ' + esc(r.sitter) + "'s first time babysitting for " + esc(who) + ". " + esc(who) + ' knows you might come, and we\'ll pass on your answer.</p><div class="two-ways"><button type="button" class="btn" data-going="1">I will go along</button><button type="button" class="btn" data-going="">' + esc(capital(r.sitter)) + " can go without me</button></div></div>";
   document.body.append(d);
   d.addEventListener("close", () => d.remove());
   $("[data-close]", d).addEventListener("click", () => d.close());

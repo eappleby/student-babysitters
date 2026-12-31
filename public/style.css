@@ -305,6 +305,11 @@ form .actions { margin-top: 20px; }
 
 /* The sitters someone has hired */
 .hire { display: flex; align-items: center; gap: 14px; color: var(--ink); text-decoration: none; }
+/* All of the row opens it, and not its words alone. Anything else in the row to press stays over that. */
+li:has(> a.hire) { position: relative; }
+li > a.hire::after { content: ""; position: absolute; inset: 0; }
+li > a.hire ~ a, li > a.hire ~ button, li > a.hire ~ * :is(a, button) { position: relative; z-index: 1; }
+li:has(> a.hire):hover > .hire strong { text-decoration: underline; }
 .hire strong, .hire span span { display: block; }
 .hire span span { color: var(--ink-2); font-weight: 400; }
 .hire .word { display: inline; font-weight: 600; }
