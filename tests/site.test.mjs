@@ -811,8 +811,8 @@ test("a group is shown only to the families in it, and is never a kid's school",
 test("asking to join puts someone on the list, and never says who is a member or invited", async () => {
   const w = await makeWorld();
   const b = w.browser();
-  const ask = (body) => b.post("/auth/join", { name: "Nina New", email: "x@example.com", school: "PS 107, Brooklyn", ...body });
-  for (const bad of [{ name: "" }, { email: "x" }, { school: " " }, { name: "Student Babysitters" }, { name: "call 555 123 4567" }, { school: "see www.spam.com" }]) assert.equal((await ask(bad)).status, 400, JSON.stringify(bad));
+  const ask = (body) => b.post("/auth/join", { name: "Nina New", email: "x@example.com", zip: "11215", wants: "family", agree: true, ...body });
+  for (const bad of [{ name: "" }, { email: "x" }, { zip: " " }, { zip: "1121" }, { zip: "00000" }, { wants: "" }, { wants: "x" }, { agree: false }, { name: "Student Babysitters" }, { name: "call 555 123 4567" }]) assert.equal((await ask(bad)).status, 400, JSON.stringify(bad));
   assert.equal((await ask({ website: "http://spam" })).status, 200);
   assert.equal(w.outbox.length, 0, "a script gets nothing");
   const said = await ask();
@@ -841,12 +841,12 @@ test("asking to join puts someone on the list, and never says who is a member or
 test("the admin lets people in, and their sign-up has what they wrote", async () => {
   const w = await makeWorld();
   const b = w.browser();
-  for (const [name, email, school] of [["Nina New", "nina@example.com", "Maple Street School, Brooklyn"], ["Omar Old", "omar@example.com", "Lakeside"], ["Pia Past", "pia@example.com", "Lakeside"]]) assert.equal((await b.post("/auth/join", { name, email, school })).status, 200);
+  for (const [name, email, zip, wants] of [["Nina New", "nina@example.com", "11215", "both"], ["Omar Old", "omar@example.com", "14201", "family"], ["Pia Past", "pia@example.com", "14201", "sitter"]]) assert.equal((await b.post("/auth/join", { name, email, zip, wants, agree: true })).status, 200);
   const admin = await signedIn(w, ADMIN_EMAIL);
   const dana = await signedIn(w, "dana@example.com");
   for (const action of ["admin_list", "admin_let_in", "admin_drop_asker", "admin_school_link"]) assert.equal((await dana.api(action, { emails: ["nina@example.com"] })).status, 404, "the admin alone");
   const list = (await admin.api("admin_list")).data;
-  assert.deepEqual([list.waiting.joining, list.people.map((p) => p.name)], [3, ["Nina New", "Omar Old", "Pia Past"]]);
+  assert.deepEqual([list.waiting.joining, list.people.map((p) => [p.name, p.zip, p.wants])], [3, [["Nina New", "11215", "both"], ["Omar Old", "14201", "family"], ["Pia Past", "14201", "sitter"]]]);
   assert.equal((await w.one("select sbs_digest(now()) d")).d.open.joining, 3);
   w.outbox.length = 0;
   assert.equal((await admin.api("admin_let_in", { emails: [] })).status, 404);
@@ -859,18 +859,17 @@ test("the admin lets people in, and their sign-up has what they wrote", async ()
   assert.equal((await admin.api("admin_drop_asker", { email: "pia@example.com" })).status, 404);
   const nina = await signedIn(w, "nina@example.com");
   const { me } = (await nina.get("/auth/me")).data;
-  assert.deepEqual([me.name, me.asked_school, me.schools, me.newcomer, me.welcomed], ["Nina New", "Maple Street School, Brooklyn", [], true, false]);
-  assert.equal((await nina.api("schools", { find: me.asked_school })).data.schools[0].name, "Maple Street School");
+  assert.deepEqual([me.name, me.zip, me.role, me.located, me.schools, me.newcomer, me.welcomed], ["Nina New", "11215", "sitter", false, [], true, false]);
   assert.deepEqual((await admin.api("admin_list")).data.people.map((p) => p.name), ["Omar Old"], "until they sign in");
   // Two weeks on Omar's spot is gone.
   await w.db.exec("update join_requests set approved_at = now() - interval '15 days'");
   w.outbox.length = 0;
   await b.post("/auth/start", { email: "omar@example.com" });
   assert.equal(w.outbox.length, 0);
-  await b.post("/auth/join", { name: "Omar Old", email: "omar@example.com", school: "Lakeside" });
+  await b.post("/auth/join", { name: "Omar Old", email: "omar@example.com", zip: "14201", wants: "family", agree: true });
   assert.deepEqual([w.outbox.map((m) => m.to), (await admin.api("admin_list")).data.waiting.joining], [[ADMIN_EMAIL], 1]);
   // One who does not ask again goes to the end of the list by himself, with no sign-in, and may be let in once more.
-  await b.post("/auth/join", { name: "Wanda Waits", email: "wanda@example.com", school: "Lakeside" });
+  await b.post("/auth/join", { name: "Wanda Waits", email: "wanda@example.com", zip: "14201", wants: "family", agree: true });
   await admin.api("admin_let_in", { emails: ["omar@example.com"] });
   await b.post("/auth/start", { email: "omar@example.com" });
   assert.ok(w.users.has("omar@example.com"));
@@ -930,11 +929,11 @@ test("a school's link lets people in with that school, until it is replaced or t
   const card = async (token) => (await v.get("/auth/school?token=" + token)).data;
   assert.deepEqual([await card(first), await card("0000000000000000"), await card("no")], [{ school: { name: "Maple Street School" } }, { school: null }, { school: null }]);
   // Someone waiting skips the list, and keeps the name they gave.
-  await v.post("/auth/join", { name: "Nina New", email: "nina@example.com", school: "Maple" });
+  await v.post("/auth/join", { name: "Nina New", email: "nina@example.com", zip: "11215", wants: "both", agree: true });
   await v.post("/auth/start", { email: "nina@example.com", link: first });
   await v.post("/auth/verify", { email: "nina@example.com", code: w.otps.get("nina@example.com").code });
   const { me } = (await v.get("/auth/me")).data;
-  assert.deepEqual([me.name, me.schools.map((s) => s.name), me.asked_school, me.newcomer], ["Nina New", ["Maple Street School"], null, true]);
+  assert.deepEqual([me.name, me.schools.map((s) => s.name), me.newcomer], ["Nina New", ["Maple Street School"], true]);
   // A member who opens it has nothing changed.
   await w.browser().post("/auth/start", { email: "priya@example.com", link: first });
   assert.equal((await w.one("select count(*)::int n from join_requests")).n, 0);
@@ -1682,7 +1681,7 @@ test("Join and Log in take a Turnstile token made for that form, once", async ()
   Object.assign(w.env, { TURNSTILE_SITE_KEY: "site", TURNSTILE_SECRET_KEY: "secret" });
   assert.equal((await b.get("/auth/me")).data.turnstile, "site");
   const login = (bot) => b.post("/auth/start", { email: "dana@example.com", bot });
-  const joins = (bot) => b.post("/auth/join", { name: "Nina New", email: "new@example.com", school: "Maple", bot });
+  const joins = (bot) => b.post("/auth/join", { name: "Nina New", email: "new@example.com", zip: "11215", wants: "both", agree: true, bot });
   const log = console.error;
   console.error = () => {};
   for (const bad of [undefined, "", "robot", "person-join-1", 7]) assert.equal((await login(bad)).status, 400);
@@ -1733,7 +1732,7 @@ test("an address given and never used is deleted, and may be given again", async
   await w.db.exec("insert into join_requests (email, approved_at) values ('gone@example.com', now())");
   await v.post("/auth/start", { email: "gone@example.com" });
   // One who waits is kept for half a year.
-  for (const email of ["old@example.com", "waits@example.com"]) await v.post("/auth/join", { name: "Nina New", email, school: "Maple" });
+  for (const email of ["old@example.com", "waits@example.com"]) await v.post("/auth/join", { name: "Nina New", email, zip: "11215", wants: "both", agree: true });
   assert.ok(w.users.has("late@example.com") && w.users.has("gone@example.com"));
   // Eight days on, before the night's work, the link still sends an email.
   await w.db.exec("update link_visits set created_at = now() - interval '8 days' where email = 'late@example.com'; update join_requests set approved_at = now() - interval '15 days' where approved_at is not null; update join_requests set created_at = now() - interval '181 days' where email = 'old@example.com'; update join_requests set created_at = now() - interval '179 days' where email = 'waits@example.com'");
@@ -1742,7 +1741,7 @@ test("an address given and never used is deleted, and may be given again", async
   assert.equal(w.outbox.length, n + 1);
   await w.db.exec("update link_visits set created_at = now() - interval '8 days' where email = 'late@example.com'");
   // Someone else joining does not lose track of who has to go.
-  await v.post("/auth/join", { name: "Olga Other", email: "other@example.com", school: "Maple" });
+  await v.post("/auth/join", { name: "Olga Other", email: "other@example.com", zip: "11215", wants: "both", agree: true });
   // One that cannot be deleted is tried again.
   const quiet = console.error;
   console.error = () => {};

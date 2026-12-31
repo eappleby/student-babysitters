@@ -28,8 +28,8 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=
 const w = await makeWorld({ origin, live: !process.env.OFFLINE, initials: false });
 // Two groups to pick from, beside the sample schools.
 await w.db.exec("insert into schools (kind, name, city, state, zip, lat, lng) values ('sports', 'Prospect Soccer League', 'Brooklyn', 'NY', '11215', 40.66, -73.98), ('faith', 'Garfield Community Church', 'Brooklyn', 'NY', '11215', 40.67, -73.98)");
-// People waiting to be let in, two of them from one school.
-await w.db.exec("insert into join_requests (email, name, school, created_at) values ('nina@example.com', 'Nina Novak', 'Lakeside School, Buffalo', now() - interval '3 days'), ('omar@example.com', 'Omar Haddad', 'Harbor Hill School, Brooklyn', now() - interval '2 days'), ('pia@example.com', 'Pia Lund', 'Harbor Hill, Brooklyn', now() - interval '1 day')");
+// People waiting to be let in, two of them from one ZIP code.
+await w.db.exec("insert into join_requests (email, name, zip, wants, created_at) values ('nina@example.com', 'Nina Novak', '14201', 'both', now() - interval '3 days'), ('omar@example.com', 'Omar Haddad', '11215', 'family', now() - interval '2 days'), ('pia@example.com', 'Pia Lund', '11215', 'sitter', now() - interval '1 day')");
 // This key may be tried here, from the shell or from .env. Nothing else in that file is used.
 const vars = await readFile(path.join(ROOT, ".env"), "utf8").catch(() => "");
 for (const key of ["GEOAPIFY_KEY"]) {

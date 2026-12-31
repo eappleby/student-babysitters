@@ -670,11 +670,7 @@ const WHAT = { school: "School", faith: "Place of worship", sports: "Sports", ot
 function mySchoolField(box, zip, opts) {
   const only = opts.groups ? {} : { only: "school" };
   const near = (async () => {
-    const asked = S.me.asked_school || "";
-    const of = (text) => api("schools", { find: text, ...only }).then((r) => r.schools, () => []);
-    // The school they wrote when they asked to join comes first. The town they wrote after it may not be how the school has it.
-    const wrote = !asked ? [] : [await of(asked), asked.includes(",") ? await of(asked.split(",")[0]) : []].find((x) => x.length) || [];
-    const all = new Map(wrote.concat(S.me.schools).filter((x) => opts.groups || x.kind === "school").map((x) => [x.id, x]));
+    const all = new Map(S.me.schools.filter((x) => opts.groups || x.kind === "school").map((x) => [x.id, x]));
     if (zip) for (const x of (await api("schools", { near: zip, ...only }).catch(() => ({ schools: [] }))).schools) all.set(x.id, x);
     return [...all.values()];
   })();
@@ -1044,31 +1040,42 @@ function contactPage() {
 function homePage() {
   return {
     title: "",
-    html: hero('<h1>Book a babysitter, parent to parent</h1><p class="say">Students in 6th to 12th grade near you. Their parents answer every request.</p><a class="btn primary" href="/join">Ask to join</a><a class="btn" href="/demo">See a demo</a>') + homeMore(),
+    html: hero('<h1>Book a babysitter, parent to parent</h1><p class="say">Students in 6th to 12th grade near you. Their parents answer every request.</p><a class="btn primary" href="/join">Join the waitlist</a><a class="btn" href="/demo">See a demo</a>') + homeMore(),
   };
 }
 
 function logInPage() {
-  const card = signInCard("<h1>" + (S.signin ? "Check your email" : invited ? "Join" : "Log in") + "</h1>", { late: '<p class="sub">No email? You may not be able to join yet. <a href="/join">Ask to join</a></p>' });
+  const card = signInCard("<h1>" + (S.signin ? "Check your email" : invited ? "Join" : "Log in") + "</h1>", { late: '<p class="sub">No email? You may not be able to join yet. <a href="/join">Join the waitlist</a></p>' });
   return { title: "Log in", html: hero(card.html), bind: card.bind };
 }
 
+// What brings someone here, asked once: on the waitlist's page, or at sign-up for whoever did not come by it.
+const WANTS = [["family", "Find a babysitter"], ["sitter", "Help my student babysit"], ["both", "Both"]];
+
 /** Asks to join. Whoever may sign in already gets a link to, and the page says the same to everyone. */
 function joinPage() {
-  if (S.signin) return { title: "Ask to join", html: hero('<h1>You are on the list</h1><p class="say">We will email you when you can join.</p><p class="sub block-s">Already invited, or have an account? We just sent you a link to sign in.</p><a class="btn" href="/demo">See a demo</a>') };
-  const form = '<form id="start" novalidate><p>Joining is by invitation for now. We will email you when you can join.</p><div class="block-s">' +
+  const shown = (card) => hero(card, "join", "A student kneels on a playground, playing a hand game with a younger girl.");
+  if (S.signin) return { title: "Join the Waitlist", html: shown('<h1>You are on the list</h1><p class="say">We will email you when you can join.</p><p class="sub block-s">Already invited, or have an account? We just sent you a link to sign in.</p><a class="btn" href="/demo">See a demo</a>') };
+  const form = '<form id="start" novalidate>' +
     field("Your name", '<input type="text" name="name" maxlength="80" autocomplete="name" required>') +
     field("Email", '<input type="email" name="email" autocomplete="email" autocapitalize="none" spellcheck="false" required>') +
-    field("Your kids' school", '<input type="text" name="school" maxlength="120" autocomplete="off" required>', "Name and town") + "</div>" +
-    '<div class="trap" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>' + agree("asking to join") +
-    '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Ask to join</button></div></form>';
-  const card = signInCard("<h1>Ask to join</h1>", { form, action: "join",
+    field("ZIP code", '<input type="text" name="zip" inputmode="numeric" maxlength="5" autocomplete="postal-code" required>') + picks("I want to", "wants", WANTS, "") +
+    '<div class="trap" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>' +
+    '<label class="check"><input type="checkbox" name="agree"><span>I agree to <a href="/privacy" target="_blank">privacy policy<span class="sr">, opens in a new tab</span></a> &amp; <a href="/terms" target="_blank">terms<span class="sr">, opens in a new tab</span></a></span></label>' +
+    '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit" disabled>Request to join</button></div></form>';
+  const card = signInCard("<h1>Join the Waitlist</h1>", { form, action: "join",
     ask: (v) => {
       if (!v.name) throw new Error("Enter your name.");
-      if (!v.school) throw new Error("Enter your kids' school.");
+      if (!/^\d{5}$/.test(v.zip)) throw new Error("Enter your ZIP code.");
+      if (!v.wants) throw new Error("Choose what you want to do.");
       return ["/auth/join", v];
     } });
-  return { title: "Ask to join", html: hero(card.html), bind: card.bind };
+  return { title: "Join the Waitlist", html: shown(card.html), bind() {
+    card.bind();
+    // Nothing can be sent before the box is checked.
+    const { agree: box } = $("#start").elements;
+    box.addEventListener("change", () => { $("#start [type=submit]").disabled = !box.checked; });
+  } };
 }
 
 /** What a shared link is for, asked while signed out: the student's or the school's. */
@@ -2536,7 +2543,7 @@ function accountForm(welcome) {
   const asks = welcome && !me.role && !me.start;
   return {
     html: '<form id="account" novalidate>' + (welcome ? (me.start ? "" : '<p class="sub" id="step-of"></p>') + '<h1>About you</h1><p class="sub">Signed in as ' + esc(me.login || me.email) + '. <button type="button" class="linkish" id="not-me">Not you?</button></p>' : "") +
-      (asks ? picks("I am here because", "role", [["family", "I need a babysitter"], ["sitter", "My student babysits"]], "") : "") + (welcome ? '<div class="block-s">' : '<div class="split"><div>') +
+      (asks ? picks("I want to", "role", WANTS, "") : "") + (welcome ? '<div class="block-s">' : '<div class="split"><div>') +
       field("Your name", '<input type="text" name="name" maxlength="80" autocomplete="name" required value="' + esc(me.name) + '">') +
       field("Phone", '<input type="tel" name="phone" maxlength="30" autocomplete="tel" value="' + esc(me.phone) + '">') +
       (welcome ? "" : '<div class="field"><span>Email</span><p>' + esc(me.login) + "</p></div>") +
@@ -2560,10 +2567,10 @@ function accountForm(welcome) {
       };
       f.street.addEventListener("input", (e) => { if (e.detail === "taken") { spread(); f[f.zip.value ? "apt" : "zip"].focus(); } });
       f.street.addEventListener("change", spread);
-      for (const x of $$('#account input[name="role"]')) x.addEventListener("change", () => { role = x.value; });
+      for (const x of $$('#account input[name="role"]')) x.addEventListener("change", () => { role = x.value === "both" ? "sitter" : x.value; });
       if ($("#not-me")) $("#not-me").addEventListener("click", signOut);
       onSubmit($("#account"), async (v) => {
-        if (asks && !v.role) throw new Error("Choose what brings you here.");
+        if (asks && !v.role) throw new Error("Choose what you want to do.");
         if (!v.name) throw new Error("Enter your name.");
         const h = typed();
         const none = free && !h.street && !h.city;
@@ -3900,6 +3907,10 @@ async function adminSitterView(id, qs = "") {
   };
 }
 
+// What someone waiting wants, as a list. Whoever asked before this was a question has none.
+const WAITS_FOR = { family: "A babysitter", sitter: "Their student to babysit" };
+const wants = (x) => (x.wants === "both" ? Object.keys(WAITS_FOR) : [x.wants].filter(Boolean));
+
 /** Who asked to join, to let in one at a time or everyone the search leaves. Whoever was let in stays here until they sign in. */
 async function adminWaitingPage() {
   const { people } = await asAdmin("admin_list");
@@ -3911,10 +3922,10 @@ async function adminWaitingPage() {
     } catch (x) { if (!(x instanceof Halt)) toast(x.message); }
     render();
   };
-  return tablePage("Waitlist", adminTable("waiting", ["Name", "Email", "School", "Asked", "Status"], people.map((x, i) => ({
-    cells: [esc(x.name), esc(x.email), esc(x.school), adminWhen(x.at), [x.approved_at ? "Approved " + esc(fmtStamp(x.approved_at)) : "Waiting", x.approved_at || ""]],
-    does: adminButton(x.approved_at ? "Email again" : "Approve", x.name, 'data-let-in="' + i + '"') + adminButton("Remove", x.name, 'data-drop-asker="' + i + '"'), is: { state: x.approved_at ? "approved" : "waiting" } })),
-  { top: people.some((x) => !x.approved_at) ? '<button type="button" class="btn" id="let-all">Approve all</button>' : "", order: [[4, "asc"], [3, "asc"]], none: "Nobody is waiting.", filters: [["state", "Status", [["waiting", "Waiting"], ["approved", "Approved"]]]] }),
+  return tablePage("Waitlist", adminTable("waiting", ["Name", "Email", "ZIP code", "Wants", "Asked", "Status"], people.map((x, i) => ({
+    cells: [esc(x.name), esc(x.email), esc(x.zip || x.school), wants(x).map((k) => WAITS_FOR[k]).join("<br>"), adminWhen(x.at), [x.approved_at ? "Approved " + esc(fmtStamp(x.approved_at)) : "Waiting", x.approved_at || ""]],
+    does: adminButton(x.approved_at ? "Email again" : "Approve", x.name, 'data-let-in="' + i + '"') + adminButton("Remove", x.name, 'data-drop-asker="' + i + '"'), is: { state: x.approved_at ? "approved" : "waiting", wants: wants(x) } })),
+  { top: people.some((x) => !x.approved_at) ? '<button type="button" class="btn" id="let-all">Approve all</button>' : "", order: [[5, "asc"], [4, "asc"]], none: "Nobody is waiting.", filters: [["wants", "Wants", Object.entries(WAITS_FOR)], ["state", "Status", [["waiting", "Waiting"], ["approved", "Approved"]]]] }),
   () => {
     for (const b of $$("[data-let-in]")) b.addEventListener("click", () => letIn([people[b.dataset.letIn].email]));
     for (const b of $$("[data-drop-asker]")) b.addEventListener("click", async () => {
@@ -3926,7 +3937,7 @@ async function adminWaitingPage() {
     if ($("#let-all")) $("#let-all").addEventListener("click", async () => {
       const some = (adminTables.waiting.shown ? adminTables.waiting.shown().map((i) => people[i]) : people).filter((x) => !x.approved_at);
       if (!some.length) return toast("Nobody in this list is waiting.");
-      if (await confirmFirst("Approve " + plural(some.length, "person", "people") + "?", "Everyone waiting in this list gets an email that they can join. Search first to approve only one school.", "Approve")) letIn(some.map((x) => x.email));
+      if (await confirmFirst("Approve " + plural(some.length, "person", "people") + "?", "Everyone waiting in this list gets an email that they can join. Search first to approve only one ZIP code.", "Approve")) letIn(some.map((x) => x.email));
     });
   });
 }
@@ -4196,7 +4207,7 @@ window.addEventListener("beforeunload", (e) => { if (unsaved()) e.preventDefault
 if (BASE) {
   const bar = document.createElement("div");
   bar.className = "demo-bar";
-  bar.innerHTML = '<p>You are viewing a demo site</p><a class="btn" href="/join">Ask to join</a>';
+  bar.innerHTML = '<p>You are viewing a demo site</p><a class="btn" href="/join">Join the waitlist</a>';
   $(".top").before(bar);
   // A link opened in a new tab stays in the demo too.
   const keep = (e) => {

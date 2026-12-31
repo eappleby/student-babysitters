@@ -10,7 +10,7 @@
 //                        it never says which emails are here.
 //   GET  /auth/link      the first name and avatar behind a student's link.
 //   GET  /auth/school    the name of the school behind a school's link.
-//   POST /auth/join      { name, email, school }
+//   POST /auth/join      { name, email, zip, wants, agree }
 //                        asks to join. Someone who may sign in already gets
 //                        the sign-in email instead, and the same answer.
 //   POST /auth/verify    { email, code } typed, or { token_hash } from the
@@ -25,6 +25,7 @@
 
 import { authFetch, clearCookies, configured, forget, isSuperadmin, json, liveToken, readBody, rpc,
   sameOrigin, sessionCookies, whoIs } from "../_auth.js";
+import { zipPoint } from "../_geo.js";
 import { deliver, deliverAll, mailOn } from "../_mail.js";
 import { botCheckOn, isPerson } from "../_turnstile.js";
 
@@ -138,14 +139,17 @@ async function avatar(env, request) {
   }
 }
 
-const JOIN_SAY = { email: "Enter your email address.", name: "Enter your name.", site_name: "That name belongs to the site. Use your own.", school: "Enter your school's name.", busy: "Too many people asked today. Try again tomorrow." };
+const JOIN_SAY = { email: "Enter your email address.", name: "Enter your name.", site_name: "That name belongs to the site. Use your own.", zip: "That ZIP code was not found.", wants: "Choose what you want to do.", agree: "Agree to the privacy policy and terms first.", busy: "Too many people asked today. Try again tomorrow." };
 
 async function join(env, request, body, later) {
   // A field people never see. Only a script fills it in.
   if (String(body.website || "").trim()) return json({ ok: true });
   if (!mailOn(env)) return start(env, request, body, later);
   if (!(await isPerson(env, request, body.bot, "join"))) return json({ error: NOT_A_PERSON }, 400);
-  const r = await rpc(env, "sbs_join", { p: { name: body.name, email: body.email, school: body.school } });
+  if (body.agree !== true) return json({ error: JOIN_SAY.agree }, 400);
+  const zip = String(body.zip || "").trim();
+  if (!zipPoint(zip)) return json({ error: JOIN_SAY.zip }, 400);
+  const r = await rpc(env, "sbs_join", { p: { name: body.name, email: body.email, zip, wants: body.wants } });
   if (r.error || !r.data) return json({ error: "That could not be saved. Try again later." }, 503);
   if (!r.data.ok) return json({ error: JOIN_SAY[r.data.reason] || JOIN_SAY.email }, 400);
   if (r.data._mail) later(deliverAll(env, request, [r.data._mail]));

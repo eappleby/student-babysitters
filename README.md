@@ -37,7 +37,7 @@ sends. Nothing else needs to be installed. The data resets when it stops.
   addresses in `SUPERADMIN_EMAILS`. Reply to that email to answer. The questions are in `public/help.js`.
 * **Joining** is by invitation for now. A parent joins when a member invites
   them, by a student's link, by a link you share at a school, or by asking to
-  join with a name, an email and a school and being let in from the waitlist. Then a
+  join with a name, an email, a ZIP code and what they want and being let in from the waitlist. Then a
   page each for their name and home, their kids, the schools and groups
   families know them from, and the page of a kid who babysits, in one list.
 * **Names.** Members see each other's names, or Marcus C. for whoever chose
@@ -208,7 +208,8 @@ stock photo with a release, would be safer before launch.
 
 The two on Help are from Pexels, whose license allows commercial use without credit and does not allow a photo to suggest that
 the people in it endorse the site. `public/help-student.jpg` is by Olia Danilevich, https://www.pexels.com/photo/5088186/, and
-`public/help-parent.jpg` by Ketut Subiyanto, https://www.pexels.com/photo/4474035/. Both show children's faces, as the homepage does.
+`public/help-parent.jpg` by Ketut Subiyanto, https://www.pexels.com/photo/4474035/. `public/join.jpg`, on the waitlist's page, is by Antonius Ferret,
+https://www.pexels.com/photo/5275313/. All three show children's faces, as the homepage does.
 
 `public/lost.jpg`, on the not found page, is by Avi Werde on Unsplash,
 https://images.unsplash.com/photo-1566393996807-86e0a7b13315, under the

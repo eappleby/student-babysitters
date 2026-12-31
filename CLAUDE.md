@@ -262,9 +262,9 @@ Later that day:
 * Joining is by invitation for now (ADR 76). Someone new signs in when a member invited them,
   when they come by a student's link (`/s/<token>`) or a school's (`/join/<token>`), or once an admin
   lets them in from the waitlist. Whether they can is settled before anything but a name, an
-  email and a school is asked for. Never let someone fill in a profile and then tell them to
+  email, a ZIP code and what they want is asked for (ADR 78). Never let someone fill in a profile and then tell them to
   get an invitation, and never tell them to go and find one.
-* Ask to join in the hero puts them on the list (`sbs_join()`, `join_requests`). The page after it says the
+* Join the waitlist in the hero opens `/join`, which puts them on the list (`sbs_join()`, `join_requests`). The page after it says the
   same to everyone, since saying who is a member or invited would give them away. Someone who may
   sign in already is sent the sign-in email instead of being listed.
 * A spot is saved for 14 days. `sbs_daily()` then puts whoever did not sign in at the end of the waitlist, where they
@@ -305,7 +305,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 77.
+See ADR 8 to ADR 78.
 
 ## Architecture
 
@@ -741,7 +741,8 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   `tests/demo.test.mjs` fails until they match. Its people, schools and town
   are invented and its phone numbers start 555. Keep them so. What would
   reach a real person is refused there, not pretended. See ADR 19.
-* `agree()` is the line over the button on Ask to join and Welcome that says the
+* `/join` has a box to check before its button works, and the server refuses a request without it.
+* `agree()` is the line over the button on Welcome that says the
   reader is 18 or older and accepts both. Every new account passes Welcome.
   Which version someone accepted is not recorded.
 * The typeface's zero has a slash through it. That is the typeface, not a

@@ -107,13 +107,16 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await open("/");
   // Asking to join, and what is said after to anyone.
   await page.click(".hero-card a[href='/join']");
-  await page.waitForSelector("input[name=school]");
+  await page.waitForSelector("input[name=wants]");
   await page.fill("input[name=name]", "Ada " + size);
   await page.fill("input[name=email]", "ada." + size + "@example.com");
+  if (await page.isEnabled("#start button[type=submit]")) problems.push(size + ": asking to join works before agreeing to the terms");
+  await page.check("input[name=agree]");
   await page.click("#start button[type=submit]");
-  await page.waitForSelector("#start .error >> text=Enter your kids' school.");
+  await page.waitForSelector("#start .error >> text=Enter your ZIP code.");
   await check("ask-to-join");
-  await page.fill("input[name=school]", "Lakeside School, Buffalo");
+  await page.fill("input[name=zip]", "14201");
+  await page.check('input[name=wants][value="both"]');
   await page.click("#start button[type=submit]");
   await page.waitForSelector("h1 >> text=You are on the list");
   await check("on-the-list");
@@ -199,12 +202,14 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   // Someone new asks to join from the homepage, and is let in. The email they get has their address in its link.
   await open("/");
   await page.click(".hero-card .btn");
-  await page.waitForSelector("#start input[name=school]");
+  await page.waitForSelector("#start input[name=wants]");
   const codeFor = async (email) => (await (await context.request.get(site + "/dev")).text()).split("<li>").filter((x) => x.includes(email)).map((x) => (x.match(/Code (\d+)/) || [])[1]).filter(Boolean).pop();
   const newcomer = size + "-new@example.com";
   await page.fill("#start input[name=name]", "Nina New");
   await page.fill("#start input[name=email]", newcomer);
-  await page.fill("#start input[name=school]", "Lakeside, Upstate");
+  await page.fill("#start input[name=zip]", "14201");
+  await page.check('#start input[name=wants][value="sitter"]');
+  await page.check("#start input[name=agree]");
   await page.click("#start button[type=submit]");
   await page.waitForSelector("h1 >> text=You are on the list");
   const desk = await browser.newContext();
@@ -224,7 +229,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.waitForSelector("#account");
   await check("welcome-sitter");
   if (await page.inputValue("#account input[name=name]") !== "Nina New") problems.push(size + ": the name given when asking to join was asked for again");
-  await page.check('#account input[value="sitter"]');
+  if (await page.inputValue("#account input[name=zip]") !== "14201" || await page.$("#account input[name=role]")) problems.push(size + ": what was given when asking to join was asked for again");
   await page.fill("#account input[name=street]", "412 7t");
   await page.waitForSelector("#home [role=option]");
   await check("welcome-address");
@@ -236,7 +241,6 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await check("welcome-kids");
   await page.click("#kid-school [name=school]");
   await page.waitForSelector("#kid-school [role=option]");
-  if (!(await page.innerText("#kid-school [role=option] >> nth=0")).includes("Lakeside")) problems.push(size + ": the school written when asking to join is not offered first");
   await check("welcome-schools-near");
   await page.fill("#kid-school [name=school]", "Lakeside");
   await page.waitForSelector("#kid-school [role=option] >> text=Lakeside");

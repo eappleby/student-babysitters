@@ -187,6 +187,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 40px; backgr
 .people > li.kid-on { display: block; padding: 16px 0; }
 form .actions { margin-top: 20px; }
 .trap { position: absolute; left: -9999px; }
+.trap + .check { margin-top: 20px; }
 
 /* Avatars: a face on a plain color. The colors are the only bright things on the site. */
 .ava { display: block; aspect-ratio: 1; border-radius: 20px; }

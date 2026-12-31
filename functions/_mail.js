@@ -139,7 +139,7 @@ function write(env, site, m) {
       return { ...mail("Question from " + subjectFrom, [[["From", m.from_id ? who(site, { id: m.from_id, name: m.from }) : from], ["Email", esc(m.email)], ["About", TOPICS[m.topic] || TOPICS.other]], esc(m.text).replace(/\n/g, "<br>")], "Open Admin", "/admin"), replyTo: String(m.email || "") };
     // Someone who asked to join, told to the admins.
     case "join":
-      return mail(subjectFrom + " asked to join", [[["Name", from], ["Email", name(m.email, 320)], ["School", name(m.school, 120)]]], "Open the waitlist", "/admin/waiting");
+      return mail(subjectFrom + " asked to join", [[["Name", from], ["Email", name(m.email, 320)], ["ZIP code", name(m.zip, 5)], ["Wants", { family: "A babysitter", sitter: "Their student to babysit", both: "A babysitter, and their student to babysit" }[m.wants]]]], "Open the waitlist", "/admin/waiting");
     case "partner":
       return mail(subjectFrom + " added you on Student Babysitters", ["You are the second parent on their family's account, so you can find sitters and answer messages together.", "Sign in within 14 days."], "Sign in", "/login" + fill(m));
     case "signin":

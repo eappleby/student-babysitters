@@ -2,7 +2,7 @@
 
 Date: 2026-12-29
 
-Status: accepted by Evan. Changes who may join in ADR 53 and 55. What a family sees of another stays as in ADR 55 to 57.
+Status: accepted by Evan. ADR 78 asks for a ZIP code and what someone wants, in place of a school. Changes who may join in ADR 53 and 55. What a family sees of another stays as in ADR 55 to 57.
 
 ## Context
 
