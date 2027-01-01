@@ -254,6 +254,18 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click("#kid-school [role=option] >> text=Homeschool");
   await page.selectOption(".kid-form [name=grade]", "8");
   if (await page.isDisabled('.kid-form [value="babysits"]')) problems.push(size + ": a homeschooled 8th grader may not babysit");
+  // What was chosen in place of a school or a grade is there again when the kid is changed.
+  await page.fill(".kid-form input[name=name]", "Lou");
+  await page.selectOption(".kid-form [name=month]", "03");
+  await page.selectOption(".kid-form [name=year]", "2013");
+  await page.selectOption(".kid-form [name=grade]", "unsaid");
+  await page.check('.kid-form [value="neither"]');
+  await page.click("#next");
+  await page.waitForURL("**/welcome/groups");
+  await page.click('.steps [data-to="/welcome/kids"]');
+  await page.click("[data-kid]");
+  await page.waitForSelector(".kid-form");
+  if (!(await page.inputValue("#kid-school [name=school]")).startsWith("Homeschool") || await page.inputValue(".kid-form [name=grade]") !== "unsaid") problems.push(size + ": homeschool and a grade not said are forgotten");
   await page.fill("#kid-school [name=school]", "Lakeside");
   await page.waitForSelector("#kid-school [role=option] >> text=Lakeside");
   await page.fill("#kid-school [name=school]", size + " Academy");
@@ -326,11 +338,12 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click("[data-kid] >> nth=0");
   await page.waitForSelector(".kid-form");
   await page.check('.kid-form [value="neither"]');
-  await page.click(".kid-form button[type=submit]");
-  await page.waitForSelector(".kid-form", { state: "detached" });
+  if (await page.$(".kid-form button[type=submit], #kid-stop")) problems.push(size + ": a kid being changed while signing up has buttons besides the step's own");
+  await check("welcome-edit-kid");
+  // Going to the other one saves it.
+  await page.click("[data-kid] >> nth=0");
   await page.waitForSelector('.steps [data-to^="/welcome/student"]', { state: "detached" });
-  await page.click("[data-kid] >> nth=1");
-  await page.waitForSelector(".kid-form");
+  await page.waitForFunction(() => document.querySelector(".kid-form [name=name]")?.value === "Bea");
   await page.selectOption(".kid-form [name=grade]", "6");
   await page.check('.kid-form [value="babysits"]');
   await page.click("#next");

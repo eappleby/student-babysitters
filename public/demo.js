@@ -102,7 +102,7 @@ const monthsOld = (k, day) => (Number(day.slice(0, 4)) - Number(k.born.slice(0, 
 const groupOf = (k, day) => { const m = monthsOld(k, day); return m < 12 ? "infant" : m < 36 ? "toddler" : m < 60 ? "preschool" : m < 96 ? "school" : "older"; };
 const bornAgo = (months) => { const d = new Date(); return ymd(new Date(d.getFullYear(), d.getMonth() - months, 1)).slice(0, 7); };
 const goes = (s) => ({ id: s.id, name: s.name, city: s.city, kind: s.kind });
-me.kids.push({ id: id("kidd", "Maya"), name: "Maya", born: bornAgo(163), usual: false, school: goes(MIDDLE), grade: 8 }, { id: id("kidd", "Sam"), name: "Sam", born: bornAgo(88), usual: true, school: goes(ELEMENTARY), grade: 2 }, { id: id("kidd", "Nico"), name: "Nico", born: bornAgo(52), usual: true, school: null, grade: null });
+me.kids.push({ id: id("kidd", "Maya"), name: "Maya", born: bornAgo(163), usual: false, school: goes(MIDDLE), grade: 8 }, { id: id("kidd", "Sam"), name: "Sam", born: bornAgo(88), usual: true, school: goes(ELEMENTARY), grade: 2 }, { id: id("kidd", "Nico"), name: "Nico", born: bornAgo(52), usual: true, school: null, no_school: "none", grade: null });
 // The schools Alex is known at: the kids', and any added beside them.
 const others = new Set();
 function kidSchools() {
@@ -423,7 +423,7 @@ const HANDLE = {
       const was = at < 0 ? null : me.kids[at].school;
       const to = [ELEMENTARY, MIDDLE, HIGH].find((s) => s.id === p.school_id);
       if (was && to && was.id !== to.id) others.add(was.id);
-      const kid = { id: p.id || id("kidd"), name: p.name, born: p.born, usual: !!p.usual, babysits: !!p.babysits, school: to ? goes(to) : null, grade: p.grade === "" || p.grade === undefined ? null : Number(p.grade) };
+      const kid = { id: p.id || id("kidd"), name: p.name, born: p.born, usual: !!p.usual, babysits: !!p.babysits, school: to ? goes(to) : null, no_school: to ? null : p.no_school || null, grade: p.grade === "" || p.grade === undefined ? null : Number(p.grade) };
       if (at < 0) me.kids.push(kid); else me.kids[at] = kid;
     }
     kidSchools();
@@ -522,7 +522,7 @@ const HANDLE = {
   drop_referral(p) { for (const s of sitters) if (s.parent === ME) { const left = s.recs.filter((r) => r.id !== p.id); s.dropped = (s.dropped || 0) + s.recs.length - left.length; s.recs = left; } return {}; },
 };
 
-const kidsOut = () => copy(me.kids.map((k) => { const s = sitters.find((x) => x.kid_id === k.id); return { ...k, babysits: !!(k.babysits || s), draft: !!(s && s.draft), sitter: s ? s.id : null }; }));
+const kidsOut = () => copy(me.kids.map((k) => { const s = sitters.find((x) => x.kid_id === k.id); return { no_school: null, ...k, babysits: !!(k.babysits || s), draft: !!(s && s.draft), sitter: s ? s.id : null }; }));
 const whoAmI = () => copy({ ...me, kids: kidsOut(), id: ME.id, name: ME.name, login: me.email, called: ME.name, blocked: [...blocked].map((k) => ({ id: k, name: nameOf(byId(k)) })), unread: unread(),
   schools: mySchools(), sitters: sitters.filter((s) => s.parent === ME).length });
 

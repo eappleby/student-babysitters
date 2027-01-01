@@ -1958,6 +1958,7 @@ const GRADES = Array.from({ length: 14 }, (_, i) => [i - 1, gradeName(i - 1)]);
 
 // What may be said in place of a kid's school. Which it is changes nothing, so it is not kept.
 const NO_SCHOOL = ["Homeschool or prefer not to say", "Not in school"];
+const NO_SCHOOL_KEYS = ["private", "none"];
 
 /** A kid's grade and school, such as 7th grade, MS 51. */
 // The choice not to say a kid's grade, which is kept as none.
@@ -1968,23 +1969,23 @@ const mayBabysit = (k) => k.grade >= 6 && k.grade <= 12;
 /**
  * A form in the page for one of the family's kids, new or not. babysits when
  * it is to make them a page. Gives done a new one, and stop leaves it. With
- * plain its fields are the page's own, with no box around them, and a new one is sent from under them.
+ * plain its fields are the page's own, with no box around them, and are sent from under them.
  */
 function kidForm(box, kid, zip, { done, stop = null, babysits = false, plain = false }) {
   const is = kid || { name: "", born: "", usual: false, babysits, school: null, grade: null };
   // Someone with a page others see babysits until the page is removed.
   const asks = !babysits && !(is.sitter && !is.draft);
   const now = new Date().getFullYear();
-  box.innerHTML = '<form class="' + (plain ? "" : "panel ") + 'kid-form" novalidate>' + (plain && !kid && !stop ? "" : "<h3>" + (kid ? "Edit " + esc(kid.name) : babysits ? "Add a student" : plain ? "Another kid" : "Add a kid") + "</h3>") + '<div class="block-s">' +
+  box.innerHTML = '<form class="' + (plain ? "" : "panel ") + 'kid-form" novalidate>' + (plain && (kid || !stop) ? "" : "<h3>" + (kid ? "Edit " + esc(kid.name) : babysits ? "Add a student" : plain ? "Another kid" : "Add a kid") + "</h3>") + '<div class="block-s">' +
     field("First name", '<input type="text" name="name" maxlength="40" autocomplete="off" required value="' + esc(is.name) + '">') +
     '<div class="row">' + field("Birth month", '<select name="month"><option value=""></option>' + options(LONG_MONTHS.map((m, i) => [pad(i + 1), m]), is.born.slice(5)) + "</select>") +
     field("Birth year", '<select name="year"><option value=""></option>' + options(Array.from({ length: 19 }, (_, i) => [now - i, now - i]), is.born.slice(0, 4)) + "</select>") + "</div>" +
     '<div id="kid-school" class="field"></div>' +
-    '<div class="field" id="kid-grade">' + field("Grade", '<select name="grade"><option value=""></option>' + options([...(asks ? [[UNSAID, "Prefer not to say"]] : []), ...GRADES], is.grade !== null ? is.grade : kid && is.school && asks ? UNSAID : "") + "</select>") + "</div>" +
+    '<div class="field" id="kid-grade">' + field("Grade", '<select name="grade"><option value=""></option>' + options([...(asks ? [[UNSAID, "Prefer not to say"]] : []), ...GRADES], is.grade !== null ? is.grade : kid && (is.school || is.no_school) && asks ? UNSAID : "") + "</select>") + "</div>" +
     (asks ? picks("Babysitting", "does", [["needs", "Needs a babysitter"], ["babysits", "Babysits"], ["neither", "Neither"]], !kid ? "" : is.babysits ? "babysits" : is.usual ? "needs" : "neither") + '<p class="sub" id="too-young">Babysitters are in 6th to 12th grade.</p>' : "") + "</div>" +
-    '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions">' + (plain && !kid ? "" : '<button type="submit" class="btn">' + (kid ? "Save" : "Add") + "</button>") + (stop ? '<button type="button" class="linkish" id="kid-stop">Cancel</button>' : "") + "</div></form>";
+    '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions">' + (plain ? "" : '<button type="submit" class="btn">' + (kid ? "Save" : "Add") + "</button>") + (stop && !(plain && kid) ? '<button type="button" class="linkish" id="kid-stop">Cancel</button>' : "") + "</div></form>";
   const form = $("form", box);
-  const school = mySchoolField($("#kid-school", form), zip, { chosen: is.school, none: asks ? NO_SCHOOL : NO_SCHOOL.slice(0, 1) });
+  const school = mySchoolField($("#kid-school", form), zip, { chosen: is.school || (is.no_school ? { name: NO_SCHOOL[NO_SCHOOL_KEYS.indexOf(is.no_school)] } : null), none: asks ? NO_SCHOOL : NO_SCHOOL.slice(0, 1) });
   // Someone not in school has no grade, and so does not babysit. A homeschooled one may have both.
   const noGrade = () => asks && form.elements.school.value.trim() === NO_SCHOOL[1];
   if (asks) {
@@ -2010,7 +2011,7 @@ function kidForm(box, kid, zip, { done, stop = null, babysits = false, plain = f
     if (((v.school && !NO_SCHOOL.includes(v.school)) || sits) && v.grade === "") throw new Error("Choose a grade.");
     if (sits && !(v.grade >= 6)) throw new Error("Babysitters are in 6th to 12th grade.");
     if (asks && !v.does) throw new Error("Choose whether they need a babysitter, babysit, or neither.");
-    const saved = await api("save_kids", { ...(kid ? { id: kid.id } : {}), name: v.name, born: v.year + "-" + v.month, school_id: await school.id(), grade: v.grade === UNSAID ? "" : v.grade, ...(asks ? { usual: v.does === "needs", babysits: v.does === "babysits" } : { usual: is.usual, babysits: true }) });
+    const saved = await api("save_kids", { ...(kid ? { id: kid.id } : {}), name: v.name, born: v.year + "-" + v.month, school_id: await school.id(), no_school: NO_SCHOOL_KEYS[NO_SCHOOL.indexOf(v.school)] || null, grade: v.grade === UNSAID ? "" : v.grade, ...(asks ? { usual: v.does === "needs", babysits: v.does === "babysits" } : { usual: is.usual, babysits: true }) });
     const had = S.me.kids.map((k) => k.id);
     keepKids(saved);
     toast("Saved");
@@ -2018,7 +2019,7 @@ function kidForm(box, kid, zip, { done, stop = null, babysits = false, plain = f
     done(saved.kids.find((k) => !had.includes(k.id)));
   });
   watch(form, false);
-  if (stop) $("#kid-stop", form).addEventListener("click", () => { form.clean(); stop(); });
+  if ($("#kid-stop", form)) $("#kid-stop", form).addEventListener("click", () => { form.clean(); stop(); });
   return form;
 }
 function keepKids(d) {
@@ -2042,16 +2043,18 @@ function kidsBox(box, changed = () => {}) {
     box.innerHTML = (kids.length ? '<ul class="people">' + kids.map((k) => (k.id === on ? '<li class="kid-on" id="kid-form"></li>' : "<li><span><strong>" + esc(k.name) + "</strong>, " + esc(ageOf(k)) + line(k).map((x) => '<span class="sub block-line">' + esc(x) + "</span>").join("") +
       '</span><span class="kid-does">' + page(k) + '<button type="button" class="linkish" data-kid="' + esc(k.id) + '">Edit<span class="sr"> ' + esc(k.name) + '</span></button><button type="button" class="linkish" data-drop-kid="' + esc(k.id) + '">Remove<span class="sr"> ' + esc(k.name) + "</span></button></span></li>")).join("") + "</ul>" : "") +
       (on === "new" ? (S.me.home ? '<div class="block-s" id="kid-form"></div>' : '<p class="note"><a href="/account">Add your home address</a> first, to see the schools near you.</p>') : !on && !S.joining && kids.length < 8 ? '<div class="actions block-s"><button type="button" class="btn" id="add-kid">Add a kid</button></div>' : "");
-    const turn = async (to) => { if (await mayLeave()) { draw(to); if ($("[name=name]", box)) $("[name=name]", box).focus(); } };
+    // While signing up, a kid being changed has no button to save, so going to another saves it.
+    const left = () => (S.joining && on && on !== "new" ? !unsaved() || unsaved().send() : mayLeave());
+    const turn = async (to) => { if (await left()) { draw(to); if ($("[name=name]", box)) $("[name=name]", box).focus(); } };
     if ($("#kid-form", box)) kidForm($("#kid-form", box), kids.find((k) => k.id === on), myZip(), { plain: S.joining, done: () => { if (S.joining && on === "new" && S.me.kids.length < 8) { draw(on); $("[name=name]", box).focus(); } else draw(""); changed(); }, stop: kids.length ? () => draw("") : null });
     const add = $("#add-kid");
     if (add) {
-      add.hidden = S.joining && (kids.length > 7 || (on && on !== "new"));
+      add.hidden = S.joining && kids.length > 7;
       add.onclick = () => (on === "new" ? $(".kid-form", box).requestSubmit() : turn("new"));
     }
     for (const b of $$("[data-kid]", box)) b.addEventListener("click", () => turn(b.dataset.kid));
     for (const b of $$("[data-drop-kid]", box)) b.addEventListener("click", async () => {
-      if (!(await mayLeave())) return;
+      if (!(await left())) return;
       const kid = S.me.kids.find((k) => k.id === b.dataset.dropKid);
       if (!(await confirmFirst("Remove " + kid.name + "?", "", "Remove"))) return;
       await orToast(api("save_kids", { id: kid.id, remove: true }).then(keepKids));
@@ -3326,8 +3329,7 @@ function welcomeKidsPage() {
   return afterAbout(1, "Your kids", "Add all of them, whether or not they babysit. Their schools and grades help you find families you may know. " + KIDS_SAY, '<div id="kids" class="block-s"></div>',
     (changed) => {
       kidsBox($("#kids"), changed);
-      return async () => (!unsaved() || await unsaved().send()) &&
-        (S.me.role !== "sitter" || S.me.kids.some((k) => k.babysits) || confirmFirst("Continue without a babysitter?", "None of your kids is marked as babysitting. Babysitters are in 6th to 12th grade.", "Continue", "Go back"));
+      return async () => !unsaved() || unsaved().send();
     }, () => go("/welcome/groups"), "Continue", '<button type="button" class="btn" id="add-kid">Add another kid</button>');
 }
 
@@ -3966,7 +3968,7 @@ async function adminSitterView(id, qs = "") {
 }
 
 // What someone waiting wants, as a list. Whoever asked before this was a question has none.
-const WAITS_FOR = { family: "A babysitter", sitter: "Their student to babysit" };
+const WAITS_FOR = { family: "Hire", sitter: "Babysit" };
 const wants = (x) => (x.wants === "both" ? Object.keys(WAITS_FOR) : [x.wants].filter(Boolean));
 
 /** Who asked to join, to let in one at a time or everyone the search leaves. Whoever was let in stays here until they sign in. */
@@ -3980,10 +3982,10 @@ async function adminWaitingPage() {
     } catch (x) { if (!(x instanceof Halt)) toast(x.message); }
     render();
   };
-  return tablePage("Waitlist", adminTable("waiting", ["Name", "Email", "ZIP code", "Wants", "Asked", "Status"], people.map((x, i) => ({
-    cells: [esc(x.name), esc(x.email), esc(x.zip || x.school), wants(x).map((k) => WAITS_FOR[k]).join("<br>"), adminWhen(x.at), [x.approved_at ? "Approved " + esc(fmtStamp(x.approved_at)) : "Waiting", x.approved_at || ""]],
+  return tablePage("Waitlist", adminTable("waiting", ["Name", "Email", "ZIP code", "Wants to", "Asked", "Status"], people.map((x, i) => ({
+    cells: [esc(x.name), esc(x.email), esc(x.zip || x.school), wants(x).map((k) => WAITS_FOR[k]).join(" + "), adminWhen(x.at), [x.approved_at ? "Approved " + esc(fmtStamp(x.approved_at)) : "Waiting", x.approved_at || ""]],
     does: adminButton(x.approved_at ? "Email again" : "Approve", x.name, 'data-let-in="' + i + '"') + adminButton("Remove", x.name, 'data-drop-asker="' + i + '"'), is: { state: x.approved_at ? "approved" : "waiting", wants: wants(x) } })),
-  { top: people.some((x) => !x.approved_at) ? '<button type="button" class="btn" id="let-all">Approve all</button>' : "", order: [[5, "asc"], [4, "asc"]], none: "Nobody is waiting.", filters: [["wants", "Wants", Object.entries(WAITS_FOR)], ["state", "Status", [["waiting", "Waiting"], ["approved", "Approved"]]]] }),
+  { top: people.some((x) => !x.approved_at) ? '<button type="button" class="btn" id="let-all">Approve all</button>' : "", order: [[5, "asc"], [4, "asc"]], none: "Nobody is waiting.", filters: [["wants", "Wants to", Object.entries(WAITS_FOR)], ["state", "Status", [["waiting", "Waiting"], ["approved", "Approved"]]]] }),
   () => {
     for (const b of $$("[data-let-in]")) b.addEventListener("click", () => letIn([people[b.dataset.letIn].email]));
     for (const b of $$("[data-drop-asker]")) b.addEventListener("click", async () => {

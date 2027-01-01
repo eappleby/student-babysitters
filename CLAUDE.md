@@ -259,7 +259,7 @@ Later that day:
   person would use. It never opens with Do you know them?
 * Which parents they know is a step of signing up, the last of the parent's own. Whoever they add or invite moves to a list under it (`drawMine()`), and a few more are shown at a time. It has no search by name, which is on Parents.
   The last step of all says Finish.
-* The kids step has one set of fields and no box around them. Add another kid, beside Continue, keeps what is in them and clears them, and so does Continue.
+* The kids step has one set of fields and no box around them. Add another kid, beside Continue, keeps what is in them and clears them, and so does Continue. A kid being changed has no Save or Cancel: Continue, Add another kid and Edit on another all save it.
 * Joining is by invitation for now (ADR 76). Someone new signs in when a member invited them,
   when they come by a student's link (`/s/<token>`) or a school's (`/join/<token>`), or once an admin
   lets them in from the waitlist. Whether they can is settled before anything but a name, an
@@ -676,7 +676,8 @@ so nobody has to edit a grade each fall. A sitter drops off the list after
   booking or to the answer after it. What came with a request is also shown on
   the booking while it waits for an answer. See ADR 61.
 * **Kids** are in `accounts.kids`: name, birth month, school, the
-  year their class finishes, the school year they were last checked, and
+  year their class finishes, what was chosen in place of a school
+  (`no_school`: private or none), the school year they were last checked, and
   whether they usually need a sitter. A student who babysits is one of them,
   through `sitters.kid_id`, and `sbs_save_kids()` keeps the page's name and
   grade the same (ADR 50). `sbs_kids_out()` turns the class year

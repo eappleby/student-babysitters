@@ -602,6 +602,8 @@ test("a parent says who babysits, and changing their mind takes away only a page
   assert.equal((await priya.api("save_kids", { ...kid, grade: 5, babysits: true })).data.reason, "kid_young");
   const save = async (more) => { const r = await priya.api("save_kids", { ...kid, ...more }); return r.status === 200 ? r.data.kids.find((k) => k.name === "Lucy") : r.data.reason; };
   const lucy = await save({ grade: 7, babysits: true });
+  // What was chosen in place of a school is given back, and nothing else is taken for it.
+  for (const [no_school, kept] of [["private", "private"], ["none", "none"], ["other", null], [null, null]]) assert.equal((await save({ id: lucy.id, grade: 7, no_school })).no_school, kept);
   assert.deepEqual([lucy.babysits, lucy.sitter, lucy.draft], [true, null, false]);
   assert.equal((await save({ id: lucy.id, grade: 7 })).babysits, true, "kept when nothing is said of it");
   const begin = async () => (await priya.api("save_sitter", { kid_id: lucy.id, parent_is: "mom", draft: true, step: "name" })).data.id;

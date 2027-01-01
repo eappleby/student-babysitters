@@ -364,7 +364,7 @@ li:has(> a.hire):hover .all { background: #fff; }
 .wizard-foot { margin-top: 32px; padding-top: 20px; border-top: 1px solid var(--line); }
 .wizard-foot .primary { margin-left: auto; min-width: 140px; }
 /* Back is a way out, and not one of the form's own buttons. */
-.wizard-foot [data-to] { border-color: transparent; background: var(--wash); }
+.wizard-foot [data-to] { border-color: var(--edge); background: var(--wash); }
 .wizard-foot [data-to]:hover { background: var(--line); }
 /* The line over the foot is enough under a list. */
 #mine .people > li:last-child, .wizard-body #kids > .people:last-child > li:last-child { border-bottom: 0; }
