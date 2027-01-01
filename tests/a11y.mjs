@@ -272,7 +272,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await kid("Kit", 2013, "8");
   await page.check('.kid-form [value="babysits"]');
   await check("welcome-add-school");
-  await page.click(".kid-form button[type=submit]");
+  await page.click("#add-kid");
   await page.waitForSelector("[data-kid]");
   await check("welcome-kid-added");
   await page.waitForSelector("#kid-school [data-unlisted]:not([hidden])");
@@ -302,7 +302,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click("#next");
   // Which parents they know, and then their student's own steps, in the same list, with a way back at every one.
   await page.waitForURL("**/welcome/parents");
-  await page.waitForSelector("#find");
+  await page.waitForSelector("#may > *");
   if (await page.innerText("#next") !== "Continue") problems.push(size + ": signing up says it is finished with a student left");
   await check("welcome-parents");
   await page.click("#next");
@@ -312,7 +312,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   if (await page.$(".back")) problems.push(size + ": a link leads out of signing up");
   await page.click("#step .wizard-foot [data-to]");
   await page.waitForURL("**/welcome/parents");
-  await page.waitForSelector("#find");
+  await page.waitForSelector("#may > *");
   await page.click("#next");
   await page.waitForSelector("h1 >> text=About Kit");
   await page.check('#step input[name=parent_is][value="mom"]');
@@ -337,7 +337,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.waitForURL("**/welcome/groups");
   await page.waitForSelector("#add-school [data-unlisted]:not([hidden])");
   await page.click("#next");
-  await page.waitForSelector("#find");
+  await page.waitForSelector("#may > *");
   await page.click("#next");
   await page.waitForSelector("h1 >> text=About Bea");
   // With two, the list names both, and what the parent is to one is taken for the other.
@@ -349,7 +349,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.waitForURL("**/welcome/groups");
   await page.waitForSelector("#add-school [data-unlisted]:not([hidden])");
   await page.click("#next");
-  await page.waitForSelector("#find");
+  await page.waitForSelector("#may > *");
   await page.click("#next");
   await page.waitForSelector("#step .sub >> text=Bea is next");
   await check("sitter-first-of-two");
@@ -428,10 +428,11 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await check("welcome-may-know");
     await page.click("[data-know] >> nth=0");
     await page.waitForSelector('#mine [data-know][aria-pressed="true"]');
+    if (await page.$('#may [data-know][aria-pressed="true"]')) problems.push(size + ": a parent said to be known is in both lists");
     await check("welcome-added-so-far");
     // Taken back, so nobody's page changes for the second size.
-    await page.click("[data-know] >> nth=0");
-    await page.waitForSelector('[data-know][aria-pressed="true"]', { state: "detached" });
+    await page.click("#mine [data-know] >> nth=0");
+    await page.waitForSelector('#mine [data-know]', { state: "detached" });
     await page.click("#next");
     await page.waitForSelector(".tile");
   }

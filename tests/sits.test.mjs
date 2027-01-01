@@ -1265,3 +1265,24 @@ test("someone turned away stays so, whatever they are to the family before or af
   await ok(priya, "delete_account");
   assert.match(w.outbox.map((m) => m.subject).join(), /The request for Leo is canceled/);
 });
+
+test("the first time a family books, the sitter's parent may say whether they go along", async () => {
+  const { w, dana, priya, leo, ok } = await scene();
+  await w.db.query("update requests set status = 'canceled' where status = 'accepted'");
+  const ask = async (n) => (await ok(priya, "send_request", { sitter_id: leo, day: plus(saturday(), 7 * n), start: "12:00", end: "15:00", who: { school: 1 } })).id;
+  const [one, two, three] = [await ask(0), await ask(1), await ask(2)];
+  const read = async (b, id) => { const { request: r } = await ok(b, "request", { id }); return [r.stranger, r.first, r.with_adult, r.said_along]; };
+  assert.deepEqual(await read(dana, one), [false, true, false, false]);
+  w.outbox.length = 0;
+  await ok(dana, "decide_request", { id: one, accept: true, with_adult: true });
+  assert.match(w.outbox[0].plain, /They will come along\./);
+  assert.deepEqual(await read(priya, one), [false, true, true, true]);
+  // The next is not the first, and a yes with no answer says nothing of who comes.
+  assert.deepEqual(await read(dana, two), [false, false, false, false]);
+  w.outbox.length = 0;
+  await ok(dana, "decide_request", { id: two, accept: true });
+  assert.doesNotMatch(w.outbox[0].plain, /come along|without a parent/);
+  w.outbox.length = 0;
+  await ok(dana, "decide_request", { id: three, accept: true, with_adult: false });
+  assert.match(w.outbox[0].plain, /Leo will come without a parent\./);
+});

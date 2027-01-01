@@ -315,7 +315,7 @@ const HANDLE = {
     return { unread: unread(), request: { id: r.id, ...faceOf(r), ...who, day: r.day, start: r.start, end: r.end, who: r.who, kids: r.kids, pets: r.pets, rate: r.rate, status: r.status, phone: r.status === "accepted" ? other(r).phone : null, second: null,
       note: t.messages.length && t.messages[0].by === t.from ? t.messages[0].body : "", ride: r.sitter && r.sitter.needs_ride && r.from === ME && r.address === HOME ? AWAY[r.sitter.first_name] ?? 1 : null, needs_ride: r.sitter ? r.sitter.needs_ride : null, level: r.sitter ? r.sitter.level : null,
       blocked: blocked.has(who.other.id), writable: ["sent", "accepted"].includes(r.status) && !blocked.has(who.other.id), change: r.change ? { mine: r.change.by === ME, day: r.change.day, start: r.change.start, end: r.change.end, until: r.change.until } : null,
-      tie: { ...(hidden(r) ? NO_TIE : tieOf(other(r))), says: r.from !== ME && saying().includes(other(r)) }, area: "Fairview, NY", sit: r.day && (r.from === ME || (r.status === "accepted" && r.day >= dayFrom(-1))) ? { address: r.address, house: copy(r.from === ME ? { ...house, kids: kidsSay(r) } : { ...THEIRS, kids: THEIRS.kids.split(", ").slice(0, r.kids).join(", ") }) } : null, stranger: !!r.stranger, with_adult: !!r.with_adult, usual: r.to === ME && r.status === "sent" ? !!free(r.sitter, r.day, r.start, r.end, r) : null,
+      tie: { ...(hidden(r) ? NO_TIE : tieOf(other(r))), says: r.from !== ME && saying().includes(other(r)) }, area: "Fairview, NY", sit: r.day && (r.from === ME || (r.status === "accepted" && r.day >= dayFrom(-1))) ? { address: r.address, house: copy(r.from === ME ? { ...house, kids: kidsSay(r) } : { ...THEIRS, kids: THEIRS.kids.split(", ").slice(0, r.kids).join(", ") }) } : null, stranger: !!r.stranger, with_adult: !!r.with_adult, said_along: !!r.said_along, first: !requests.some((x) => x !== r && x.from === r.from && x.sitter === r.sitter && x.status === "accepted"), usual: r.to === ME && r.status === "sent" ? !!free(r.sitter, r.day, r.start, r.end, r) : null,
       about: r.to === ME ? { since: r.from.since, canceled: 0, hired: requests.filter((x) => x.from === r.from && x.status === "accepted" && isOver(x)).length, schools: ME.schools.filter((x) => r.from.schools.includes(x)).map((x) => x.name) } : null, dates: r.series ? together(r).map((x) => ({ id: x.id, day: x.day, start: x.start, end: x.end, status: x.status })) : [], parent_is: r.sitter && who.asked && sees(r.sitter) ? r.sitter.parent_is : null, hire_again: r.hire_again, parent_home: r.parent_home,
       review: r.from === ME && r.sitter ? copy(r.sitter.recs.filter((x) => x.author === ME).map((x) => ({ relation: x.relation, note: x.note }))[0] || null) : null,
       may_review: r.from === ME && !!r.sitter && !r.sitter.recs.some((x) => x.author === ME) } };
@@ -384,6 +384,7 @@ const HANDLE = {
   decide_request(p) { const r = mineRequest(p.id); 
     if (p.accept && r.stranger && !r.with_adult && typeof p.with_adult !== "boolean" && !KNOWN.has(r.from.id)) throw new No("Say whether you will go along.");
     r.with_adult = !!(r.with_adult || p.with_adult);
+    r.said_along = typeof p.with_adult === "boolean";
     if (p.accept && !r.with_adult && typeof p.with_adult !== "boolean") r.stranger = false;
     r.status = p.accept ? "accepted" : "declined";
     return {};

@@ -76,7 +76,7 @@ sends. Nothing else needs to be installed. The data resets when it stops.
 * **Asking with no connection.** A family that sees the short page can still ask
   for a date. The sitter's parent sees the family's name, town and
   shared schools before answering, and to accept has to say whether they will go along
-  or the student may go without them. The parent's name is given once they reply, and the student's once accepted.
+  or the student may go without them. The same is asked the first time a family they know books. The parent's name is given once they reply, and the student's once accepted.
 * **Asking.** On a sitter's page a parent picks a free date and hours and
   the kids by age, sees the total, and sends a request with a message,
   whether an adult will be home, and any animals. The sitter's parent

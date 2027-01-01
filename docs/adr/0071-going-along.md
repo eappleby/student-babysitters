@@ -2,7 +2,7 @@
 
 Date: 2026-12-28
 
-Status: accepted by Evan's request. Changes ADR 65.
+Status: accepted by Evan's request. Changes ADR 65. ADR 79 asks about a family they know too.
 
 ## Context
 

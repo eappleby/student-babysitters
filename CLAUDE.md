@@ -257,9 +257,9 @@ Later that day:
   a sitter or My students.
 * An email says what the site is, who it is from and why it came, in words a
   person would use. It never opens with Do you know them?
-* Which parents they know is a step of signing up, the last of the parent's own. Whoever they add or invite is listed under it (`drawMine()`).
+* Which parents they know is a step of signing up, the last of the parent's own. Whoever they add or invite moves to a list under it (`drawMine()`), and a few more are shown at a time. It has no search by name, which is on Parents.
   The last step of all says Finish.
-* The kids step has one set of fields and no box around them. Add another kid keeps what is in them and clears them, and so does Continue.
+* The kids step has one set of fields and no box around them. Add another kid, beside Continue, keeps what is in them and clears them, and so does Continue.
 * Joining is by invitation for now (ADR 76). Someone new signs in when a member invited them,
   when they come by a student's link (`/s/<token>`) or a school's (`/join/<token>`), or once an admin
   lets them in from the waitlist. Whether they can is settled before anything but a name, an
@@ -306,7 +306,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 78.
+See ADR 8 to ADR 79.
 
 ## Architecture
 
@@ -452,7 +452,7 @@ has a case for each rule. Add a case with any new rule.
 * A family that gets only the limited page may still ask (ADR 56). The request
   has `stranger`. Before accepting it the sitter's parent says whether they go along
   or the student may go without them, kept in `with_adult` (ADR 71), and both parents
-  see which. Kind of sitter, the FAQ and the email say it is asked. There is no setting
+  see which. Kind of sitter, the FAQ and the email say it is asked. A family they know is asked about the first time it books that student (ADR 79). `said_along` is that they answered. There is no setting
   for it: who may ask is who sees the page (ADR 65). Until it is accepted the asker is
   told the student as `sbs_called()` has it, the 10th grader, in every
   answer and email, and never that a time is taken.

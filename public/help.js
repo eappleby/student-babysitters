@@ -45,7 +45,7 @@ const GROUPS = [
         "Select **Mother's Helper** above the results.",
         "Select a student to see the ages they help with and the longest they can stay."]],
     ["can-the-students-parent-come-along", "Can the student's parent come along?",
-      "Yes, and we think it's a great way for two families to meet. Some students always babysit with a parent there, and you'll see them listed as Student + Parent.\nIf your family and the student's family don't know each other yet, we ask the student's parent whether they'd like to come along before they accept your request. We recommend that they do for the first booking, and we'll tell you what they decided so you know who to expect.",
+      "Yes, and we think it's a great way for two families to meet. Some students always babysit with a parent there, and you'll see them listed as Student + Parent.\nThe first time you book a student, we ask their parent whether they'd like to come along before they accept your request, and we'll tell you what they decided so you know who to expect.",
       "mom dad stay accompany supervise go too", [
         "Open [Find a sitter](/sitters).",
         "Look for **Student + Parent** under a student's name.",
@@ -122,7 +122,7 @@ const GROUPS = [
         "Go through the steps, from the kind of babysitter they are to who can see their page.",
         "On the last step, select **Publish**."]],
     ["my-student-babysits-what-do-the-parents-do", "My student babysits. What do the parents do?",
-      "The parents do everything except the babysitting! You create your student's page, answer requests, talk with the other parent and decide which bookings to accept. All communication on Student Babysitters is parent to parent.\nYou can also go along with your student when they babysit. If the request is from a family you don't know, we'll ask whether you plan to go along before you accept it, and we recommend that you do the first time.",
+      "The parents do everything except the babysitting! You create your student's page, answer requests, talk with the other parent and decide which bookings to accept. All communication on Student Babysitters is parent to parent.\nYou can also go along with your student when they babysit. The first time a family books your student, we'll ask whether you plan to go along before you accept. We recommend it, especially if you don't know the family.",
       "responsible role parent manage message teen own account themselves", [
         "Open [Bookings](/bookings).",
         "Select a request for your student that says **Waiting**.",

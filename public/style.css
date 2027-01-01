@@ -363,6 +363,17 @@ li:has(> a.hire):hover .all { background: #fff; }
 .wizard-drop .linkish { font-size: 0.875rem; }
 .wizard-foot { margin-top: 32px; padding-top: 20px; border-top: 1px solid var(--line); }
 .wizard-foot .primary { margin-left: auto; min-width: 140px; }
+/* Back is a way out, and not one of the form's own buttons. */
+.wizard-foot [data-to] { border-color: transparent; background: var(--wash); }
+.wizard-foot [data-to]:hover { background: var(--line); }
+/* The line over the foot is enough under a list. */
+#mine .people > li:last-child, .wizard-body #kids > .people:last-child > li:last-child { border-bottom: 0; }
+.wizard-foot #add-kid { margin-left: auto; }
+.wizard-foot #add-kid:not([hidden]) + .primary { margin-left: 0; }
+@media (max-width: 559px) {
+  .wizard-foot #add-kid { order: -1; flex: 1 0 100%; }
+  .wizard-foot #add-kid:not([hidden]) + .primary { margin-left: auto; }
+}
 .choices { border: 0; padding: 0; margin: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); }
 .choices.small { grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); }
 .choices > legend { grid-column: 1 / -1; font-weight: 600; margin-bottom: 10px; }
@@ -835,7 +846,7 @@ td .btn { padding: 0 14px; }
 .view-more { display: inline-flex; align-items: center; gap: 4px; min-height: 48px; font-weight: 700; }
 .to-help { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; margin-bottom: 8px; font-weight: 600; }
 #found h2 { margin-bottom: 8px; font-size: 1.25rem; }
-#found:focus, #maybe:focus { outline: none; }
+#found:focus, #maybe:focus, #may:focus, #mine:focus { outline: none; }
 #maybe { margin-top: 24px; }
 #maybe h2 { font-size: 1rem; }
 #maybe .ask-list { margin-top: 8px; padding: 8px 20px 8px 40px; border: 1px solid var(--edge); border-radius: 12px; }
