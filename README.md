@@ -283,6 +283,9 @@ Run `npm run live prune` after a push that fixes something, and
   who joined with kids in your kids' grades, and a new school year. The number
   is how many are new since the page was last opened. Which emails to get is
   Emails, under Settings.
+* **The tour.** Signing up ends at the search, where six short notes point out the
+  search, Bookings, Messages, My students, Parents and Settings. Skip ends it, and
+  Help can start it again.
 * **Parents you may know.** The last of the parent's own steps in signing up asks which
   parents at their schools or known to parents they know they know, by full
   name. Any other can be found by a whole name, or invited by email. A parent can show a last initial instead, and is then not found. Afterwards it is

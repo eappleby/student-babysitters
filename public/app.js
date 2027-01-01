@@ -714,6 +714,7 @@ function stepper(box, items, counts, { max = 9, onChange = () => {} } = {}) {
   draw();
 }
 
+const PARENTS = "Parents";
 /** The pages behind the member's menu, by section. Each section's pages are tabs of links. */
 const SECTIONS = {
   Settings: [["/account", "Profile"], ["/kids", "Kids and schools"], ["/house", "House info"], ["/emails", "Emails"]],
@@ -981,9 +982,10 @@ function helpPage(id) {
     : "<h2>We could not find an answer to that</h2><p>Send us your question and we will reply by email.</p>" + '<div class="actions block-s"><button type="button" class="btn primary" id="ask-us">Ask us</button></div>') + "</section>";
   return {
     title: page.title,
-    html: HELP.around(id, text ? answers() : page.html, esc(text), icon),
+    html: HELP.around(id, text ? answers() : page.html + (!id && S.me && S.me.welcomed ? '<p class="block">New here? <button type="button" class="linkish" id="take-tour">Take the tour</button></p>' : ""), esc(text), icon),
     bind() {
       bindSeek();
+      if ($("#take-tour")) $("#take-tour").addEventListener("click", () => { planTour(); go("/sitters"); });
       // What was typed goes along, so nobody writes it twice.
       if ($("#ask-us")) $("#ask-us").addEventListener("click", () => { S.asking = { v: { text } }; go("/contact"); });
     },
@@ -1315,7 +1317,7 @@ document.addEventListener("click", (e) => {
   if (searchBar.bar && searchBar.bar.isConnected && !e.composedPath().includes(searchBar.bar)) searchBar[e.target.closest && e.target.closest("a[href]") ? "shut" : "leave"]();
 });
 
-function noFilters() { return { level: "", grade: "", max: "", training: [], helps: [], school: "", known: false }; }
+function noFilters() { return { helper: false, grade: "", max: "", training: [], helps: [], school: "", known: false }; }
 /** How many are on behind Filters. What a chip turns on shows on the chip. */
 const filterCount = (f) => [f.grade, f.max, f.school].filter(Boolean).length + f.training.length + f.helps.length;
 
@@ -1332,7 +1334,7 @@ function filtersDialog(done) {
     left: '<button type="button" class="btn left" id="f-clear">Clear all</button>',
     work: async (v) => { Object.assign(f, v); done(); },
   });
-  $("#f-clear", d).addEventListener("click", () => { Object.assign(f, noFilters(), { known: f.known, level: f.level }); d.close(); done(); });
+  $("#f-clear", d).addEventListener("click", () => { Object.assign(f, noFilters(), { known: f.known, helper: f.helper }); d.close(); done(); });
 }
 
 async function sittersPage() {
@@ -1363,14 +1365,12 @@ async function sittersPage() {
   if (f.school && !S.me.schools.some((x) => x.id === f.school)) f.school = "";
   const bar = searchBar();
   // The chips are the filters people reach for most. The rest are behind Filters.
-  const kind = (k) => [LEVEL[k], () => f.level === k, () => { f.level = f.level === k ? "" : k; }];
-  const CHIPS = [kind("sitter"), kind("helper"),
+  const CHIPS = [[LEVEL.helper, () => f.helper, () => { f.helper = !f.helper; }],
     ["Families I know", () => f.known, () => { f.known = !f.known; }]];
 
-  // Babysitter means the parents can go out, which they can when a student comes with their own parent.
   function pick() {
     return all.filter((s) => (!f.school || (s.schools || []).some((x) => x.id === f.school)) &&
-      (!f.grade || s.grade >= Number(f.grade)) && (!f.level || s.level === f.level || (f.level === "sitter" && s.level === "with_adult")) &&
+      (!f.grade || s.grade >= Number(f.grade)) && (!f.helper || s.level === "helper") &&
       (!f.max || s.price <= Number(f.max)) && f.training.every((t) => s.training.includes(t)) && f.helps.every((h) => s.helps.includes(h)) &&
       (!f.known || s.known))
       .sort((a, b) => (closeness(b) - closeness(a)) || ((b.hired_at || { count: 0 }).count - (a.hired_at || { count: 0 }).count) || ((b.tie.parents || { count: 0 }).count - (a.tie.parents || { count: 0 }).count) || ((a.away ?? 99) - (b.away ?? 99)) || (b.sits - a.sits) || calledAs(a).localeCompare(calledAs(b)));
@@ -1400,6 +1400,8 @@ async function sittersPage() {
     bind() {
       bar.bind();
       draw();
+      // Once the page is at its top, so that each thing is where it is pointed at.
+      if (tourPlanned()) setTimeout(() => { if (here() === "/sitters" && !$("dialog[open]")) tour(); }, 0);
     },
   };
 }
@@ -2750,7 +2752,7 @@ const STEPS = [
         '<div id="goes-near" class="block-s"' + (near ? "" : " hidden") + '><label class="field slider"><span>Up to <output id="far"></output></span>' +
         '<input type="range" name="stop" min="0" max="' + (MILES.length - 1) + '" step="1" value="' + stop + '"></label>' +
         (S.me.located ? "" : '<p class="note">Distance is measured from your home. <a href="/account">Add your address</a></p>') + "</div>" +
-        '<div id="goes-zips" class="block-s"' + (near ? " hidden" : "") + ">" + field("ZIP codes they can go to", '<input type="text" name="zips" autocomplete="off" value="' + esc(v.zips.join(", ")) + '">', "Separate with commas, such as 11215, 11217.") + "</div>" +
+        '<div id="goes-zips" class="block-s"' + (near ? " hidden" : "") + ">" + field("ZIP codes they can go to", '<input type="text" name="zips" autocomplete="off" value="' + esc(v.zips.join(", ")) + '">', "Separate with commas, such as 11215, 11217") + "</div>" +
         '<label class="check"><input type="checkbox" name="needs_ride"' + (v.needs_ride ? " checked" : "") + "><span>Needs a ride home<small>Parents see about how many miles.</small></span></label>";
     },
     bind: (form) => {
@@ -2782,7 +2784,7 @@ const STEPS = [
       choices("Can also help with", choice("checkbox", "helps", "homework", v.helps.includes("homework"), "homework", "sky", "Homework") +
       choice("checkbox", "helps", "bedtime", v.helps.includes("bedtime"), "bedtime", "lilac", "Bedtime") +
       choice("checkbox", "helps", "dinner", v.helps.includes("dinner"), "dinner", "mint", "Making dinner"), "small") +
-      field("Skills", '<input type="text" name="skills" maxlength="200" value="' + esc(v.skills) + '">', "Separate with commas, such as lifeguard, plays piano, speaks Spanish."),
+      field("Skills", '<input type="text" name="skills" maxlength="200" value="' + esc(v.skills) + '">', "Separate with commas, such as lifeguard, plays piano, speaks Spanish"),
     bind: (form) => {
       for (const x of $$('input[name="training"]', form)) x.addEventListener("change", () => { $('[data-on="' + x.value + '"]', form).hidden = !x.checked; });
       const box = $("#others");
@@ -2958,7 +2960,7 @@ async function sitterFormPage(id, key) {
         if (last && next) return go(signUpPath(next));
         if (last) {
           toast(joining ? "You are all set" : v.first_name + "'s page is up");
-          if (joining) return doneJoining(true);
+          if (joining) return doneJoining();
           return go("/sitters/" + saved);
         }
         return go(link(at + 1, saved), !id);
@@ -3133,7 +3135,7 @@ function partnerPage() {
         await loadMe();
         go("/", true);
       });
-      onSubmit($("#join-in"), async () => { await api("partner_agree"); await loadMe(); go(takeAfter() || "/sitters", true); });
+      onSubmit($("#join-in"), async () => { await api("partner_agree"); await loadMe(); planTour(); go(takeAfter() || "/sitters", true); });
     },
   };
 }
@@ -3335,12 +3337,78 @@ function welcomeKidsPage() {
 }
 
 /**
- * Where someone goes once signed up: what they came for, or else the student just set up, or sitters to find.
+ * Where someone goes once signed up: what they came for, or else the search, which shows them around the first time.
  * A step of signing up opened while signed out is not what they came for.
  */
-function doneJoining(student = false) {
+function doneJoining() {
   const after = takeAfter();
-  go((!after.startsWith("/welcome") && after) || (student || S.me.role === "sitter" ? "/family" : "/sitters"), true);
+  planTour();
+  go((!after.startsWith("/welcome") && after) || "/sitters", true);
+}
+
+// ---- the tour ----
+
+/** The next time the search opens, the tour does. Kept in localStorage, so it waits for one who came for another page. */
+function planTour() {
+  try { localStorage.setItem("sbs_tour", "1"); } catch { /* private mode */ }
+}
+function tourPlanned() {
+  try {
+    const on = !!localStorage.getItem("sbs_tour");
+    localStorage.removeItem("sbs_tour");
+    return on;
+  } catch { return false; }
+}
+// Each stop is what it points at, a title and a line or two. The last ones are in the menu.
+const TOUR = [
+  ["#bar", "Find a babysitter", "Choose where, when and how many kids. Open a sitter to see when they are free and send a request."],
+  ['.top-link[href="/bookings"]', "Bookings", "Your requests and bookings are here, both the ones you make and the ones for your students."],
+  ['.top-link[href="/messages"]', "Messages", "Write to other parents before and after a booking."],
+  ['#me-list [href="/family"]', "My students", "Add a student who babysits, set when they are free and share their page."],
+  ['#me-list [href="/parents"]', PARENTS, "Say which parents you know, and invite others. You see more about the students of parents you know."],
+  ['#me-list [href="' + SECTIONS.Settings[0][0] + '"]', "Settings", "Your profile, your kids, which emails you get, and house info for your sitters, such as the Wi-Fi."],
+];
+/** Shows a new member around, one thing at a time, with the rest of the page dimmed. Escape or Skip ends it. */
+function tour() {
+  let at = 0;
+  const d = document.createElement("dialog");
+  d.className = "tour";
+  d.setAttribute("aria-labelledby", "tour-title");
+  d.innerHTML = '<div class="tour-spot"></div><div class="tour-card"><div aria-live="polite"><p class="sub small" id="tour-at"></p><h2 id="tour-title"></h2><p id="tour-says"></p></div>' +
+    '<div class="actions"><button type="button" class="linkish" data-close>Skip</button><button type="button" class="btn" id="tour-back">Back</button><button type="button" class="btn primary" id="tour-next"></button></div></div>';
+  document.body.append(d);
+  const place = () => {
+    const box = $(TOUR[at][0]).getBoundingClientRect();
+    const card = $(".tour-card", d);
+    const spot = $(".tour-spot", d).style;
+    for (const [k, v] of [["left", box.left - 4], ["top", box.top - 4], ["width", box.width + 8], ["height", box.height + 8]]) spot[k] = v + "px";
+    const under = box.bottom + 20;
+    card.style.top = (under + card.offsetHeight < window.innerHeight ? under : Math.max(12, box.top - card.offsetHeight - 20)) + "px";
+    card.style.left = (box.left + card.offsetWidth + 12 <= window.innerWidth ? box.left : Math.max(12, box.right - card.offsetWidth)) + "px";
+  };
+  const draw = () => {
+    const [target, title, says] = TOUR[at];
+    const last = at === TOUR.length - 1;
+    const menu = target.startsWith("#me-list");
+    if (menu !== ($("#me").getAttribute("aria-expanded") === "true")) $("#me").click();
+    $("#tour-at").textContent = at + 1 + " of " + TOUR.length;
+    $("#tour-title").textContent = title;
+    $("#tour-says").textContent = says;
+    $("#tour-back").hidden = !at;
+    $("[data-close]", d).hidden = last;
+    $("#tour-next").textContent = last ? "Done" : "Next";
+    place();
+  };
+  // A press in here is not one outside the menu, which would shut it.
+  d.addEventListener("click", (e) => e.stopPropagation());
+  $("[data-close]", d).addEventListener("click", () => d.close());
+  $("#tour-back").addEventListener("click", () => { at--; draw(); $("#tour-next").focus(); });
+  $("#tour-next").addEventListener("click", () => { if (++at < TOUR.length) draw(); else d.close(); });
+  window.addEventListener("resize", place);
+  d.addEventListener("close", () => { window.removeEventListener("resize", place); d.remove(); shutMenu(); main.focus({ preventScroll: true }); });
+  d.showModal();
+  draw();
+  $("#tour-next").focus();
 }
 
 function welcomeGroupsPage() {
@@ -3377,7 +3445,6 @@ function loadScript(src, failed = "That could not be loaded.") {
 }
 
 // Who the member knows, who they may know from their kids' grades, and invitations. A new member lands here after their profile.
-const PARENTS = "Parents";
 const knowRow = (p, how = "") => '<li><span><span class="names">' + person(p) + (p.second ? '<span class="sub">, ' + esc(p.second) + "</span>" : "") + "</span>" + (how ? '<span class="sub block-line">' + how + "</span>" : "") + "</span>" + knowButton(p, p.tie) + "</li>";
 const peopleList = (title, rows) => (rows.length ? '<section class="block"><h2>' + esc(title) + '</h2><ul class="people">' + rows.join("") + "</ul></section>" : "");
 /** What saying one knows a parent does. */

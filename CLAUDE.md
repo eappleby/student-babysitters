@@ -290,8 +290,10 @@ Later that day:
   needs a babysitter, babysits, or neither), Schools and groups, such as a
   church or a soccer league, then each babysitter by name with the steps of
   their page under it. All their pages are published together by Finish, which
-  goes to what they came for, My students or the search (`doneJoining()`), never
-  back to a step of signing up. One form style
+  goes to what they came for or the search (`doneJoining()`), never
+  back to a step of signing up. The first time the search opens after that,
+  `tour()` points at each of `TOUR` in turn, and Skip ends it. Help has Take the
+  tour. Something new in the top bar or the menu may need a stop there. One form style
   throughout, and no pop-ups to add a kid (ADR 53). A school or group that is
   not listed can be added, and counts at once. He corrects, merges or removes it after.
 

@@ -137,8 +137,6 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   if (!(await page.$(".tile >> text=9th grader"))) problems.push(size + ": the demo has no family that is not known");
   const everyone = (await page.$$(".tile")).length;
   await page.waitForSelector(".tile >> text=June");
-  await page.click(".chip >> text=Babysitter");
-  if (!(await page.$(".tile >> text=Eli")) || await page.$(".tile >> text=June")) problems.push(size + ": Babysitter should list Student + Parent and no Mother's Helper");
   await page.click(".chip >> text=Mother's Helper");
   await check("demo-helpers");
   if ((await page.$$(".tile")).length >= everyone) problems.push(size + ": a button over the results did not narrow them");
@@ -449,7 +447,28 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     // A step opened while signed out is not where signing up ends.
     await page.evaluate(() => localStorage.setItem("sbs_after", JSON.stringify([Date.now(), "/welcome/kids"])));
     await page.click("#next");
+    // The search, with a tour that goes through the menu too and is not shown again.
+    await page.waitForSelector(".tour[open]");
+    await check("tour");
+    for (let n = 2; n <= 6; n++) {
+      await page.click("#tour-next");
+      await page.waitForSelector("#tour-at >> text=" + n + " of 6");
+      if (n === 2 || n === 4 || n === 6) await check("tour-" + n);
+    }
+    await page.click("#tour-back");
+    if (!(await page.isVisible("#me-list"))) problems.push(size + ": the tour points at a menu that is shut");
+    await page.click("#tour-next");
+    await page.click("#tour-next");
+    await page.waitForSelector(".tour", { state: "detached" });
+    if (await page.isVisible("#me-list")) problems.push(size + ": the tour leaves the menu open");
+    await page.reload();
     await page.waitForSelector(".tile");
+    if (await page.$(".tour")) problems.push(size + ": the tour is shown again");
+    // Help starts it again, and Skip ends it.
+    await open("/help");
+    await page.click("#take-tour");
+    await page.click(".tour [data-close]");
+    await page.waitForSelector(".tour", { state: "detached" });
   }
 
   await as("priya@example.com");
@@ -507,7 +526,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await check("menu");
   for (const href of ["/family", "/saved", "/parents", "/account"]) if (!(await page.$("#me-list a[href='" + href + "']"))) problems.push(size + ": the menu has no link to " + href);
   await page.keyboard.press("Escape");
-  await page.click('[data-chip="0"]');
+  await page.click(".chip >> text=Families I know");
   await check("search-chip");
   await page.click("#more");
   await page.waitForSelector("dialog[open]");
