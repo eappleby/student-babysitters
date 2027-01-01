@@ -856,6 +856,15 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click(".thread a >> text=Hannah");
   await page.waitForSelector(".rec");
   await check("request-referrals");
+  // A booking opened from elsewhere is in the list beside it, whatever was last looked at there.
+  await open("/demo/bookings");
+  await page.click("[data-view] >> text=Maya");
+  await page.click(".thread a >> text=Priya");
+  await page.waitForSelector(".facts");
+  await page.click(".facts a[href*='/members/']");
+  await page.click("#did a >> text=Asha");
+  await page.waitForSelector("h1 >> text=Asha");
+  if (size === "desktop" && !(await page.$(".thread a[aria-current] >> text=Asha"))) problems.push(size + ": an open booking is not in the list beside it");
   // The family reads its own from Settings, and can remove one.
   await open("/demo/account");
   await page.click(".btn >> text=See your referrals");

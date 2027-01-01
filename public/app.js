@@ -1922,10 +1922,14 @@ async function bookingsPage(id) {
   // A sitter's page leads here to the bookings with that sitter alone.
   const link = new URLSearchParams(location.search).get("with");
   if (link) { S.who = link; history.replaceState(null, "", BASE + here()); }
+  const seen = (r) => !S.who || (S.who === "hire" ? r.asked : r.sitter_id === S.who);
+  // Dates asked for together are one line, whichever of them is open.
+  const opened = view && (requests.find((r) => r.id === view.id) || requests.find((r) => view.dates.includes(r.id)));
+  // One opened from somewhere else may not be among those last looked at. The list changes to the ones it is among.
+  if (opened && !seen(opened)) S.who = opened.asked ? "hire" : opened.sitter_id;
   const hired = requests.find((r) => r.asked && r.sitter_id === S.who);
   const views = [["", "All", ""]].concat(hires ? [["hire", "My babysitters", ""]] : [], (hired ? [hired] : []).concat([...mine.values()]).map((r) => [r.sitter_id, capital(r.sitter), avatar(r, "tiny")]));
   if (!views.some(([k]) => k === S.who)) S.who = "";
-  const seen = (r) => !S.who || (S.who === "hire" ? r.asked : r.sitter_id === S.who);
   // What the number at the top counts: what this member has to answer, and what changed since they looked.
   const counts = (r) => r.unread || (boxOf(r) === "waiting" && (!r.asked || r.change === "theirs"));
   // What waits for an answer first, then what is ahead, the soonest first, then what is over, the newest first.
@@ -1933,9 +1937,7 @@ async function bookingsPage(id) {
     const of = (k) => some.filter((r) => boxOf(r) === k);
     return of("waiting").concat(of("upcoming").sort((a, b) => (a.day + a.start).localeCompare(b.day + b.start)), of("past").sort((a, b) => b.day.localeCompare(a.day)));
   };
-  // Dates asked for together are one line, whichever of them is open.
-  const open = view && ((requests.find((r) => r.id === view.id) || requests.find((r) => view.dates.includes(r.id)) || {}).id);
-  const row = (r) => paneRow({ href: "/bookings/" + r.id, on: r.id === open, unread: r.unread || (counts(r) ? "needs your answer" : false), face: bookingFace(r),
+  const row = (r) => paneRow({ href: "/bookings/" + r.id, on: r === opened, unread: r.unread || (counts(r) ? "needs your answer" : false), face: bookingFace(r),
     text: '<span><span class="thread-title">' + esc(capital(r.asked ? r.sitter : r.other.name)) + "</span>" + (r.asked ? "" : '<span class="sr"> for ' + esc(r.sitter) + "</span>") + wordOf(r) + "</span>" + (r.day ? "<span>" + whenOf(r) + (r.more ? " and " + r.more + " more" : "") + "</span>" : "") });
   const listOf = (some) => (some.length ? '<ul class="threads">' + inOrder(some).map(row).join("") + "</ul>" : "");
   const list = () => (views.length > 2 ? '<div class="chips">' + views.map(([k, label, pic]) => '<button type="button" class="chip" data-view="' + esc(k) + '" aria-pressed="' + (k === S.who) + '">' + pic + esc(label) + "</button>").join("") + "</div>" : "") + listOf(requests.filter(seen));
