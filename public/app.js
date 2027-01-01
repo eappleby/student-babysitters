@@ -1651,7 +1651,7 @@ function limitedPage(s, ahead) {
   return {
     title: calledAs(s),
     html: '<div class="profile"><div class="profile-head"><div class="head"><div class="who">' + backTo("/sitters" + queryString(S.q), "Find a sitter") + avatar(s, "small") + "<div><h1>" + esc(calledAs(s)) + '</h1><p class="lead">' + esc(LEVEL[s.level]) + "</p>" + (s.sits ? '<p class="record">' + plural(s.sits, "sit", "sits") + "</p>" : "") + "</div></div></div>" +
-      '<p class="note block-s">Their name and full page are hidden until you connect with their parent or have a parent in common. <a href="/parents">Find parents you know</a></p>' + ahead + '</div>' +
+      '<p class="note block-s">Their name and full page are hidden until you connect with their parent or someone you know knows them. <a href="/parents">Find parents you know</a></p>' + ahead + '</div>' +
       '<div class="profile-side"><div class="sticky"><div class="book">' + box.html + "</div></div></div>" +
       '<div class="profile-body">' + trainingTags(s.training.map((k) => TRAINING[k])) +
       '<ul class="rows boxed block-s">' + sitterRow(LEVEL_ICON[s.level], "Up to " + plural(s.max_kids, "kid", "kids") + " at once", LEVEL_SAYS[s.level].trim()) + sitterRow("clock", "Up to " + fmtHours(s.max_hours) + " at a time", "") +
@@ -2728,7 +2728,7 @@ const STEPS = [
     html: (v) => choices("", choice("radio", "level", "helper", v.level === "helper", "helper", "peach", "Mother's Helper", "A parent is at home the whole time.") +
       choice("radio", "level", "sitter", v.level === "sitter", "sitter", "mint", "Babysitter", "In charge while the parents are out.") +
       choice("radio", "level", "with_adult", v.level === "with_adult", "with_adult", "lilac", "Student + Parent", "You go along and stay.")) +
-      '<p class="note" id="may-go"' + (v.level === "sitter" ? "" : " hidden") + ">When a new family books " + esc(v.first_name) + ", you can say whether you will go along.</p>",
+      '<p class="note" id="may-go"' + (v.level === "sitter" ? "" : " hidden") + ">The first time a family books " + esc(v.first_name) + ", you can say whether you will go along to that booking.</p>",
     bind: (form) => form.addEventListener("change", () => { $("#may-go").hidden = form.elements.level.value !== "sitter"; }),
     ask: (f) => { if (!f.level) throw new Error("Choose one."); return f; } },
   { key: "kids", label: "Ages", title: (n) => "Which kids can " + n + " watch?",
@@ -2742,6 +2742,7 @@ const STEPS = [
     ask: (f) => { if (f.rate === "") throw new Error("Enter an hourly rate."); return { ...f, rate_extra: f.rate_extra || "0" }; } },
   { key: "area", label: "Area", title: (n) => "How far will " + n + " go?",
     // Either a distance from home, on a slider that stops at the distances in MILES, or ZIP codes.
+    // Their box has no inputmode, since the number keys of an iPhone have no comma.
     html: (v) => {
       const near = v.travel_miles != null;
       const stop = near ? MILES.reduce((best, [m], i) => (Math.abs(m - v.travel_miles) < Math.abs(MILES[best][0] - v.travel_miles) ? i : best), 0) : 2;
@@ -2749,7 +2750,7 @@ const STEPS = [
         '<div id="goes-near" class="block-s"' + (near ? "" : " hidden") + '><label class="field slider"><span>Up to <output id="far"></output></span>' +
         '<input type="range" name="stop" min="0" max="' + (MILES.length - 1) + '" step="1" value="' + stop + '"></label>' +
         (S.me.located ? "" : '<p class="note">Distance is measured from your home. <a href="/account">Add your address</a></p>') + "</div>" +
-        '<div id="goes-zips" class="block-s"' + (near ? " hidden" : "") + ">" + field("ZIP codes they can go to", '<input type="text" name="zips" inputmode="numeric" value="' + esc(v.zips.join(", ")) + '">') + "</div>" +
+        '<div id="goes-zips" class="block-s"' + (near ? " hidden" : "") + ">" + field("ZIP codes they can go to", '<input type="text" name="zips" autocomplete="off" value="' + esc(v.zips.join(", ")) + '">', "Separate with commas, such as 11215, 11217.") + "</div>" +
         '<label class="check"><input type="checkbox" name="needs_ride"' + (v.needs_ride ? " checked" : "") + "><span>Needs a ride home<small>Parents see about how many miles.</small></span></label>";
     },
     bind: (form) => {
@@ -2781,7 +2782,7 @@ const STEPS = [
       choices("Can also help with", choice("checkbox", "helps", "homework", v.helps.includes("homework"), "homework", "sky", "Homework") +
       choice("checkbox", "helps", "bedtime", v.helps.includes("bedtime"), "bedtime", "lilac", "Bedtime") +
       choice("checkbox", "helps", "dinner", v.helps.includes("dinner"), "dinner", "mint", "Making dinner"), "small") +
-      field("Skills", '<input type="text" name="skills" maxlength="200" value="' + esc(v.skills) + '">', "Such as lifeguard, plays piano, speaks Spanish."),
+      field("Skills", '<input type="text" name="skills" maxlength="200" value="' + esc(v.skills) + '">', "Separate with commas, such as lifeguard, plays piano, speaks Spanish."),
     bind: (form) => {
       for (const x of $$('input[name="training"]', form)) x.addEventListener("change", () => { $('[data-on="' + x.value + '"]', form).hidden = !x.checked; });
       const box = $("#others");
@@ -2821,7 +2822,7 @@ const STEPS = [
       '<fieldset class="checks faces swatches"><legend>Background</legend>' + Object.entries(COLORS).map(([k, l]) => '<label><input type="radio" name="color" value="' + k + '"' + (k === v.color ? " checked" : "") + ">" +
         '<span class="ava bg-' + k + '"></span><span class="sr">' + l + "</span></label>").join("") + "</fieldset>" },
   { key: "seen", label: "Who sees it", title: (n) => "Who can see " + n + "'s page?",
-    html: (v) => choices("", choice("radio", "visible_to", "everyone", v.visible_to === "everyone", "everyone", "mint", "Every family nearby", "Without a parent in common, they see only the grade, the price and about how far, and no names.") +
+    html: (v) => choices("", choice("radio", "visible_to", "everyone", v.visible_to === "everyone", "everyone", "mint", "Every family nearby", "Parents you know, and parents known to someone you know, see the whole page. Others see only the grade, the price and about how far, and no names.") +
       choice("radio", "visible_to", "school", v.visible_to === "school", "at_school", "sky", "Families at our schools or groups", S.me.schools.length ? S.me.schools.map((x) => x.name).join(", ") + "" : "You have not added any yet.") +
       choice("radio", "visible_to", "known", v.visible_to === "known", "known", "pink", "Only families we know", "Those you invited or said you know.")) },
 ];
@@ -2957,7 +2958,7 @@ async function sitterFormPage(id, key) {
         if (last && next) return go(signUpPath(next));
         if (last) {
           toast(joining ? "You are all set" : v.first_name + "'s page is up");
-          if (joining) return doneJoining();
+          if (joining) return doneJoining(true);
           return go("/sitters/" + saved);
         }
         return go(link(at + 1, saved), !id);
@@ -3333,8 +3334,14 @@ function welcomeKidsPage() {
     }, () => go("/welcome/groups"), "Continue", '<button type="button" class="btn" id="add-kid">Add another kid</button>');
 }
 
-/** Where someone goes once signed up: what they came for, or else their students, or sitters to find. */
-const doneJoining = () => go(takeAfter() || (S.me.role === "sitter" ? "/family" : "/sitters"), true);
+/**
+ * Where someone goes once signed up: what they came for, or else the student just set up, or sitters to find.
+ * A step of signing up opened while signed out is not what they came for.
+ */
+function doneJoining(student = false) {
+  const after = takeAfter();
+  go((!after.startsWith("/welcome") && after) || (student || S.me.role === "sitter" ? "/family" : "/sitters"), true);
+}
 
 function welcomeGroupsPage() {
   return afterAbout(2, "Where else do families know you?", "This also helps you find families you may know. " + GROUPS_SAY, '<div id="groups" class="block-s"></div>',

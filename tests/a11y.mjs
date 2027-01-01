@@ -446,6 +446,8 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     // Taken back, so nobody's page changes for the second size.
     await page.click("#mine [data-know] >> nth=0");
     await page.waitForSelector('#mine [data-know]', { state: "detached" });
+    // A step opened while signed out is not where signing up ends.
+    await page.evaluate(() => localStorage.setItem("sbs_after", JSON.stringify([Date.now(), "/welcome/kids"])));
     await page.click("#next");
     await page.waitForSelector(".tile");
   }
@@ -899,8 +901,11 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     if (tip.x < plot.x - 1 || tip.x + tip.width > plot.x + plot.width + 1) problems.push(size + ": the numbers of a date run out of the chart");
   }
   await check("admin-chart");
-  const shown = await page.innerText(".chart-tip strong");
+  // The mouse goes away first, or the page moving under it counts as pointing at the chart again.
+  await page.mouse.move(0, 0);
   await page.focus("#chart");
+  await page.keyboard.press("ArrowLeft");
+  const shown = await page.innerText(".chart-tip strong");
   await page.keyboard.press("ArrowLeft");
   if ((await page.innerText(".chart-tip strong")) === shown) problems.push(size + ": the arrow keys do not move through the chart");
   await page.keyboard.press("Escape");
