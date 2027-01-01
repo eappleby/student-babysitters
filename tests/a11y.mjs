@@ -875,6 +875,9 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.fill("dialog textarea", "Ila is a joy.");
   await check("family-referral");
   await page.click("dialog [type=submit]");
+  // A kid's name is asked about first.
+  await page.waitForSelector("dialog .error >> text=may include a kid's name");
+  await page.click("dialog [type=submit]");
   await page.waitForSelector("#refer >> text=Change your referral");
   await page.fill("#how textarea", "Maya had a great time with Ila.");
   await page.click("#how button");

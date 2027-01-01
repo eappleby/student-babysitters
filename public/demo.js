@@ -268,9 +268,9 @@ function activityWith(a) {
 }
 // What sitters' parents wrote about the families they babysat for.
 let familyRecs = [
-  { id: id("frec"), to: people.Hannah, author: people.Leah, note: "Nora loves going there. Sam was fed and ready to play, and Hannah was home right when she said.", at: ago(20) },
-  { id: id("frec"), to: people.Hannah, author: people.Marcus, note: "Easy to plan with, and she told Zoe where everything was.", at: ago(64) },
-  { id: id("frec"), to: ME, author: people.Leah, note: "Sam and Nico are fun to watch, and the bedtime notes were a big help.", at: ago(5) },
+  { id: id("frec"), to: people.Hannah, author: people.Leah, note: "Our daughter loves going there. Their son was fed and ready to play, and Hannah was home right when she said.", at: ago(20) },
+  { id: id("frec"), to: people.Hannah, author: people.Marcus, note: "Easy to plan with, and she showed our daughter where everything was.", at: ago(64) },
+  { id: id("frec"), to: ME, author: people.Leah, note: "Their boys are fun to watch, and the bedtime notes were a big help.", at: ago(5) },
 ];
 let droppedFamilyRecs = 0;
 const recsOf = (a) => ({ list: familyRecs.filter((r) => r.to === a).sort(byNew).map((r) => ({ id: r.id, author: personOf(r.author), note: r.note, at: r.at })), dropped: a === ME ? droppedFamilyRecs : 0 });
@@ -465,6 +465,7 @@ const HANDLE = {
   feedback(p) { const r = mineRequest(p.id); if (p.sit_again === undefined) r.hire_again = p.hire_again; else r.sit_again = p.sit_again; return {}; },
   refer_family(p) {
     const to = mineRequest(p.id).from;
+    if (p.note && !p.sure && /\b(Maya|Ila|Asha)\b/.test(p.note)) return { named: true };
     const had = myRecOf(to);
     familyRecs = familyRecs.filter((r) => r !== had);
     if (p.note) familyRecs.push({ id: had ? had.id : id("frec"), to, author: ME, note: p.note, at: had ? had.at : new Date().toISOString() });

@@ -1477,7 +1477,7 @@ function recommendDialog(s, mine, asked) {
   dialog({
     title: "Referral for " + s.first_name,
     body: field("How you know " + s.first_name, '<select name="relation">' + options(Object.entries(RELATION), mine ? mine.relation : "hired") + "</select>") +
-      field("A few words", '<textarea name="note" maxlength="300">' + esc(mine ? mine.note : "") + "</textarea>", "Optional. Your name is shown with it."),
+      field("A few words", '<textarea name="note" maxlength="300">' + esc(mine ? mine.note : "") + "</textarea>", "Optional. Your name is shown with it, so leave out your kids' names."),
     submit: "Save",
     left: mine ? '<button type="button" class="btn danger left" id="unrec">Remove</button>' : asked ? '<button type="button" class="btn left" id="not-now">No thanks</button>' : "",
     work: async (v) => {
@@ -1509,19 +1509,24 @@ const recRow = (r, how, mine) => '<li class="rec"><p><span class="names">' + per
   (mine ? '<button type="button" class="linkish" data-drop-rec="' + esc(r.id) + '">Remove<span class="sr"> the referral from ' + esc(r.author.name) + "</span></button>" : "") + "</li>";
 
 /** What sitters' parents wrote about a family: for a sitter's parent the family asked, and for the family itself. Nothing when there is nothing. See ADR 81. */
-const familyRecs = (refs, mine) => (!refs || (!refs.list.length && !refs.dropped) ? "" : "<h2>Referrals</h2>" + (mine ? '<p class="sub small">Only you and the sitters\' parents you send a request to see these</p>' : "") +
+const familyRecs = (refs, mine) => (!refs || (!refs.list.length && !refs.dropped) ? "" : "<h2>Referrals</h2>" + '<p class="sub small">' + (mine ? "From parents of students who babysat for you. Only you and the sitters' parents you send a request to see them." : "From parents of students who babysat for them") + "</p>" +
   (refs.list.length ? '<ul class="block-s">' + refs.list.map((r) => recRow(r, "", mine)).join("") + "</ul>" : "") + (refs.dropped ? '<p class="sub small block-s">' + plural(refs.dropped, "referral", "referrals") + " removed by " + (mine ? "you" : "this family") + "</p>" : ""));
 
 /** A sitter's parent writes one about a family, on a booking that is over. */
 function familyReferralDialog(r, who) {
+  let asked = null;
   dialog({
     title: "Referral for " + who,
-    body: field("What is it like to babysit for them?", '<textarea name="note" maxlength="300" required>' + esc(r.my_referral || "") + "</textarea>", esc(capital(who)) + " and the sitters' parents they send a request to see this, with your name."),
+    body: field("What is it like to babysit for them?", '<textarea name="note" maxlength="300" required>' + esc(r.my_referral || "") + "</textarea>", esc(capital(who)) + " and the sitters' parents they send a request to see this, with your name. Leave out kids' names. Say \"our daughter\" or \"their son\" instead."),
     submit: "Save",
     left: r.my_referral ? '<button type="button" class="btn danger left" id="unrec">Remove</button>' : "",
     work: async (v) => {
       if (!v.note) throw new Error("Write a few words first.");
-      await api("refer_family", { id: r.id, note: v.note });
+      // A kid's name is asked about once. Saved again as it is, it is meant.
+      if ((await api("refer_family", { id: r.id, note: v.note, sure: v.note === asked })).named) {
+        asked = v.note;
+        throw new Error("This may include a kid's name. Change it, or select Save again to keep it.");
+      }
       toast("Referral saved");
       render();
     },

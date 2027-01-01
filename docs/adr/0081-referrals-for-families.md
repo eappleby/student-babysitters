@@ -18,3 +18,9 @@ added up without names (ADR 80).
 * The family can remove one. Requests then say how many were removed, not whose, and its writer cannot write another, as
   for a student (ADR 66).
 * It is not in the email that asks how it went, which already asks for enough.
+* Whoever reads one may know neither family, and kids' names are kept from them until they accept. So no name of the
+  writer's student is put beside it, only that the writers are parents of students who babysat for the family. The form
+  asks to leave names out, and asks again when it has one that either family saved. It can be kept, since Will and Grace
+  are words too. A referral for a student may name the
+  student, whom its readers can see, and its form asks the writer to leave out their own kids' names. That is not
+  checked, since those are the writer's own to share.
