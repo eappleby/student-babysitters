@@ -599,9 +599,9 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await open("/bookings");
   await page.click(".thread a:not(:has(.word)) >> nth=0");
   await page.waitForSelector("#feedback");
-  await open(new URL(page.url()).pathname + "?again=yes");
-  await page.waitForSelector("#feedback [value=true]:checked");
-  if (new URL(page.url()).search) problems.push(size + ": the answer from an email stays in the address");
+  await open(new URL(page.url()).pathname + "?how=1");
+  await page.waitForSelector("#how textarea:focus");
+  if (new URL(page.url()).search) problems.push(size + ": what an email adds stays in the address");
   await check("booking-past");
   for (const answer of ["false", "true"]) {
     const saved = page.waitForResponse((r) => r.url().endsWith("/api/feedback"));
@@ -743,7 +743,9 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await open("/hired");
   await page.waitForSelector("#cal .day.busy");
   await check("bookings-calendar");
-  await page.click("#month a >> nth=0");
+  // One that is over, which early in a month is not on the calendar.
+  await open("/bookings");
+  await page.click(".thread a:not(:has(.word)) >> nth=0");
   await page.click("dl a[href*='/sitters/']");
   await page.click("a[href*='/hired/']");
   await page.waitForSelector(".day.busy");
@@ -850,6 +852,18 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.waitForSelector(".status");
   await check("request-to-answer");
   if (!/(New here|canceled)/.test(await page.innerText(".facts"))) problems.push(size + ": a request says nothing of what the family booked before");
+  await open("/demo/bookings");
+  await page.click(".thread a >> text=Hannah");
+  await page.waitForSelector(".rec");
+  await check("request-referrals");
+  // The family reads its own from Settings, and can remove one.
+  await open("/demo/account");
+  await page.click(".btn >> text=See your referrals");
+  await page.waitForSelector("[data-drop-rec]");
+  await check("own-referrals");
+  await page.click("[data-drop-rec]");
+  await page.click("dialog .btn >> text=Remove");
+  await page.waitForSelector("main >> text=1 referral removed by you");
   // Once it is over, the sitter's parent says whether the student would babysit for them again.
   await open("/demo/bookings");
   await page.click(".thread a >> text=Priya");
@@ -857,6 +871,14 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await check("sit-again");
   await page.click("#feedback [value=true]");
   await page.waitForSelector(".toast >> text=Saved");
+  await page.click("#refer");
+  await page.fill("dialog textarea", "Ila is a joy.");
+  await check("family-referral");
+  await page.click("dialog [type=submit]");
+  await page.waitForSelector("#refer >> text=Change your referral");
+  await page.fill("#how textarea", "Maya had a great time with Ila.");
+  await page.click("#how button");
+  await page.waitForSelector("#talk .msg >> text=Maya had a great time");
 
   // Dana hires and has two sitters, so she can look at one at a time.
   await as("dana@example.com");

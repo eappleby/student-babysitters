@@ -175,7 +175,7 @@ ask("Maya", "Hannah", weekday(3), "15:30", "17:30", { school: 1 }, "sent", 0.1, 
 ask("Maya", "Grace", saturday(10), "11:00", "14:00", { school: 1 }, "sent", 0.6, [["Grace", 0.6, "Hi, I'm Grace. We moved here this month and have a daughter who is 6. We would love to meet you both first."]], { stranger: true, with_adult: false, seen: false });
 ask("Zoe", "Alex", saturday(4), "18:00", "21:30", { preschool: 1, school: 1 }, "accepted", 3, [["Alex", 3, "Hi Marcus, we have a dinner on Saturday. Is Zoe free?"], ["Marcus", 2.9, "She is, and she is excited. I will drop her off a little before 6."], ["Alex", 2.8, "Great. I will drive her home."]], { pets: { medium_dog: 1 } });
 ask("Nora", "Alex", dayFrom(-6), "18:00", "22:00", { preschool: 1, school: 1 }, "accepted", 12, [["Alex", 12, "Could Nora do bedtime for our two?"], ["Leah", 11, "Yes! She will drive herself over."]]);
-ask("Asha", "Alex", dayFrom(-27), "17:30", "21:00", { preschool: 1, school: 1 }, "accepted", 33, [["Alex", 33, "Is Asha around for our anniversary dinner?"], ["Priya", 32, "She would love to."]], { hire_again: true });
+ask("Asha", "Alex", dayFrom(-27), "17:30", "21:00", { preschool: 1, school: 1 }, "accepted", 33, [["Alex", 33, "Is Asha around for our anniversary dinner?"], ["Priya", 32, "She would love to."]], { hire_again: true, sit_again: true });
 ask("Maya", "Priya", dayFrom(-13), "15:30", "17:30", { preschool: 1, school: 1 }, "accepted", 18, [["Priya", 18, "Would Maya like to come over after school next week?"], ["Alex", 17, "Yes. She can walk over with yours."]], { hire_again: true });
 
 // ---- what the pages are told ----
@@ -184,7 +184,7 @@ const byNew = (a, b) => b.at.localeCompare(a.at);
 // How many parents at Alex's schools hired each.
 const HIRED = { Nora: 4 };
 // What the families who ask Alex have booked before.
-const PAST = { Hannah: { hired: 5, sitters: 3, canceled: 0, again: true }, Priya: { hired: 2, sitters: 1, canceled: 0, again: false } };
+const PAST = { Hannah: { hired: 5, sitters: 3, canceled: 0 }, Priya: { hired: 2, sitters: 1, canceled: 0 } };
 function card(s) {
   const recs = [...s.recs].sort(byNew);
   return copy({ id: s.id, ages: s.ages, mine: s.parent === ME, rate: s.rate, recs: recs.length, sits: s.sits, about: s.about, color: s.color, draft: s.draft, grade: s.grade, helps: s.helps, known: KNOWN.has(s.parent.id), tie: tieOf(s.parent), level: s.level,
@@ -266,6 +266,15 @@ function activityWith(a) {
     { id: r.id, asked: r.from === ME, sitter: calledIn(r), avatar: r.sitter ? r.sitter.avatar : null, color: r.sitter ? r.sitter.color : null, day: r.day, start: r.start, end: r.end, status: r.status, change: r.change ? (r.change.by === ME ? "mine" : "theirs") : null }));
   return out.sort(byNew);
 }
+// What sitters' parents wrote about the families they babysat for.
+let familyRecs = [
+  { id: id("frec"), to: people.Hannah, author: people.Leah, note: "Nora loves going there. Sam was fed and ready to play, and Hannah was home right when she said.", at: ago(20) },
+  { id: id("frec"), to: people.Hannah, author: people.Marcus, note: "Easy to plan with, and she told Zoe where everything was.", at: ago(64) },
+  { id: id("frec"), to: ME, author: people.Leah, note: "Sam and Nico are fun to watch, and the bedtime notes were a big help.", at: ago(5) },
+];
+let droppedFamilyRecs = 0;
+const recsOf = (a) => ({ list: familyRecs.filter((r) => r.to === a).sort(byNew).map((r) => ({ id: r.id, author: personOf(r.author), note: r.note, at: r.at })), dropped: a === ME ? droppedFamilyRecs : 0 });
+const myRecOf = (a) => familyRecs.find((r) => r.to === a && r.author === ME);
 /** What is on Alex's Notifications page. */
 const notices = () => {
   const line = (kind, a, days, sitter = null) => ({ kind, at: ago(days), new: !looked, person: { ...personOf(a), tie: tieOf(a), ...whyOf(a) }, sitter });
@@ -318,8 +327,9 @@ const HANDLE = {
       note: t.messages.length && t.messages[0].by === t.from ? t.messages[0].body : "", ride: r.sitter && r.sitter.needs_ride && r.from === ME && r.address === HOME ? AWAY[r.sitter.first_name] ?? 1 : null, needs_ride: r.sitter ? r.sitter.needs_ride : null, level: r.sitter ? r.sitter.level : null,
       blocked: blocked.has(who.other.id), writable: ["sent", "accepted"].includes(r.status) && !blocked.has(who.other.id), change: r.change ? { mine: r.change.by === ME, day: r.change.day, start: r.change.start, end: r.change.end, until: r.change.until } : null,
       tie: { ...(hidden(r) ? NO_TIE : tieOf(other(r))), says: r.from !== ME && saying().includes(other(r)) }, area: "Fairview, NY", sit: r.day && (r.from === ME || (r.status === "accepted" && r.day >= dayFrom(-1))) ? { address: r.address, house: copy(r.from === ME ? { ...house, kids: kidsSay(r) } : { ...THEIRS, kids: THEIRS.kids.split(", ").slice(0, r.kids).join(", ") }) } : null, stranger: !!r.stranger, with_adult: !!r.with_adult, said_along: !!r.said_along, first: !requests.some((x) => x !== r && x.from === r.from && x.sitter === r.sitter && x.status === "accepted"), usual: r.to === ME && r.status === "sent" ? !!free(r.sitter, r.day, r.start, r.end, r) : null,
-      about: r.to === ME ? { since: r.from.since, ...(PAST[r.from.name.split(" ")[0]] || { canceled: 0, hired: 0, sitters: 0, again: false }), schools: ME.schools.filter((x) => r.from.schools.includes(x)).map((x) => x.name) } : null, dates: r.series ? together(r).map((x) => ({ id: x.id, day: x.day, start: x.start, end: x.end, status: x.status })) : [], parent_is: r.sitter && who.asked && sees(r.sitter) ? r.sitter.parent_is : null, hire_again: r.hire_again, sit_again: r.to === ME ? r.sit_again : null, parent_home: r.parent_home,
+      about: r.to === ME ? { since: r.from.since, ...(PAST[r.from.name.split(" ")[0]] || { canceled: 0, hired: 0, sitters: 0 }), schools: ME.schools.filter((x) => r.from.schools.includes(x)).map((x) => x.name) } : null, dates: r.series ? together(r).map((x) => ({ id: x.id, day: x.day, start: x.start, end: x.end, status: x.status })) : [], parent_is: r.sitter && who.asked && sees(r.sitter) ? r.sitter.parent_is : null, hire_again: r.hire_again, sit_again: r.sit_again, parent_home: r.parent_home,
       review: r.from === ME && r.sitter ? copy(r.sitter.recs.filter((x) => x.author === ME).map((x) => ({ relation: x.relation, note: x.note }))[0] || null) : null,
+      referrals: r.to === ME && ["sent", "accepted"].includes(r.status) && !isOver(r) ? recsOf(r.from) : null, my_referral: r.to === ME ? (myRecOf(r.from) || { note: null }).note : null, may_refer: r.to === ME && r.status === "accepted" && isOver(r),
       may_review: r.from === ME && !!r.sitter && !r.sitter.recs.some((x) => x.author === ME) } };
   },
   send_request(p) {
@@ -453,6 +463,14 @@ const HANDLE = {
     return { me: whoAmI() };
   },
   feedback(p) { const r = mineRequest(p.id); if (p.sit_again === undefined) r.hire_again = p.hire_again; else r.sit_again = p.sit_again; return {}; },
+  refer_family(p) {
+    const to = mineRequest(p.id).from;
+    const had = myRecOf(to);
+    familyRecs = familyRecs.filter((r) => r !== had);
+    if (p.note) familyRecs.push({ id: had ? had.id : id("frec"), to, author: ME, note: p.note, at: had ? had.at : new Date().toISOString() });
+    return {};
+  },
+  drop_family_referral(p) { familyRecs = familyRecs.filter((r) => r.id !== p.id); droppedFamilyRecs++; return {}; },
   recommend(p) {
     const s = find(p.sitter_id);
     s.recs = s.recs.filter((r) => r.author !== ME);
@@ -464,7 +482,7 @@ const HANDLE = {
   member(p) {
     const a = byId(p.id);
     if (!a) throw new No("That is no longer here.", 404);
-    return { member: { ...personOf(a), tie: tieOf(a), me: a === ME, known: KNOWN.has(a.id), blocked: blocked.has(a.id), since: a.since, joined: null, schools: copy(schoolsOf(a)), activity: activityWith(a),
+    return { member: { ...personOf(a), tie: tieOf(a), me: a === ME, known: KNOWN.has(a.id), blocked: blocked.has(a.id), since: a.since, joined: null, schools: copy(schoolsOf(a)), activity: activityWith(a), referrals: a === ME ? recsOf(ME) : null,
       sitters: sitters.filter((s) => s.parent === a && !s.draft && !s.paused && !blocked.has(a.id) && sees(s)).map(card) } };
   },
   people: () => ({ left: 100, known: [...KNOWN].map((k) => ({ tie: tieOf(byId(k)), common: IN_COMMON[keyOf(byId(k))] || 0, ...whyOf(byId(k)), id: k, name: nameOf(byId(k)), second: "", how: k === people.Hannah.id ? "invited" : k === people.Priya.id ? "invited_by" : "" })),

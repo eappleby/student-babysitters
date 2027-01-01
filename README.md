@@ -96,8 +96,10 @@ sends. Nothing else needs to be installed. The data resets when it stops.
 * **Referrals.** Parents write one under their own name, and a sitter's
   parent can ask people they know, or anyone by email. After the
   day, the parent who hired says privately whether they would hire again, and the
-  sitter's parent whether the sitter would babysit for them again. Whoever is asked next sees
-  the family's bookings, sitters and cancellations, and when most would, that sitters would come back.
+  sitter's parent whether the sitter would babysit for them again. Each sees the other's answer, and nobody else does. Both can also write how it went, which
+  goes to their messages, and both get an email that asks. The sitter's parent can write a referral for the family,
+  which only the family and the sitters' parents they ask can read.
+  A sitter's parent who is asked sees how many bookings the family had, with how many sitters, and how many it canceled.
 * **Saving.** A heart keeps a sitter on My saved sitters, in the account menu. Nobody
   else is told.
 * **A parent's page** has the schools in common, their babysitter and the

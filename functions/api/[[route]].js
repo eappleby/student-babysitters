@@ -68,6 +68,8 @@ const ACTIONS = new Map(Object.entries({
   mail: "sbs_mail",
   save_mail: "sbs_save_mail",
   drop_referral: "sbs_drop_referral",
+  refer_family: "sbs_refer_family",
+  drop_family_referral: "sbs_drop_family_referral",
   add_partner: "sbs_add_partner",
   partner_agree: "sbs_partner_agree",
   remove_partner: "sbs_remove_partner",

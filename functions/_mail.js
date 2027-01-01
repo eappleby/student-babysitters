@@ -37,7 +37,7 @@ const STANDS = { sent: "Not answered yet", accepted: "Accepted", declined: "Decl
 // What the grown-up is to the student, when not a parent, and whose profile it is.
 const KIN = { guardian: "guardian", grandmother: "grandmother", grandfather: "grandfather", aunt: "aunt", uncle: "uncle" };
 const THEIR = { she: "her", he: "his", they: "their" };
-const button = (site, label, path, plain) => '<a href="' + esc(site + path) + '" style="display:inline-block;background:' + (plain ? "#ffffff;color:#0b7a6e" : "#0b7a6e;color:#ffffff") + ';border:2px solid #0b7a6e;text-decoration:none;font-size:16px;line-height:20px;font-weight:700;padding:12px 24px;border-radius:10px">' + esc(label) + "</a>";
+const button = (site, label, path) => '<a href="' + esc(site + path) + '" style="display:inline-block;background:#0b7a6e;color:#ffffff;border:2px solid #0b7a6e;text-decoration:none;font-size:16px;line-height:20px;font-weight:700;padding:12px 24px;border-radius:10px">' + esc(label) + "</a>";
 const table = (style, rows) => '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;' + style + '">' + rows + "</table>";
 const circle = (size, gap, drop) => '<span style="display:inline-block;width:' + size + "px;height:" + size + "px;border-radius:50%;background:#ffffff;margin-right:" + gap + 'px;vertical-align:-' + drop + 'px"></span>';
 /** Facts as rows, a name and what it is. Each value is already safe. */
@@ -50,13 +50,13 @@ const facts = (rows) => table("margin:8px 0 24px;border-top:1px solid #e2e7eb", 
  * on each part, which is what mail apps read, and has no pictures, which
  * many of them hide.
  */
-function page(site, title, body, label, path, { under = "", second = null } = {}) {
+function page(site, title, body, label, path, { under = "" } = {}) {
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light"></head><body style="margin:0;padding:0;background:#eef2f4">' +
     table("background:#eef2f4;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:24px;color:#22303c", '<tr><td align="center" style="padding:32px 12px">' +
       table("max-width:600px;text-align:left", '<tr><td bgcolor="#0b7a6e" style="background:#0b7a6e;border-radius:16px 16px 0 0;padding:20px 28px"><a href="' + esc(site) + '/" style="color:#ffffff;text-decoration:none;font-size:20px;line-height:28px;font-weight:700">' + circle(18, 3, 2) + circle(10, 10, 5) + "Student Babysitters</a></td></tr>" +
         '<tr><td bgcolor="#ffffff" style="background:#ffffff;border-radius:0 0 16px 16px;padding:32px 28px 36px"><h1 style="margin:0 0 16px;font-size:26px;line-height:32px;font-weight:800">' + title + "</h1>" +
         body.filter(Boolean).map((b) => (Array.isArray(b) ? facts(b) : '<p style="margin:0 0 16px">' + b + "</p>")).join("") +
-        '<p style="margin:24px 0 0">' + button(site, label, path) + (second ? "&nbsp; " + button(site, second[0], second[1], true) : "") + "</p>" + (under ? '<p style="margin:24px 0 0;color:#55636f">' + under + "</p>" : "") + "</td></tr>" +
+        '<p style="margin:24px 0 0">' + button(site, label, path) + "</p>" + (under ? '<p style="margin:24px 0 0;color:#55636f">' + under + "</p>" : "") + "</td></tr>" +
         FOOT) + "</td></tr>") + "</body></html>";
 }
 // Where letter() puts the foot, which differs by who reads it.
@@ -162,9 +162,8 @@ function write(env, site, m) {
     case "remind":
       return mail("Reminder: " + about + " babysits tomorrow", [sitter + " babysits for " + (m.mine ? from : "you") + " tomorrow, " + whenOf(m) + "."], "See the details", thread, { title: sitter + " babysits tomorrow" });
     case "after":
-      // Each button opens the booking with that answer picked. Nothing is saved until the parent saves it there.
-      if (m.mine) return mail("How did it go with " + subjectFrom + "?", ["Would " + sitter + " babysit for " + from + " again?", "They do not see your answer."], "Yes", thread + "?again=yes", { second: ["No", thread + "?again=no"] });
-      return mail("How did it go with " + about + "?", ["Would you hire " + sitter + " again?"], "Yes", thread + "?again=yes", { second: ["No", thread + "?again=no"] });
+      // Both parents are asked. What they write goes to the other as a message, and never by email.
+      return mail("How did it go with " + (m.mine ? subjectFrom : about) + "?", ["Tell " + from + " how it went. Only their family sees what you write."], "Write to " + from, thread + "?how=1");
     case "change":
       return mail(subjectFrom + " would like to change " + about + "'s booking", [moved, "Accept by " + untilOf(m) + ", or the booking is canceled."], "View the change", thread);
     case "changed":

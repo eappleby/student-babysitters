@@ -943,9 +943,9 @@ test("the emails about a reminder, a review, a referral, a school and a report s
   const html = (m) => letter({}, "https://x.test", { ...base, ...m });
   assert.equal(html({ kind: "remind" }).subject, "Reminder: Leo babysits tomorrow");
   assert.match(html({ kind: "remind", mine: true }).html, /Leo babysits for Priya Shah tomorrow, Saturday, January 9, 6-9:30 PM\.<\/p><p[^>]*><a/);
-  assert.match(html({ kind: "after" }).html, /bookings\/rqst_1\?again=yes.*bookings\/rqst_1\?again=no/);
-  assert.equal(html({ kind: "after", mine: true }).subject, "How did it go with Priya Shah?");
-  assert.match(html({ kind: "after", mine: true }).html, /Would Leo babysit for Priya Shah again\?/);
+  const went = [html({ kind: "after" }), html({ kind: "after", mine: true })];
+  assert.deepEqual(went.map((m) => m.subject), ["How did it go with Leo?", "How did it go with Priya Shah?"]);
+  for (const m of went) assert.match(m.html, /Only their family sees what you write.*bookings\/rqst_1\?how=1/);
   assert.match(html({ kind: "referral", pronouns: "she", parent_is: "mom" }).html, /Leo's parent, Priya Shah, is asking for referrals to help establish her babysitting profile/);
   assert.match(html({ kind: "referral", parent_is: "aunt" }).html, /Leo's aunt, Priya Shah, is asking for referrals to help establish Leo's babysitting profile/);
   // What the database sends with each.

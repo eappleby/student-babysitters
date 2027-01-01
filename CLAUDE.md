@@ -216,7 +216,8 @@ Later that day:
   for (`sbs_kids_say()`), and otherwise still the count. They are
   in one box, with house info in another under it. What can be done is a row of
   buttons with a picture and a word over both. Would you hire again is a thumb,
-  and private: it never opens a referral, which is public.
+  and private: it never opens a referral, which is public. Under it How did it go? sends a message
+  to the other parent, for a month. An email asks both after the first booking.
 * The box that asks can Maya babysit is the question, the message that came with it, and
   Accept and Decline. Who asks is in Details: the connection and past bookings.
   Whether the parent goes along is asked after Accept, in a dialog whose buttons are the two answers.
@@ -309,7 +310,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 80.
+See ADR 8 to ADR 81.
 
 ## Architecture
 
@@ -519,8 +520,10 @@ has a case for each rule. Add a case with any new rule.
 * A hire again answer can be given only by the parent who asked, only on
   an accepted request, and only once the day has come. Only the sitter's
   parent sees it, and it is never counted for others (ADR 64). The sitter's parent
-  answers `sit_again`, which the family is never told. `sbs_wanted_back()` turns
-  those into a yes or nothing for the next parent asked: never a count, a no or who (ADR 80).
+  answers `sit_again`, which only the family sees (ADR 80).
+* `family_referrals` are written by a sitter's parent about a family, on a past booking. `sbs_request()` gives them
+  to a sitter's parent only while the family's request waits or its booking is ahead, and `sbs_member()` only to the
+  family itself. Never on a family's page for others, in search or in an email (ADR 81).
 * `known` on a sitter or member is true when they are in the viewer's
   `connections` or either invited the other.
 * The pages behind the member's menu are grouped in `SECTIONS` in app.js. A

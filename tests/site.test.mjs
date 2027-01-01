@@ -321,6 +321,40 @@ test("a recommendation carries its author's name, and nobody recommends their ow
   assert.equal((await dana.api("sitter", { id: leo })).data.sitter.recommendations.length, 1);
 });
 
+test("a family's referrals are read by the family and by a sitter's parent they ask, and by nobody else", async () => {
+  const w = await makeWorld();
+  const [dana, hannah, marcus] = [await signedIn(w, "dana@example.com"), await signedIn(w, "hannah@example.com"), await signedIn(w, "marcus@example.com")];
+  const at = async (to, status, days) => (await w.one("insert into requests (id, from_id, to_id, sitter_id, sitter_name, day, start_time, end_time, status) select sbs_id('rqst'), f.id, t.id, s.id, s.first_name, sbs_today() + $3::int, '15:00', '17:00', $2 from accounts f, accounts t join sitters s on s.account_id = t.id where f.email = 'hannah@example.com' and t.email = $1 limit 1 returning id", [to, status, days])).id;
+  await w.db.query("delete from requests where from_id = (select id from accounts where email = 'hannah@example.com')");
+  const ahead = await at("marcus@example.com", "sent", 9);
+  assert.equal((await dana.api("refer_family", { id: await at("dana@example.com", "sent", 9), note: "Lovely" })).status, 404, "not before babysitting for them");
+  const past = await at("dana@example.com", "accepted", -3);
+  const seen = async (b, id) => (await b.api("request", { id })).data.request;
+  assert.equal((await seen(dana, past)).may_refer, true);
+  assert.equal((await hannah.api("refer_family", { id: past, note: "I am great" })).status, 404, "not one's own family");
+  assert.equal((await dana.api("refer_family", { id: past, note: "Call 212 555 0100" })).data.reason, "reach");
+  for (const note of ["Kind", "Kind and on time"]) assert.equal((await dana.api("refer_family", { id: past, note })).status, 200);
+  const { referrals } = await seen(marcus, ahead);
+  assert.deepEqual(referrals.list.map((r) => r.note), ["Kind and on time"], "one each");
+  assert.equal((await seen(hannah, ahead)).referrals, null);
+  assert.equal((await seen(dana, past)).referrals, null, "not once it is over");
+  const me = (await hannah.get("/auth/me")).data.me.id;
+  assert.equal((await marcus.api("member", { id: me })).data.member.referrals, null, "nor on their page");
+  assert.equal((await hannah.api("member", { id: me })).data.member.referrals.list.length, 1);
+  assert.ok((await hannah.api("notices")).data.notices.some((n) => n.kind === "family"));
+  // Once the request is declined they are gone from it.
+  await w.db.query("update requests set status = 'declined' where id = $1", [ahead]);
+  assert.equal((await seen(marcus, ahead)).referrals, null);
+  await w.db.query("update requests set status = 'sent' where id = $1", [ahead]);
+  // Only the family removes one, for good.
+  const { id } = referrals.list[0];
+  assert.equal((await marcus.api("drop_family_referral", { id })).status, 404);
+  assert.equal((await hannah.api("drop_family_referral", { id })).status, 200);
+  assert.deepEqual((await seen(marcus, ahead)).referrals, { list: [], dropped: 1 });
+  assert.equal((await seen(dana, past)).may_refer, false);
+  assert.equal((await dana.api("refer_family", { id: past, note: "Again" })).status, 404);
+});
+
 test("a request is between two parents and nobody else", async () => {
   const w = await makeWorld();
   const hannah = await signedIn(w, "hannah@example.com");
@@ -361,23 +395,11 @@ test("a request is between two parents and nobody else", async () => {
   assert.equal((await hannah.api("feedback", { id, hire_again: true })).status, 200);
   assert.equal((await dana.api("request", { id })).data.request.hire_again, true, "his parent sees it");
 
-  // His parent says whether he would babysit for her again, which she is never told.
+  // His parent says whether he would babysit for her again, and only she is told.
   assert.equal((await hannah.api("feedback", { id, sit_again: true })).status, 404, "only the sitter's parent");
   assert.equal((await dana.api("feedback", { id, sit_again: "maybe" })).status >= 400, true);
   assert.equal((await dana.api("feedback", { id, sit_again: true })).status, 200);
-  assert.equal((await dana.api("request", { id })).data.request.sit_again, true);
-  assert.equal((await hannah.api("request", { id })).data.request.sit_again, null);
-  // It is said to others only as a yes, once two families say so and more than say not.
-  const back = async () => (await w.one("select sbs_wanted_back(from_id) b from requests where id = $1", [id])).b;
-  assert.equal(await back(), false, "one answer would give away whose it is");
-  const answer = (email, yes) => w.db.query("insert into requests (id, from_id, to_id, sitter_name, day, status, sit_again) select sbs_id('rqst'), r.from_id, a.id, 'X', sbs_today() - 1, 'accepted', $3 from requests r, accounts a where r.id = $1 and a.email = $2", [id, email, yes]);
-  await answer("marcus@example.com", true);
-  assert.equal(await back(), true);
-  await answer("priya@example.com", false);
-  assert.equal(await back(), true);
-  await answer("tomas@example.com", false);
-  assert.equal(await back(), false, "as many would not");
-  await w.db.query("delete from requests where sitter_name = 'X'");
+  for (const b of [dana, hannah]) assert.equal((await b.api("request", { id })).data.request.sit_again, true);
 
   await w.db.query("update requests set day = current_date + 7 where id = $1", [id]);
   assert.equal((await hannah.api("cancel_request", { id })).status, 200);

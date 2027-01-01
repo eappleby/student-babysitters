@@ -542,6 +542,8 @@ a.chip { color: var(--ink); text-decoration: none; }
 .prose { white-space: pre-line; max-width: 68ch; }
 .rec { padding: 14px 0; border-bottom: 1px solid var(--line); }
 .rec:first-child { border-top: 1px solid var(--line); }
+.pair .rec:first-child { border-top: 0; }
+.pair .rec:last-child { border-bottom: 0; }
 .rec p + p { margin-top: 4px; }
 .people > li:has(.know) { flex-wrap: nowrap; }
 .people > li:has(.know) > span:first-child { min-width: 0; }
@@ -644,6 +646,9 @@ a.chip { color: var(--ink); text-decoration: none; }
 .went { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-bottom: 20px; padding: 14px 20px; }
 form.went { justify-content: space-between; }
 .went h2 { font-size: 1.0625rem; }
+.gone { margin-bottom: 20px; }
+.gone .went { margin: 0; padding: 14px 0; }
+#how { padding: 12px 0 16px; }
 .went > .icon { color: var(--teal); }
 .went .picks { align-items: center; }
 .went .picks span { gap: 8px; }

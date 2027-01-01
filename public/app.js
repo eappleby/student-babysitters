@@ -1504,6 +1504,36 @@ function recommendDialog(s, mine, asked) {
 
 const relationSays = (r, name) => ({ hired: "hired " + name, friend: "family friend", neighbor: "neighbor", coach: "coach or teacher", other: "knows the family" }[r] || "");
 
+/** One referral, for a student or a family. how is what follows its writer's name, and mine whether the reader may remove it. */
+const recRow = (r, how, mine) => '<li class="rec"><p><span class="names">' + person(r.author) + "</span>" + esc(how) + "</p>" + (r.note ? "<p>" + esc(r.note) + "</p>" : "") + '<p class="sub small">' + esc(fmtStamp(r.at)) + "</p>" +
+  (mine ? '<button type="button" class="linkish" data-drop-rec="' + esc(r.id) + '">Remove<span class="sr"> the referral from ' + esc(r.author.name) + "</span></button>" : "") + "</li>";
+
+/** What sitters' parents wrote about a family: for a sitter's parent the family asked, and for the family itself. Nothing when there is nothing. See ADR 81. */
+const familyRecs = (refs, mine) => (!refs || (!refs.list.length && !refs.dropped) ? "" : "<h2>Referrals</h2>" + (mine ? '<p class="sub small">Only you and the sitters\' parents you send a request to see these</p>' : "") +
+  (refs.list.length ? '<ul class="block-s">' + refs.list.map((r) => recRow(r, "", mine)).join("") + "</ul>" : "") + (refs.dropped ? '<p class="sub small block-s">' + plural(refs.dropped, "referral", "referrals") + " removed by " + (mine ? "you" : "this family") + "</p>" : ""));
+
+/** A sitter's parent writes one about a family, on a booking that is over. */
+function familyReferralDialog(r, who) {
+  dialog({
+    title: "Referral for " + who,
+    body: field("What is it like to babysit for them?", '<textarea name="note" maxlength="300" required>' + esc(r.my_referral || "") + "</textarea>", esc(capital(who)) + " and the sitters' parents they send a request to see this, with your name."),
+    submit: "Save",
+    left: r.my_referral ? '<button type="button" class="btn danger left" id="unrec">Remove</button>' : "",
+    work: async (v) => {
+      if (!v.note) throw new Error("Write a few words first.");
+      await api("refer_family", { id: r.id, note: v.note });
+      toast("Referral saved");
+      render();
+    },
+  });
+  const un = $("#unrec");
+  if (un) un.addEventListener("click", async () => {
+    try { await api("refer_family", { id: r.id, note: "" }); } catch (x) { if (!(x instanceof Halt)) toast(x.message); return; }
+    un.closest("dialog").close();
+    render();
+  });
+}
+
 /** Asks people for a referral: any number the parent knows here, and one more by email. */
 async function askReferralDialog(s) {
   const { people } = await api("referral_people", { id: s.id });
@@ -1732,8 +1762,7 @@ async function sitterPage(id, then) {
       (more.length ? '<section class="block"><h2>More</h2><dl class="boxed table">' + more.map(([k, v]) => "<div><dt>" + k + "</dt><dd>" + v + "</dd></div>").join("") + "</dl></section>" : "") +
       '<section class="block"><h2>When ' + esc(s.first_name) + ' is free</h2><div id="cal"></div></section>' +
       '<section class="block" id="refs"><h2 tabindex="-1">Referrals</h2>' +
-      (s.recommendations.length ? "<ul>" + s.recommendations.map((r) => '<li class="rec"><p><span class="names">' + person(r.author) + "</span>, " +
-        esc(relationSays(r.relation, s.first_name)) + "</p>" + (r.note ? "<p>" + esc(r.note) + "</p>" : "") + '<p class="sub small">' + esc(fmtStamp(r.at)) + "</p>" + (s.mine ? '<button type="button" class="linkish" data-drop-rec="' + esc(r.id) + '">Remove<span class="sr"> the referral from ' + esc(r.author.name) + "</span></button>" : "") + "</li>").join("") + "</ul>"
+      (s.recommendations.length ? "<ul>" + s.recommendations.map((r) => recRow(r, ", " + relationSays(r.relation, s.first_name), s.mine)).join("") + "</ul>"
         : '<p class="sub">Nobody yet.</p>') +
       (s.dropped ? '<p class="sub small block-s">' + plural(s.dropped, "referral", "referrals") + " removed by " + esc(parentOf(s.first_name, s.parent_is)) + "</p>" : "") +
       (s.mine ? (s.draft || !isShown(s) ? "" : '<p class="block"><button type="button" class="btn" id="ask-ref">Ask for a referral</button></p>')
@@ -2173,7 +2202,7 @@ async function noticesPage(open) {
   if (open && !one) return moveTo("/notifications");
   S.fresh.delete(open);
   // What each kind says after the parent's name.
-  const says = (n) => ({ says: "says they know you", too: "knows you too", here: "joined from your invitation", grades: "Parents with kids in your kids' grades joined", year: "Grades went up on July 1. Are your kids' schools and grades still right?" }[n.kind]
+  const says = (n) => ({ says: "says they know you", too: "knows you too", here: "joined from your invitation", family: "wrote a referral for your family", grades: "Parents with kids in your kids' grades joined", year: "Grades went up on July 1. Are your kids' schools and grades still right?" }[n.kind]
     || { joined: "joined from " + n.sitter.name + "'s link", ask: "asked you for a referral for " + n.sitter.name, referral: "wrote a referral for " + n.sitter.name }[n.kind]);
   const row = (n) => paneRow({ href: "/notifications/" + keyOf(n), on: n === one, unread: S.fresh.has(keyOf(n)), at: n.at, face: n.person ? initialOf(n.person.name) : '<span class="ava small all">' + icon("schoolhouse") + "</span>",
     text: "<span>" + (n.person ? "<strong>" + esc(n.person.name) + "</strong> " : "") + esc(says(n)) + "</span>" });
@@ -2195,6 +2224,10 @@ async function noticeView(n, says) {
     const { sitter: s } = await api("sitter", { id: n.sitter.id });
     const r = s.recommendations.find((x) => x.author.id === n.person.id);
     return page("Referral for " + n.sitter.name, lead + (r && r.note ? '<p class="rec-note">' + esc(r.note) + "</p>" : "") + '<div class="actions block-s"><a class="btn" href="/sitters/' + esc(n.sitter.id) + '">See ' + esc(n.sitter.name) + "'s page</a></div>");
+  }
+  if (n.kind === "family") {
+    const r = (await api("member", { id: S.me.id })).member.referrals.list.find((x) => x.author.id === n.person.id);
+    return page("Referral for your family", lead + (r ? '<p class="rec-note">' + esc(r.note) + "</p>" : "") + '<div class="actions block-s"><a class="btn" href="/members/' + esc(S.me.id) + '">See your referrals</a></div>');
   }
   if (n.kind === "year") return page("A new school year", lead + '<div class="actions block-s"><a class="btn primary" href="/kids">Check</a></div>');
   if (n.kind === "grades") {
@@ -2316,9 +2349,8 @@ function goingDialog(r, who, decide) {
 const ENOUGH = 5;
 const keptSay = (done, off) => (done + off < ENOUGH ? "" : Math.round((100 * done) / (done + off)) + "% of bookings completed");
 
-/** What a family has booked here: 5 bookings with 3 sitters, 0 canceled. Under it, that sitters would come back, which is never a count. See ADR 80. */
-const familySay = (a) => (!a.hired && !a.canceled ? "New here" : plural(a.hired, "booking", "bookings") + (a.sitters ? " with " + plural(a.sitters, "sitter", "sitters") : "") + ", " + a.canceled + " canceled") +
-  (a.again ? '<span class="sub block-line">Sitters would babysit for them again</span>' : "");
+/** What a family has booked here: 5 bookings with 3 sitters, 0 canceled. See ADR 80. */
+const familySay = (a) => (!a.hired && !a.canceled ? "New here" : plural(a.hired, "booking", "bookings") + (a.sitters ? " with " + plural(a.sitters, "sitter", "sitters") : "") + ", " + a.canceled + " canceled");
 
 const AGED = { infant: "under 1", toddler: "1-2", preschool: "3-4", school: "5-7", older: "8 and up" };
 /** How many kids and how old: 1 (5-7 years old), or 3 (1 aged 3-4, 2 aged 5-7). */
@@ -2379,7 +2411,8 @@ async function bookingPage(asked) {
     (r.dates.length > 1 ? '<h3 class="block">All the dates</h3><ul class="people">' + r.dates.map((x) => "<li>" + (x.id === r.id ? "<strong>" + esc(fmtSpan(x)) + "</strong>" : '<a href="/bookings/' + esc(x.id) + '">' + esc(fmtSpan(x)) + "</a>") + "<span>" + wordOf({ ...x, asked: r.asked }).replace(DOT, "") + "</span></li>").join("") + "</ul>" : "") +
     "";
   // A parent who hired says what others read about the student here, not on the student's page.
-  const doing = tools + (rates && (r.review || r.may_review) ? tool("pencil", r.review ? "Change your referral" : "Write a referral", 'id="review"') : "") + (!over && (booked || (r.status === "sent" && r.asked)) ? (booked ? tool("bookings", "Add to calendar", 'id="ics"') : "") +
+  const doing = tools + (rates && (r.review || r.may_review) ? tool("pencil", r.review ? "Change your referral" : "Write a referral", 'id="review"') : "") +
+      (done && !r.asked && (r.my_referral || r.may_refer) ? tool("pencil", r.my_referral ? "Change your referral" : "Write a referral", 'id="refer"') : "") + (!over && (booked || (r.status === "sent" && r.asked)) ? (booked ? tool("bookings", "Add to calendar", 'id="ics"') : "") +
       (r.sitter_id && (booked || r.dates.length < 2) ? tool("clock", "Change", 'id="move"') : "") +
       (r.change && !r.change.mine ? "" : tool("close", "Cancel", 'data-do="cancel"', " danger")) +
       (ahead.length > 1 && booked ? tool("close", "Cancel all " + ahead.length, 'data-do="cancel_all"', " danger") : "") : "");
@@ -2390,24 +2423,26 @@ async function bookingPage(asked) {
     (knows ? '<dl class="facts">' + knows + "</dl>" : '<p class="sub block-s">' + (r.asked ? "Emergency contacts, wifi and bedtime." : esc(who) + " has not added anything yet.") + "</p>") +
     (editing ? '<div class="actions block-s"><a class="btn" href="/house">' + (knows ? "Change" : "Add") + " house info</a></div>"
       : (knows || names) && booked ? '<div class="actions block-s"><button type="button" class="btn" id="share-sit">Share with ' + esc(r.sitter) + "</button></div>" : "");
-  // An email's Yes or No arrives with that answer picked, for the parent to save.
-  const again = { yes: true, no: false }[new URLSearchParams(location.search).get("again")];
-  // Each parent has a question of their own: to hire the sitter again, or to babysit for the family again.
+  const recs = familyRecs(r.referrals, false);
+  // Each parent has a question of their own, answered with a tap: to hire the sitter again, or to babysit for the family again.
   const mineIs = r.asked ? "hire_again" : "sit_again";
-  const hire = r[mineIs] === null && again !== undefined ? again : r[mineIs];
-  const toSave = again !== undefined && r[mineIs] === null;
-  const thumb = (value, pic, label) => '<label><input type="radio" name="' + mineIs + '" value="' + value + '"' + (hire === value ? " checked" : "") + "><span>" + icon(pic) + label + "</span></label>";
-  const went = (done ? '<form id="feedback" class="went boxed" novalidate><div><h2 id="went">' + (rates ? "Would you hire " + esc(r.sitter) + ' again?</h2><p class="sub small">Only ' + esc(who) + " sees your answer</p></div>" :
-      "Would " + esc(r.sitter) + " babysit for " + esc(who) + ' again?</h2><p class="sub small">' + esc(capital(who)) + " does not see your answer. Other sitters' parents may see that sitters would, never who.</p></div>") +
-      '<div class="picks" role="radiogroup" aria-labelledby="went">' + thumb(true, "up", "Yes") + thumb(false, "down", "No") + '<button class="btn primary" type="submit"' + (toSave ? "" : " hidden") + ">Save</button></div>" +
-      '<p class="error" role="alert" tabindex="-1" hidden></p></form>' : "") +
-    (!r.asked && r.hire_again !== null ? '<p class="went boxed">' + icon(r.hire_again ? "up" : "down") + "<strong>" + esc(who) + (r.hire_again ? " would hire " : " would not hire ") + esc(r.sitter) + " again</strong></p>" : "");
+  const theirsIs = r.asked ? r.sit_again : r.hire_again;
+  const thumb = (value, pic, label) => '<label><input type="radio" name="' + mineIs + '" value="' + value + '"' + (r[mineIs] === value ? " checked" : "") + "><span>" + icon(pic) + label + "</span></label>";
+  // For a month they can also say how it went, in their own words. It is a message like any other.
+  const tells = done && r.writable && r.day >= addDays(today(), -30);
+  const went = (done ? '<section class="boxed gone"><form id="feedback" class="went" novalidate><div><h2 id="went">' + (rates ? "Would you hire " + esc(r.sitter) : "Would " + esc(r.sitter) + " babysit for " + esc(who)) + ' again?</h2><p class="sub small">Only ' + esc(who) + " sees your answer</p></div>" +
+      '<div class="picks" role="radiogroup" aria-labelledby="went">' + thumb(true, "up", "Yes") + thumb(false, "down", "No") + "</div>" +
+      '<p class="error" role="alert" tabindex="-1" hidden></p></form>' +
+      (tells ? '<form id="how" novalidate>' + field("How did it go?", '<textarea name="body" maxlength="2000" rows="3"></textarea>', "Only " + esc(who) + " sees this, in your messages.") +
+        '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Send to ' + esc(who) + "</button></div></form>" : "") + "</section>" : "") +
+    // What the other parent answered.
+    (theirsIs === null ? "" : '<p class="went boxed">' + icon(theirsIs ? "up" : "down") + "<strong>" + (r.asked ? esc(capital(r.sitter)) + (theirsIs ? " would babysit" : " would not babysit") + " for you again" : esc(who) + (theirsIs ? " would hire " : " would not hire ") + esc(r.sitter) + " again") + "</strong></p>");
   return {
     id: r.id, dates: r.dates.map((x) => x.id),
     title: says,
     html: '<div class="pane-top">' + backTo("/bookings", isWide() ? "the calendar" : "bookings") + bookingFace(r) + '<div><h1 class="names">' + (r.asked ? (r.sitter_id ? '<a href="/sitters/' + esc(r.sitter_id) + '">' + esc(capital(r.sitter)) + "</a>" : esc(capital(r.sitter))) : (r.other.id ? person(r.other) : esc(capital(r.other.name))) + ' <span class="for">for ' + esc(r.sitter) + "</span>") + '</h1><p class="sub">' + whenOf(r) + wordOf(r) + "</p></div></div>" +
       act + (doing ? '<div class="actions tools">' + doing + "</div>" : "") + went +
-      '<div class="pair"><section class="boxed">' + details + "</section>" + (sit ? '<section class="boxed">' + sit + "</section>" : "") + "</div>" +
+      '<div class="pair"><section class="boxed">' + details + "</section>" + (sit ? '<section class="boxed">' + sit + "</section>" : "") + (recs ? '<section class="boxed">' + recs + "</section>" : "") + "</div>" +
       '<div class="member-foot">' + reportButton({ request_id: r.id, account_id: r.other.id }) + (r.other.id ? blockButton(r.other, r.blocked) : "") + "</div>",
     bind() {
       const decide = async (accept, more) => {
@@ -2449,20 +2484,28 @@ async function bookingPage(asked) {
         } catch (x) { if (!x || x.name !== "AbortError") toast("That could not be shared."); }
       });
       const about = { id: r.sitter_id, first_name: r.sitter };
+      if ($("#refer")) $("#refer").addEventListener("click", () => familyReferralDialog(r, who));
       if ($("#review")) $("#review").addEventListener("click", () => recommendDialog(about, r.review));
       const fb = $("#feedback");
-      if (again !== undefined) {
-        history.replaceState(null, "", location.pathname);
-        if (fb && toSave) setTimeout(() => { fb.scrollIntoView({ block: "center" }); $("[type=submit]", fb).focus({ preventScroll: true }); });
+      if (fb) {
+        fb.addEventListener("change", () => fb.requestSubmit());
+        onSubmit(fb, async (v) => {
+          await api("feedback", { id, [mineIs]: v[mineIs] === "true" });
+          toast("Saved");
+        });
       }
-      // A tap is the answer. One that came with an email is saved by its button.
-      if (fb && !toSave) fb.addEventListener("change", () => fb.requestSubmit());
-      if (fb) onSubmit(fb, async (v) => {
-        if (!v[mineIs]) throw new Error("Choose yes or no.");
-        await api("feedback", { id, [mineIs]: v[mineIs] === "true" });
-        toast("Saved");
-        if (toSave) render();
+      const how = $("#how");
+      if (how) onSubmit(how, async (v) => {
+        if (!v.body) throw new Error("Write a few words first.");
+        await api("send_message", { ...(r.other.id ? { account_id: r.other.id } : { thread: r.other.key }), body: v.body });
+        toast("Sent to " + who);
+        go("/messages/" + (r.other.id || r.other.key));
       });
+      // The email that asks how it went leads to the box.
+      if (new URLSearchParams(location.search).has("how")) {
+        history.replaceState(null, "", location.pathname);
+        if (how) setTimeout(() => { how.scrollIntoView({ block: "center" }); how.elements.body.focus({ preventScroll: true }); });
+      }
       bindReport(main);
     },
   };
@@ -3077,10 +3120,11 @@ async function accountPage() {
   const second = "<section><h2>Parents</h2>" + (!me.owner ? '<ul class="people block-s">' + parent(me.with, "", primary) + parent(me.name, me.login, "") + '</ul><div class="actions block-s"><button type="button" class="btn" data-drop-partner>Leave this account</button></div>'
     : p ? '<ul class="people block-s">' + parent(me.name, me.login, primary) + parent(p.name, p.email, p.joined ? "" : '<span class="mark wait">Not yet</span>') + '</ul><div class="actions block-s">' + (p.joined ? '<button type="button" class="btn" id="make-primary">Make ' + esc(first(p.name)) + " the primary parent</button>" : "") + '<button type="button" class="btn" data-drop-partner>Remove ' + esc(first(p.name)) + "</button></div>"
       : '<p class="block-s">Another parent can sign in with their own email to find sitters and answer messages with you.</p><div class="actions block-s"><button type="button" class="btn" id="add-partner">Add a parent</button></div>') + "</section>";
+  const refs = '<section class="block"><h2>Referrals</h2><p class="block-s">What sitters\' parents wrote about your family.</p><div class="actions block-s"><a class="btn" href="/members/' + esc(me.id) + '">See your referrals</a></div></section>';
   const blocked = me.blocked.length ? '<section class="block"><h2>Blocked</h2>' + me.blocked.map((x) => blockButton(x, true)).join("") + "</section>" : "";
   return {
     title: "Profile",
-    html: section("Settings", "/account") + acct.html + '<div class="split block"><div>' + second + blocked + "</div>" +
+    html: section("Settings", "/account") + acct.html + '<div class="split block"><div>' + second + refs + blocked + "</div>" +
       (me.owner ? '<section><h2>Delete your account</h2><p class="block-s">Your profile, student pages, requests and messages are deleted for good.</p><div class="actions block-s"><button type="button" class="btn danger" id="delete-me">Delete account</button></div></section>' : "") + "</div>",
     bind() {
       acct.bind();
@@ -3597,12 +3641,18 @@ async function memberPage(id, back = "") {
       (m.activity.length ? '<h2 class="block">Activity</h2><ul class="people block-s" id="did">' + m.activity.slice(0, FEW).map((x) => didRow(x, m)).join("") + "</ul>" + (m.activity.length > FEW ? '<div class="actions block-s"><button type="button" class="btn" id="all-did">Show all</button></div>' : "") : "") +
       (m.sitters.length ? '<h2 class="block">' + (m.sitters.length > 1 ? "Babysitters" : "Babysitter") + '</h2><ul class="people block-s">' + m.sitters.map((s) => '<li><a class="hire" href="/sitters/' + esc(s.id) + '">' + avatar(s, "tiny") + "<span><strong>" + esc(calledAs(s)) + "</strong><span>" +
         esc([s.limited ? "" : gradeOf(s), LEVEL[s.level]].filter(Boolean).join(DOT)) + "</span></span></a>" + (s.rate == null ? "" : "<span>$" + esc(s.rate) + "/hr</span>") + "</li>").join("") + "</ul>" : "") +
+      (m.me && familyRecs(m.referrals, true) ? '<section class="block">' + familyRecs(m.referrals, true) + "</section>" : m.me ? '<p class="block sub">No referrals yet.</p>' : "") +
       (m.me ? "" : '<div class="member-foot">' + reportButton({ account_id: m.id }) + blockButton(m, m.blocked) + "</div>") + "</div>",
     bind() {
       const msg = $("#msg");
       if (msg) msg.addEventListener("click", () => messageDialog({ account_id: m.id }, m));
       const all = $("#all-did");
       if (all) all.addEventListener("click", () => { $("#did").insertAdjacentHTML("beforeend", m.activity.slice(FEW).map((x) => didRow(x, m)).join("")); all.parentElement.remove(); $("#did li:nth-child(" + (FEW + 1) + ") .hire").focus(); });
+      for (const b of $$("[data-drop-rec]")) b.addEventListener("click", async () => {
+        if (!(await confirmFirst("Remove this referral?", "They will not be able to write another for your family. Sitters' parents you ask will see that a referral was removed, not whose.", "Remove"))) return;
+        await orToast(api("drop_family_referral", { id: b.dataset.dropRec }));
+        render();
+      });
       bindConfirm([m]);
       bindBlock(main);
       bindReport(main);
@@ -4362,7 +4412,7 @@ if (BASE) {
   // A made up parent has answered. The page is drawn again unless something is being written on it.
   document.addEventListener("demo", async () => {
     toast("Your request was accepted");
-    if (/^\/(bookings|messages)/.test(here()) && !$("dialog[open]") && !($("#say textarea") || {}).value) return render(true);
+    if (/^\/(bookings|messages)/.test(here()) && !$("dialog[open]") && !($("#say textarea, #how textarea") || {}).value) return render(true);
     await loadMe();
     drawNav();
   });
