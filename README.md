@@ -95,7 +95,9 @@ sends. Nothing else needs to be installed. The data resets when it stops.
   whether they know each one. Pausing the sitter's page stops the link.
 * **Referrals.** Parents write one under their own name, and a sitter's
   parent can ask people they know, or anyone by email. After the
-  day, the parent who hired says privately whether they would hire again.
+  day, the parent who hired says privately whether they would hire again, and the
+  sitter's parent whether the sitter would babysit for them again. Whoever is asked next sees
+  the family's bookings, sitters and cancellations, and when most would, that sitters would come back.
 * **Saving.** A heart keeps a sitter on My saved sitters, in the account menu. Nobody
   else is told.
 * **A parent's page** has the schools in common, their babysitter and the
@@ -285,7 +287,7 @@ Run `npm run live prune` after a push that fixes something, and
   Emails, under Settings.
 * **The tour.** Signing up ends at the search, where six short notes point out the
   search, Bookings, Messages, My students, Parents and Settings. Skip ends it, and
-  Help can start it again.
+  Help can start it again, in the demo for anyone not signed in.
 * **Parents you may know.** The last of the parent's own steps in signing up asks which
   parents at their schools or known to parents they know they know, by full
   name. Any other can be found by a whole name, or invited by email. A parent can show a last initial instead, and is then not found. Afterwards it is

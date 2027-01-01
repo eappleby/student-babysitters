@@ -125,6 +125,15 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click("#start button[type=submit]");
   await page.waitForSelector("h1 >> text=You are on the list");
   await check("on-the-list");
+  // Anyone may take the tour from Help. Without an account it goes through the demo.
+  await open("/help");
+  await page.click("#take-tour");
+  await page.waitForSelector(".tour[open]");
+  if (!page.url().includes("/demo/sitters")) problems.push(size + ": the tour is not in the demo for someone not signed in");
+  for (let n = 2; n <= 6; n++) { await page.click("#tour-next"); await page.waitForSelector("#tour-at >> text=" + n + " of 6"); }
+  await check("demo-tour");
+  await page.click("#tour-next");
+  await page.waitForSelector(".tour", { state: "detached" });
   await open("/");
   // The demo, from the homepage's link: find a sitter, ask, and be answered. Nothing may reach the site.
   const reached = [];
@@ -840,6 +849,14 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click(".thread a:has(.word.sent) >> nth=0");
   await page.waitForSelector(".status");
   await check("request-to-answer");
+  if (!/(New here|canceled)/.test(await page.innerText(".facts"))) problems.push(size + ": a request says nothing of what the family booked before");
+  // Once it is over, the sitter's parent says whether the student would babysit for them again.
+  await open("/demo/bookings");
+  await page.click(".thread a >> text=Priya");
+  await page.waitForSelector("#feedback [name=sit_again]");
+  await check("sit-again");
+  await page.click("#feedback [value=true]");
+  await page.waitForSelector(".toast >> text=Saved");
 
   // Dana hires and has two sitters, so she can look at one at a time.
   await as("dana@example.com");

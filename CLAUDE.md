@@ -293,7 +293,7 @@ Later that day:
   goes to what they came for or the search (`doneJoining()`), never
   back to a step of signing up. The first time the search opens after that,
   `tour()` points at each of `TOUR` in turn, and Skip ends it. Help has Take the
-  tour. Something new in the top bar or the menu may need a stop there. One form style
+  tour, which goes through the demo for anyone not signed in. Something new in the top bar or the menu may need a stop there. One form style
   throughout, and no pop-ups to add a kid (ADR 53). A school or group that is
   not listed can be added, and counts at once. He corrects, merges or removes it after.
 
@@ -309,7 +309,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 79.
+See ADR 8 to ADR 80.
 
 ## Architecture
 
@@ -518,7 +518,9 @@ has a case for each rule. Add a case with any new rule.
   the rate it was sent at in `requests.rate`.
 * A hire again answer can be given only by the parent who asked, only on
   an accepted request, and only once the day has come. Only the sitter's
-  parent sees it, and it is never counted for others (ADR 64).
+  parent sees it, and it is never counted for others (ADR 64). The sitter's parent
+  answers `sit_again`, which the family is never told. `sbs_wanted_back()` turns
+  those into a yes or nothing for the next parent asked: never a count, a no or who (ADR 80).
 * `known` on a sitter or member is true when they are in the viewer's
   `connections` or either invited the other.
 * The pages behind the member's menu are grouped in `SECTIONS` in app.js. A

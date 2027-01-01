@@ -160,7 +160,7 @@ test("both parents are reminded the day before, and the one who hired is asked a
   assert.deepEqual(await run(eve + "T11:00Z"), [], "not before morning");
   assert.deepEqual((await run(eve + "T16:00Z")).sort(), [["remind", "dana"], ["remind", "priya"]]);
   assert.deepEqual(await run(eve + "T17:00Z"), []);
-  assert.deepEqual(await run(plus(day, 1) + "T16:00Z"), [["after", "priya"]]);
+  assert.deepEqual((await run(plus(day, 1) + "T16:00Z")).sort(), [["after", "dana"], ["after", "priya"]], "both are asked how it went");
   assert.deepEqual(await run(plus(day, 1) + "T17:00Z"), []);
   // The second time Leo babysits for her nobody asks.
   const later = plus(day, 14);
@@ -944,6 +944,8 @@ test("the emails about a reminder, a review, a referral, a school and a report s
   assert.equal(html({ kind: "remind" }).subject, "Reminder: Leo babysits tomorrow");
   assert.match(html({ kind: "remind", mine: true }).html, /Leo babysits for Priya Shah tomorrow, Saturday, January 9, 6-9:30 PM\.<\/p><p[^>]*><a/);
   assert.match(html({ kind: "after" }).html, /bookings\/rqst_1\?again=yes.*bookings\/rqst_1\?again=no/);
+  assert.equal(html({ kind: "after", mine: true }).subject, "How did it go with Priya Shah?");
+  assert.match(html({ kind: "after", mine: true }).html, /Would Leo babysit for Priya Shah again\?/);
   assert.match(html({ kind: "referral", pronouns: "she", parent_is: "mom" }).html, /Leo's parent, Priya Shah, is asking for referrals to help establish her babysitting profile/);
   assert.match(html({ kind: "referral", parent_is: "aunt" }).html, /Leo's aunt, Priya Shah, is asking for referrals to help establish Leo's babysitting profile/);
   // What the database sends with each.

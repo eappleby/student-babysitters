@@ -982,10 +982,10 @@ function helpPage(id) {
     : "<h2>We could not find an answer to that</h2><p>Send us your question and we will reply by email.</p>" + '<div class="actions block-s"><button type="button" class="btn primary" id="ask-us">Ask us</button></div>') + "</section>";
   return {
     title: page.title,
-    html: HELP.around(id, text ? answers() : page.html + (!id && S.me && S.me.welcomed ? '<p class="block">New here? <button type="button" class="linkish" id="take-tour">Take the tour</button></p>' : ""), esc(text), icon),
+    html: HELP.around(id, text ? answers() : page.html + (!id ? '<p class="block">New here? <button type="button" class="linkish" id="take-tour">Take the tour</button></p>' : ""), esc(text), icon),
     bind() {
       bindSeek();
-      if ($("#take-tour")) $("#take-tour").addEventListener("click", () => { planTour(); go("/sitters"); });
+      if ($("#take-tour")) $("#take-tour").addEventListener("click", () => { planTour(); if (S.me && S.me.welcomed) go("/sitters"); else location.assign("/demo/sitters"); });
       // What was typed goes along, so nobody writes it twice.
       if ($("#ask-us")) $("#ask-us").addEventListener("click", () => { S.asking = { v: { text } }; go("/contact"); });
     },
@@ -2130,7 +2130,7 @@ async function housePage() {
 }
 
 // The emails a member may turn off, and the admin's own.
-const MAILS = [["requests", "Requests", "New requests, and answers to yours."], ["reminders", "Reminders", "The day before a booking."], ["after", "How it went", "The first time a sitter babysits for you."]];
+const MAILS = [["requests", "Requests", "New requests, and answers to yours."], ["reminders", "Reminders", "The day before a booking."], ["after", "How it went", "After the first booking with a sitter or a family."]];
 const PARENT_MAILS = [["messages", "Messages", "When a parent writes to you."], ["referrals", "Referral requests", "When a parent asks you to write one."], ["links", "New from your link", "When someone joins from your student's link."]];
 const ADMIN_MAILS = [["admin_join", "Waitlist", "When someone asks to join."], ["admin_school", "Schools", "When a parent adds one."], ["admin_report", "Concerns", "When a parent reports one."], ["admin_looks", "Unusual activity", "When a parent opens 200 pages in a day, or a new one adds several schools."]];
 const DIGESTS = [["daily", "Daily", "Only when there is something new."], ["weekly", "Weekly", "Mondays."], ["monthly", "Monthly", "The first of the month."]];
@@ -2316,6 +2316,10 @@ function goingDialog(r, who, decide) {
 const ENOUGH = 5;
 const keptSay = (done, off) => (done + off < ENOUGH ? "" : Math.round((100 * done) / (done + off)) + "% of bookings completed");
 
+/** What a family has booked here: 5 bookings with 3 sitters, 0 canceled. Under it, that sitters would come back, which is never a count. See ADR 80. */
+const familySay = (a) => (!a.hired && !a.canceled ? "New here" : plural(a.hired, "booking", "bookings") + (a.sitters ? " with " + plural(a.sitters, "sitter", "sitters") : "") + ", " + a.canceled + " canceled") +
+  (a.again ? '<span class="sub block-line">Sitters would babysit for them again</span>' : "");
+
 const AGED = { infant: "under 1", toddler: "1-2", preschool: "3-4", school: "5-7", older: "8 and up" };
 /** How many kids and how old: 1 (5-7 years old), or 3 (1 aged 3-4, 2 aged 5-7). */
 function kidsSay(r) {
@@ -2339,7 +2343,8 @@ async function bookingPage(asked) {
   const booked = r.status === "accepted";
   // What this is, in one line.
   const says = booked ? r.sitter + (over ? " babysat for " : " babysits for ") + (r.asked ? "you" : who) : r.asked ? "You asked for " + r.sitter : who + (answer ? " would like " + r.sitter + " to babysit" : " asked for " + r.sitter);
-  const rates = booked && r.asked && (over || !r.day || r.day <= today());
+  const done = booked && (over || r.day <= today());
+  const rates = done && r.asked;
   const tools = (r.writable ? '<a class="btn tool" href="/messages/' + esc(r.other.id || r.other.key) + '">' + icon("messages") + 'Message<span class="sr"> ' + esc(who) + "</span></a>" : "");
   // A change not agreed to in time calls the booking off, since the time it had no longer works for one of them.
   const until = r.change && r.change.until ? fmtStamp(r.change.until, true) : "";
@@ -2363,8 +2368,8 @@ async function bookingPage(asked) {
     fact("Parent", r.other.id ? '<span class="names">' + person(r.other) + "</span>" : "You see their name once they reply or accept") +
     fact("Phone", phones.length ? phones.map((p) => (phones.length > 1 ? esc(first(p.name)) + ": " : "") + '<a href="tel:' + esc(p.phone.replace(/[^0-9+]/g, "")) + '">' + esc(p.phone) + "</a>").join("<br>") : booked && !over ? "None on file" : "") +
     (r.asked ? "" : fact("Connection", tieLines(r.tie, who).concat(answer && !r.tie.known && r.about.schools.length ? "Also at " + r.about.schools.join(" and ") : []).map(esc).join("<br>") || (answer ? "None yet" : ""))) +
-    // For a parent answering a family they do not know, how it has gone with others.
-    (answer && !r.tie.known ? fact("Past bookings", (r.about.hired || "None yet") + (r.about.canceled && keptSay(r.about.hired, r.about.canceled) ? " and " + r.about.canceled + " canceled" : "")) : "") +
+    // For the parent answering, how it has gone with other sitters.
+    (answer ? fact("History", familySay(r.about)) : "") +
     fact("Date", esc(fmtDate(r.day))) + fact("Time", r.start && r.end ? esc(fmtHoursOf(r.start, r.end)) + (answer && r.usual === false ? ' <span class="sub">(outside ' + esc(r.sitter) + "'s usual hours)</span>" : "") : "") +
     fact("Price", total || (r.rate == null ? "" : "$" + esc(r.rate) + "/hr")) + fact("Kids", names ? esc(names) : kidsSay(r)) +
     fact("Location", map || (r.area ? esc(r.area) + (answer ? ' <span class="sub">(exact location hidden until you\'ve accepted)</span>' : "") : answer ? "Hidden until you've accepted. The town is not known." : "")) +
@@ -2387,13 +2392,16 @@ async function bookingPage(asked) {
       : (knows || names) && booked ? '<div class="actions block-s"><button type="button" class="btn" id="share-sit">Share with ' + esc(r.sitter) + "</button></div>" : "");
   // An email's Yes or No arrives with that answer picked, for the parent to save.
   const again = { yes: true, no: false }[new URLSearchParams(location.search).get("again")];
-  const hire = r.hire_again === null && again !== undefined ? again : r.hire_again;
-  const toSave = again !== undefined && r.hire_again === null;
-  const thumb = (value, pic, label) => '<label><input type="radio" name="hire_again" value="' + value + '"' + (hire === value ? " checked" : "") + "><span>" + icon(pic) + label + "</span></label>";
-  const went = rates ? '<form id="feedback" class="went boxed" novalidate><div><h2 id="went">Would you hire ' + esc(r.sitter) + ' again?</h2><p class="sub small">Only ' + esc(who) + " sees your answer</p></div>" +
+  // Each parent has a question of their own: to hire the sitter again, or to babysit for the family again.
+  const mineIs = r.asked ? "hire_again" : "sit_again";
+  const hire = r[mineIs] === null && again !== undefined ? again : r[mineIs];
+  const toSave = again !== undefined && r[mineIs] === null;
+  const thumb = (value, pic, label) => '<label><input type="radio" name="' + mineIs + '" value="' + value + '"' + (hire === value ? " checked" : "") + "><span>" + icon(pic) + label + "</span></label>";
+  const went = (done ? '<form id="feedback" class="went boxed" novalidate><div><h2 id="went">' + (rates ? "Would you hire " + esc(r.sitter) + ' again?</h2><p class="sub small">Only ' + esc(who) + " sees your answer</p></div>" :
+      "Would " + esc(r.sitter) + " babysit for " + esc(who) + ' again?</h2><p class="sub small">' + esc(capital(who)) + " does not see your answer. Other sitters' parents may see that sitters would, never who.</p></div>") +
       '<div class="picks" role="radiogroup" aria-labelledby="went">' + thumb(true, "up", "Yes") + thumb(false, "down", "No") + '<button class="btn primary" type="submit"' + (toSave ? "" : " hidden") + ">Save</button></div>" +
-      '<p class="error" role="alert" tabindex="-1" hidden></p></form>'
-    : !r.asked && r.hire_again !== null ? '<p class="went boxed">' + icon(r.hire_again ? "up" : "down") + "<strong>" + esc(who) + (r.hire_again ? " would hire " : " would not hire ") + esc(r.sitter) + " again</strong></p>" : "";
+      '<p class="error" role="alert" tabindex="-1" hidden></p></form>' : "") +
+    (!r.asked && r.hire_again !== null ? '<p class="went boxed">' + icon(r.hire_again ? "up" : "down") + "<strong>" + esc(who) + (r.hire_again ? " would hire " : " would not hire ") + esc(r.sitter) + " again</strong></p>" : "");
   return {
     id: r.id, dates: r.dates.map((x) => x.id),
     title: says,
@@ -2450,8 +2458,8 @@ async function bookingPage(asked) {
       // A tap is the answer. One that came with an email is saved by its button.
       if (fb && !toSave) fb.addEventListener("change", () => fb.requestSubmit());
       if (fb) onSubmit(fb, async (v) => {
-        if (!v.hire_again) throw new Error("Choose yes or no.");
-        await api("feedback", { id, hire_again: v.hire_again === "true" });
+        if (!v[mineIs]) throw new Error("Choose yes or no.");
+        await api("feedback", { id, [mineIs]: v[mineIs] === "true" });
         toast("Saved");
         if (toSave) render();
       });
@@ -3360,14 +3368,14 @@ function tourPlanned() {
   } catch { return false; }
 }
 // Each stop is what it points at, a title, and what someone came here for that it takes care of. It never
-// says again what the page says. The last ones are in the menu.
+// says again what the page says. The last ones are in the menu. In the demo an address has /demo in front.
 const TOUR = [
   ["#bar", "Find a babysitter", "Search for babysitters and Mother's Helpers in your area who are available when you need them."],
-  ['.top-link[href="/bookings"]', "Bookings", "Keep track of every babysitting date, whether you hired someone or your student is the one babysitting."],
-  ['.top-link[href="/messages"]', "Messages", "Talk with a sitter's parent before you book, and work out the details after. It is always parent to parent."],
-  ['#me-list [href="/family"]', "My students", "Help your kids find babysitting jobs nearby. You decide when they babysit, what they charge and which families to accept."],
-  ['#me-list [href="/parents"]', PARENTS, "Find sitters through families you already know. Add parents from school or invite friends, and you see more about each other's students."],
-  ['#me-list [href="' + SECTIONS.Settings[0][0] + '"]', "Settings", "Save your house info once, such as the bedtime routine and the Wi-Fi password. A sitter's parent gets it when they accept your booking."],
+  ['.top-link[href$="/bookings"]', "Bookings", "Keep track of every babysitting date, whether you hired someone or your student is the one babysitting."],
+  ['.top-link[href$="/messages"]', "Messages", "Talk with a sitter's parent before you book, and work out the details after. It is always parent to parent."],
+  ['#me-list [href$="/family"]', "My students", "Help your kids find babysitting jobs nearby. You decide when they babysit, what they charge and which families to accept."],
+  ['#me-list [href$="/parents"]', PARENTS, "Find sitters through families you already know. Add parents from school or invite friends, and you see more about each other's students."],
+  ['#me-list [href$="' + SECTIONS.Settings[0][0] + '"]', "Settings", "Save your house info once, such as the bedtime routine and the Wi-Fi password. A sitter's parent gets it when they accept your booking."],
 ];
 /** Shows a new member around, one thing at a time, with the rest of the page dimmed. Escape or Skip ends it. */
 function tour() {

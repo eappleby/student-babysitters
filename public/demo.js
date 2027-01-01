@@ -164,7 +164,7 @@ const requests = [];
 function ask(name, from, day, start, end, who, status, days, messages, more = {}) {
   const s = named(name);
   const r = { id: id("rqst"), sitter: s, from: people[from], to: s.parent, day, start, end, who, kids: sum(who), pets: {}, rate: s.rate + s.rate_extra * (sum(who) - 1), status, at: ago(days), parent_home: s.level === "helper",
-    hire_again: null, seen: true, change: null, series: null, address: from === "Alex" ? HOME : "61 Orchard Street, Fairview",
+    hire_again: null, sit_again: null, seen: true, change: null, series: null, address: from === "Alex" ? HOME : "61 Orchard Street, Fairview",
     messages: messages.map(([by, when, body]) => ({ id: id("mesg"), by: people[by], at: ago(when), body })), ...more };
   r.last = r.messages.length ? r.messages[r.messages.length - 1].at : r.at;
   requests.push(r);
@@ -183,6 +183,8 @@ ask("Maya", "Priya", dayFrom(-13), "15:30", "17:30", { preschool: 1, school: 1 }
 const byNew = (a, b) => b.at.localeCompare(a.at);
 // How many parents at Alex's schools hired each.
 const HIRED = { Nora: 4 };
+// What the families who ask Alex have booked before.
+const PAST = { Hannah: { hired: 5, sitters: 3, canceled: 0, again: true }, Priya: { hired: 2, sitters: 1, canceled: 0, again: false } };
 function card(s) {
   const recs = [...s.recs].sort(byNew);
   return copy({ id: s.id, ages: s.ages, mine: s.parent === ME, rate: s.rate, recs: recs.length, sits: s.sits, about: s.about, color: s.color, draft: s.draft, grade: s.grade, helps: s.helps, known: KNOWN.has(s.parent.id), tie: tieOf(s.parent), level: s.level,
@@ -316,7 +318,7 @@ const HANDLE = {
       note: t.messages.length && t.messages[0].by === t.from ? t.messages[0].body : "", ride: r.sitter && r.sitter.needs_ride && r.from === ME && r.address === HOME ? AWAY[r.sitter.first_name] ?? 1 : null, needs_ride: r.sitter ? r.sitter.needs_ride : null, level: r.sitter ? r.sitter.level : null,
       blocked: blocked.has(who.other.id), writable: ["sent", "accepted"].includes(r.status) && !blocked.has(who.other.id), change: r.change ? { mine: r.change.by === ME, day: r.change.day, start: r.change.start, end: r.change.end, until: r.change.until } : null,
       tie: { ...(hidden(r) ? NO_TIE : tieOf(other(r))), says: r.from !== ME && saying().includes(other(r)) }, area: "Fairview, NY", sit: r.day && (r.from === ME || (r.status === "accepted" && r.day >= dayFrom(-1))) ? { address: r.address, house: copy(r.from === ME ? { ...house, kids: kidsSay(r) } : { ...THEIRS, kids: THEIRS.kids.split(", ").slice(0, r.kids).join(", ") }) } : null, stranger: !!r.stranger, with_adult: !!r.with_adult, said_along: !!r.said_along, first: !requests.some((x) => x !== r && x.from === r.from && x.sitter === r.sitter && x.status === "accepted"), usual: r.to === ME && r.status === "sent" ? !!free(r.sitter, r.day, r.start, r.end, r) : null,
-      about: r.to === ME ? { since: r.from.since, canceled: 0, hired: requests.filter((x) => x.from === r.from && x.status === "accepted" && isOver(x)).length, schools: ME.schools.filter((x) => r.from.schools.includes(x)).map((x) => x.name) } : null, dates: r.series ? together(r).map((x) => ({ id: x.id, day: x.day, start: x.start, end: x.end, status: x.status })) : [], parent_is: r.sitter && who.asked && sees(r.sitter) ? r.sitter.parent_is : null, hire_again: r.hire_again, parent_home: r.parent_home,
+      about: r.to === ME ? { since: r.from.since, ...(PAST[r.from.name.split(" ")[0]] || { canceled: 0, hired: 0, sitters: 0, again: false }), schools: ME.schools.filter((x) => r.from.schools.includes(x)).map((x) => x.name) } : null, dates: r.series ? together(r).map((x) => ({ id: x.id, day: x.day, start: x.start, end: x.end, status: x.status })) : [], parent_is: r.sitter && who.asked && sees(r.sitter) ? r.sitter.parent_is : null, hire_again: r.hire_again, sit_again: r.to === ME ? r.sit_again : null, parent_home: r.parent_home,
       review: r.from === ME && r.sitter ? copy(r.sitter.recs.filter((x) => x.author === ME).map((x) => ({ relation: x.relation, note: x.note }))[0] || null) : null,
       may_review: r.from === ME && !!r.sitter && !r.sitter.recs.some((x) => x.author === ME) } };
   },
@@ -333,7 +335,7 @@ const HANDLE = {
     for (let n = 0; n < Math.max(1, Number(p.repeat) || 1); n++) {
       const day = ymd(new Date(y, m - 1, d + 7 * n));
       if (stranger || free(s, day, p.start, p.end)) all.push({ id: id("rqst"), stranger, with_adult: stranger && s.level === "with_adult", sitter: s, from: ME, to: s.parent, day, start: p.start, end: p.end, who: copy(p.who), kids, pets: copy(p.pets || {}), rate: s.rate + s.rate_extra * (kids - 1), status: "sent", at: now, last: now,
-      parent_home: s.level === "helper" || !!p.parent_home, hire_again: null, seen: true, address: p.address || HOME, change: null, series: null, messages: [] });
+      parent_home: s.level === "helper" || !!p.parent_home, hire_again: null, sit_again: null, seen: true, address: p.address || HOME, change: null, series: null, messages: [] });
       else skipped.push(day);
     }
     const r = all[0];
@@ -356,7 +358,7 @@ const HANDLE = {
     if (!to || to === ME) throw new No("That is no longer here.", 404);
     let r = requests.find((x) => x.status === "chat" && x.to === to && x.sitter === s);
     if (!r) {
-      r = { id: id("rqst"), sitter: s, from: ME, to, day: null, start: null, end: null, who: {}, kids: 0, pets: null, rate: null, status: "chat", change: null, series: null, stranger: !!s && !sees(s), address: "", at: new Date().toISOString(), parent_home: null, hire_again: null, messages: [] };
+      r = { id: id("rqst"), sitter: s, from: ME, to, day: null, start: null, end: null, who: {}, kids: 0, pets: null, rate: null, status: "chat", change: null, series: null, stranger: !!s && !sees(s), address: "", at: new Date().toISOString(), parent_home: null, hire_again: null, sit_again: null, messages: [] };
       requests.push(r);
     }
     say(r, ME, p.body);
@@ -450,7 +452,7 @@ const HANDLE = {
     }
     return { me: whoAmI() };
   },
-  feedback(p) { const r = mineRequest(p.id); r.hire_again = p.hire_again; return {}; },
+  feedback(p) { const r = mineRequest(p.id); if (p.sit_again === undefined) r.hire_again = p.hire_again; else r.sit_again = p.sit_again; return {}; },
   recommend(p) {
     const s = find(p.sitter_id);
     s.recs = s.recs.filter((r) => r.author !== ME);

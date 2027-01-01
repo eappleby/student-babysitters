@@ -163,6 +163,7 @@ function write(env, site, m) {
       return mail("Reminder: " + about + " babysits tomorrow", [sitter + " babysits for " + (m.mine ? from : "you") + " tomorrow, " + whenOf(m) + "."], "See the details", thread, { title: sitter + " babysits tomorrow" });
     case "after":
       // Each button opens the booking with that answer picked. Nothing is saved until the parent saves it there.
+      if (m.mine) return mail("How did it go with " + subjectFrom + "?", ["Would " + sitter + " babysit for " + from + " again?", "They do not see your answer."], "Yes", thread + "?again=yes", { second: ["No", thread + "?again=no"] });
       return mail("How did it go with " + about + "?", ["Would you hire " + sitter + " again?"], "Yes", thread + "?again=yes", { second: ["No", thread + "?again=no"] });
     case "change":
       return mail(subjectFrom + " would like to change " + about + "'s booking", [moved, "Accept by " + untilOf(m) + ", or the booking is canceled."], "View the change", thread);

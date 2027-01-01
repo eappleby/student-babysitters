@@ -361,6 +361,24 @@ test("a request is between two parents and nobody else", async () => {
   assert.equal((await hannah.api("feedback", { id, hire_again: true })).status, 200);
   assert.equal((await dana.api("request", { id })).data.request.hire_again, true, "his parent sees it");
 
+  // His parent says whether he would babysit for her again, which she is never told.
+  assert.equal((await hannah.api("feedback", { id, sit_again: true })).status, 404, "only the sitter's parent");
+  assert.equal((await dana.api("feedback", { id, sit_again: "maybe" })).status >= 400, true);
+  assert.equal((await dana.api("feedback", { id, sit_again: true })).status, 200);
+  assert.equal((await dana.api("request", { id })).data.request.sit_again, true);
+  assert.equal((await hannah.api("request", { id })).data.request.sit_again, null);
+  // It is said to others only as a yes, once two families say so and more than say not.
+  const back = async () => (await w.one("select sbs_wanted_back(from_id) b from requests where id = $1", [id])).b;
+  assert.equal(await back(), false, "one answer would give away whose it is");
+  const answer = (email, yes) => w.db.query("insert into requests (id, from_id, to_id, sitter_name, day, status, sit_again) select sbs_id('rqst'), r.from_id, a.id, 'X', sbs_today() - 1, 'accepted', $3 from requests r, accounts a where r.id = $1 and a.email = $2", [id, email, yes]);
+  await answer("marcus@example.com", true);
+  assert.equal(await back(), true);
+  await answer("priya@example.com", false);
+  assert.equal(await back(), true);
+  await answer("tomas@example.com", false);
+  assert.equal(await back(), false, "as many would not");
+  await w.db.query("delete from requests where sitter_name = 'X'");
+
   await w.db.query("update requests set day = current_date + 7 where id = $1", [id]);
   assert.equal((await hannah.api("cancel_request", { id })).status, 200);
   assert.equal((await dana.api("send_message", { id, body: "Too bad" })).data.reason, "closed");
