@@ -3359,14 +3359,15 @@ function tourPlanned() {
     return on;
   } catch { return false; }
 }
-// Each stop is what it points at, a title and a line or two. The last ones are in the menu.
+// Each stop is what it points at, a title, and what someone came here for that it takes care of. It never
+// says again what the page says. The last ones are in the menu.
 const TOUR = [
-  ["#bar", "Find a babysitter", "Choose where, when and how many kids. Open a sitter to see when they are free and send a request."],
-  ['.top-link[href="/bookings"]', "Bookings", "Your requests and bookings are here, both the ones you make and the ones for your students."],
-  ['.top-link[href="/messages"]', "Messages", "Write to other parents before and after a booking."],
-  ['#me-list [href="/family"]', "My students", "Add a student who babysits, set when they are free and share their page."],
-  ['#me-list [href="/parents"]', PARENTS, "Say which parents you know, and invite others. You see more about the students of parents you know."],
-  ['#me-list [href="' + SECTIONS.Settings[0][0] + '"]', "Settings", "Your profile, your kids, which emails you get, and house info for your sitters, such as the Wi-Fi."],
+  ["#bar", "Find a babysitter", "Search for babysitters and Mother's Helpers in your area who are available when you need them."],
+  ['.top-link[href="/bookings"]', "Bookings", "Keep track of every babysitting date, whether you hired someone or your student is the one babysitting."],
+  ['.top-link[href="/messages"]', "Messages", "Talk with a sitter's parent before you book, and work out the details after. It is always parent to parent."],
+  ['#me-list [href="/family"]', "My students", "Help your kids find babysitting jobs nearby. You decide when they babysit, what they charge and which families to accept."],
+  ['#me-list [href="/parents"]', PARENTS, "Find sitters through families you already know. Add parents from school or invite friends, and you see more about each other's students."],
+  ['#me-list [href="' + SECTIONS.Settings[0][0] + '"]', "Settings", "Save your house info once, such as the bedtime routine and the Wi-Fi password. A sitter's parent gets it when they accept your booking."],
 ];
 /** Shows a new member around, one thing at a time, with the rest of the page dimmed. Escape or Skip ends it. */
 function tour() {
