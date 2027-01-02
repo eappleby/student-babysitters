@@ -526,8 +526,9 @@ has a case for each rule. Add a case with any new rule.
   answers `sit_again`, which only the family sees (ADR 80).
 * `family_referrals` are written by a sitter's parent about a family, on a past booking. `sbs_request()` gives them
   to a sitter's parent only while the family's request waits or its booking is ahead, and `sbs_member()` only to the
-  family itself. Never on a family's page for others, in search or in an email (ADR 81). A kid's name in one is asked
-  about before it is saved (`sbs_names_kid()`).
+  family itself. Never on a family's page for others, in search or in an email (ADR 81). What looks like a kid's name in one is
+  asked about before it is saved (`sbs_maybe_named()`), from the writing alone: compared with saved names, the answer
+  would give those away.
 * `known` on a sitter or member is true when they are in the viewer's
   `connections` or either invited the other.
 * The pages behind the member's menu are grouped in `SECTIONS` in app.js. A

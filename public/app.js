@@ -1062,7 +1062,7 @@ const GOOGLE_SAY = { uninvited: "That Google account's email cannot join yet. If
   unsure: "Google could not confirm that address for us. Enter it below and we will email you a link.", failed: "Signing in with Google did not work. Try again, or enter your email." };
 
 function logInPage(why) {
-  const card = signInCard("<h1>" + (S.signin ? "Check your email" : invited ? "Join" : "Log in") + "</h1>" + (GOOGLE_SAY[why] ? '<p class="error" role="alert">' + GOOGLE_SAY[why] + "</p>" : ""), { late: '<p class="sub">Don\'t have an account? <a href="/join">Join the waitlist</a></p>' });
+  const card = signInCard("<h1>" + (S.signin ? "Check your email" : invited ? "Join" : "Log in") + "</h1>" + (Object.hasOwn(GOOGLE_SAY, why) ? '<p class="error" role="alert">' + GOOGLE_SAY[why] + "</p>" : ""), { late: '<p class="sub">Don\'t have an account? <a href="/join">Join the waitlist</a></p>' });
   return { title: "Log in", html: hero(card.html), bind: card.bind };
 }
 

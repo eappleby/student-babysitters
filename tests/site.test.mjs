@@ -334,10 +334,9 @@ test("a family's referrals are read by the family and by a sitter's parent they 
   assert.equal((await hannah.api("refer_family", { id: past, note: "I am great" })).status, 404, "not one's own family");
   assert.equal((await dana.api("refer_family", { id: past, note: "Call 212 555 0100" })).data.reason, "reach");
   for (const note of ["Kind", "Kind and on time"]) assert.equal((await dana.api("refer_family", { id: past, note })).status, 200);
-  // A kid's name, of either family, is asked about before it is saved. A name that is also a word counts only as a name.
-  await w.db.query("update accounts set kids = '[{\"id\": \"k1\", \"name\": \"will\"}]' where email = 'hannah@example.com'");
-  for (const note of ["Leo had fun", "Lovely, and Will is a joy"]) assert.equal((await dana.api("refer_family", { id: past, note })).data.named, true);
-  for (const note of ["Leonard had fun", "He will go back", "Leo had fun"]) assert.equal((await dana.api("refer_family", { id: past, note, sure: note === "Leo had fun" })).data.named, undefined);
+  // What looks like a name is asked about before it is saved, whoever's it is. The parent's own is not.
+  for (const note of ["Leo had fun", "Lovely, and Will is a joy", "The kids, Ana and Bo, were sweet"]) assert.equal((await dana.api("refer_family", { id: past, note })).data.named, true, note);
+  for (const note of ["He will go back. Hannah was home on time, and I loved it", "Bedtime was easy", "Our daughter loves going there on Friday", "Leo had fun"]) assert.equal((await dana.api("refer_family", { id: past, note, sure: note === "Leo had fun" })).data.named, undefined, note);
   await dana.api("refer_family", { id: past, note: "Kind and on time" });
   const { referrals } = await seen(marcus, ahead);
   assert.deepEqual(referrals.list.map((r) => r.note), ["Kind and on time"], "one each");

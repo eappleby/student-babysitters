@@ -253,7 +253,7 @@ export async function deliver(env, request, m) {
     const plain = plainOf(html);
     // What a mail app's own Unsubscribe button uses.
     const headers = token && !always ? { "List-Unsubscribe": "<" + site + "/unsubscribe/" + token + ">", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } : {};
-    if (draft.replyTo) headers["Reply-To"] = "<" + draft.replyTo + ">";
+    if (/^[^\s<>()",;:]+@[^\s<>()",;:]+$/.test(draft.replyTo || "")) headers["Reply-To"] = "<" + draft.replyTo + ">";
     try {
       await send(env, { to, subject: subject.slice(0, 200), html, plain, headers });
       sent++;

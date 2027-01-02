@@ -1,7 +1,7 @@
 # Security
 
-What the site protects, from whom, and what the reviews of 2026-12-26 and
-2026-12-29 found.
+What the site protects, from whom, and what the reviews of 2026-12-26,
+2026-12-29 and 2027-01-01 found.
 `tests/attack.test.mjs` tries each attack here again on every `npm test`.
 
 ## What matters most
@@ -52,10 +52,15 @@ what they are allergic to, and the wifi password.
 | Come back by a student's link after being turned away, blocked or removed | Medium | The family's links end with them |
 | Put a link in an email's subject by hiding it in a name | Medium | Taken apart after the signs that hide it are gone |
 | Ask after one address after another to learn who is a member | Low | Each ask counts |
+| Guess the names of a family's kids, for good after one booking, from whether the referral form said a name was in it | Medium | The form goes by how the words are written and never looks at saved names |
+| Read the words and name of a parent who blocked you, in a referral they wrote for someone else | Low | Left out |
 
 ## Tried, and held
 
-* HTML in every text field, on 152 pages as five kinds of member.
+* HTML in every text field, on 266 pages as five kinds of member and a stranger.
+* Sixteen kinds of broken value in every field of every action.
+* Continue with Google: an answer meant for another site, another browser or another try, one used twice, one that has
+  run out, an address Google cannot speak for, and a link to somewhere else.
 * Every action as a stranger, and every action on another family's things.
 * A request sent from another website.
 * Supabase's public key, against every table and function, with the grants
@@ -80,7 +85,7 @@ what they are allergic to, and the wifi password.
   connection to anyone. Replace it or turn it off under Schools.
 * **A member's email is their key.** Whoever is in it is in the account.
 * **The admin's most of all.** It opens everything. So do the Supabase,
-  Cloudflare and GitHub accounts. Turn on two-step sign-in for all four,
+  Cloudflare and GitHub accounts, and the Google one that has the sign-in client. Turn on two-step sign-in for all,
   and for the Gmail account that sends.
 * **People take screenshots,** and a wifi password shared is shared. A guest
   network is the safer one to give.

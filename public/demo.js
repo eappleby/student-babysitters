@@ -465,7 +465,7 @@ const HANDLE = {
   feedback(p) { const r = mineRequest(p.id); if (p.sit_again === undefined) r.hire_again = p.hire_again; else r.sit_again = p.sit_again; return {}; },
   refer_family(p) {
     const to = mineRequest(p.id).from;
-    if (p.note && !p.sure && /\b(Maya|Ila|Asha)\b/.test(p.note)) return { named: true };
+    if (p.note && !p.sure && /[a-z0-9,;:)]\s+["'(]*(?!I\b)[A-Z][a-z]|\b(?!He|She|It|They)[A-Z][a-z]+ (is|was|has|had|loves|loved)\b/.test(p.note)) return { named: true };
     const had = myRecOf(to);
     familyRecs = familyRecs.filter((r) => r !== had);
     if (p.note) familyRecs.push({ id: had ? had.id : id("frec"), to, author: ME, note: p.note, at: had ? had.at : new Date().toISOString() });

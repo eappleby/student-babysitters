@@ -420,3 +420,27 @@ test("a second parent who was removed is out at once, whichever copy of the site
   await w.db.query("delete from partners where account_id = $1", [await id("dana")]);
   assert.notEqual((await sam.api("house")).status, 200);
 });
+
+test("what the security review of 2027-01-01 found stays shut", async () => {
+  const w = await makeWorld();
+  const [dana, hannah, marcus] = [w.browser(), w.browser(), w.browser()];
+  for (const [b, name] of [[dana, "dana"], [hannah, "hannah"], [marcus, "marcus"]]) await b.signIn(name + "@example.com");
+  const sit = async (to, status, days) => (await w.one("insert into requests (id, from_id, to_id, sitter_id, sitter_name, day, start_time, end_time, status) select sbs_id('rqst'), f.id, t.id, s.id, s.first_name, sbs_today() + $3::int, '05:00', '06:00', $2 from accounts f, accounts t join sitters s on s.account_id = t.id where f.email = 'hannah@example.com' and t.email = $1 limit 1 returning id", [to, status, days])).id;
+  const past = await sit("dana@example.com", "accepted", -3);
+  // A family's saved names change nothing about what is asked, so they cannot be guessed at.
+  const ask = async (note) => JSON.stringify((await dana.api("refer_family", { id: past, note })).data);
+  const notes = ["Zephyr had fun", "zephyr had fun", "So good with Zephyr", "Zephyr"];
+  const before = [];
+  for (const n of notes) before.push(await ask(n));
+  await w.db.query("update accounts set kids = '[{\"id\": \"k1\", \"name\": \"Zephyr\"}]' where email = 'hannah@example.com'");
+  for (const [i, n] of notes.entries()) assert.equal(await ask(n), before[i], n);
+  // Someone who blocked the reader is not named to them, whoever's page or request their words are on.
+  await dana.api("refer_family", { id: past, note: "Kind and on time" });
+  const ahead = await sit("marcus@example.com", "sent", 9);
+  const names = async () => (await marcus.api("request", { id: ahead })).data.request.referrals.list.length;
+  assert.equal(await names(), 1);
+  const id = async (email) => (await w.one("select id from accounts where email = $1", [email])).id;
+  assert.equal((await dana.api("block", { id: await id("marcus@example.com"), on: true })).status, 200);
+  assert.equal(await names(), 0);
+  assert.equal((await hannah.api("member", { id: await id("hannah@example.com") })).data.member.referrals.list.length, 1, "and everyone else still reads them");
+});
