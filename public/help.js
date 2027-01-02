@@ -205,8 +205,8 @@ const GROUPS = [
         "Enter the email address you used when you asked to join, and select **Continue**.",
         "Click the link in the email, or type in the code."]],
     ["how-do-i-log-in", "How do I log in?",
-      "You don't need a password. Enter the email address you joined with, and we'll send you an email with a link and a code. You can click the link or type in the code, whichever is easier for you.\nIf you don't have an account yet, you'll need an invitation from another parent or a spot from our waitlist first. To ask for a spot, you only need to give us your name, your email address and your ZIP code.",
-      "sign in password forgot reset login code", [
+      "You don't need a password. Enter the email address you joined with, and we'll send you an email with a link and a code. You can click the link or type in the code, whichever is easier for you.\nIf you use Gmail or a Google account from work or school, you can select Continue with Google instead and skip the email. Just choose the same email address you joined with.\nIf you don't have an account yet, you'll need an invitation from another parent or a spot from our waitlist first. To ask for a spot, you only need to give us your name, your email address and your ZIP code.",
+      "sign in password forgot reset login code google gmail", [
         "Open [Log in](/login).",
         "Enter your email address and select **Continue**.",
         "Click the link in the email, or type in the code and select **Sign in**."]],

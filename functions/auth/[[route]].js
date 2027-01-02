@@ -15,6 +15,8 @@
 //                        the sign-in email instead, and the same answer.
 //   POST /auth/verify    { email, code } typed, or { token_hash } from the
 //                        link. Sets the session cookies.
+//   GET  /auth/google    off to Google, and /auth/google/back is where it returns
+//                        to. Ends at /login, signed in or with the reason not.
 //   POST /auth/logout    ends the session.
 //   GET  /auth/me        who is signed in, or me: null.
 //
@@ -25,6 +27,7 @@
 
 import { authFetch, clearCookies, configured, forget, isSuperadmin, json, liveToken, readBody, rpc,
   sameOrigin, sessionCookies, whoIs } from "../_auth.js";
+import { forgetGoogle, fromGoogle, googleOn, redirect, toGoogle } from "../_google.js";
 import { zipPoint } from "../_geo.js";
 import { deliver, deliverAll, mailOn } from "../_mail.js";
 import { botCheckOn, isPerson } from "../_turnstile.js";
@@ -92,6 +95,32 @@ async function verify(env, body) {
   return json({ ok: true }, 200, sessionCookies(s));
 }
 
+/**
+ * Back from Google with a proved email. Who may come in is asked first, so
+ * that nobody else becomes a user in Supabase, which then makes and takes a
+ * sign-in link at once in place of sending it.
+ */
+async function back(env, request) {
+  const end = (why, cookies = []) => redirect("/login" + (why ? "?google=" + why : "?in=google"), [forgetGoogle(), ...cookies]);
+  const g = await fromGoogle(env, request);
+  if (g.why) return end(g.why);
+  const p_admin = isSuperadmin(env, g.email);
+  // A student's or a school's link is noted first, since it may be what lets them in.
+  if (TOKEN.test(g.link || "")) await rpc(env, "sbs_start", { p_email: g.email, p_token: g.link, p_admin });
+  const r = await rpc(env, "sbs_session", { p_email: g.email, p_admin });
+  if (r.error || !r.data) return end("failed");
+  if (!r.data.ok) return end(r.data.reason === "suspended" ? "suspended" : "uninvited");
+  const post = (path, body) => authFetch(env, path, { method: "POST", body }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+  await post("admin/users", { email: g.email, email_confirm: true });
+  const made = await post("admin/generate_link", { type: "magiclink", email: g.email });
+  const s = made && made.hashed_token ? await post("verify", { type: "email", token_hash: made.hashed_token }) : null;
+  if (!s || !s.access_token || !s.refresh_token) {
+    console.error("Supabase Auth would not sign in someone back from Google.");
+    return end("failed");
+  }
+  return end("", sessionCookies(s));
+}
+
 async function logout(env, request) {
   // One that has run out ends nothing, so a new one is asked for first.
   const at = await liveToken(request, env);
@@ -104,15 +133,16 @@ async function me(env, request) {
   const who = await whoIs(request, env, true);
   // Sent to a member too, who may log out and in again on the same page.
   const turnstile = botCheckOn(env) ? String(env.TURNSTILE_SITE_KEY) : null;
+  const google = googleOn(env);
   if (!who.email) {
     if (who.reason === "down") return json({ error: "The site cannot reach its database right now." }, 503, who.setCookies);
     // Not an error: a signed out visitor is the ordinary case, and a 401 would fill their console.
-    return json({ me: null, reason: who.reason, turnstile }, 200, who.setCookies);
+    return json({ me: null, reason: who.reason, turnstile, google }, 200, who.setCookies);
   }
   // Someone added as a second parent, perhaps by a wrong address, is told whose family it is and nothing else until they say it is theirs.
   const m = who.me;
   const shown = who.agreed ? m : { id: m.id, email: m.login, login: m.login, called: m.called, name: m.called, with: m.with, owner: m.owner, agreed: false, welcomed: m.welcomed };
-  return json({ me: shown, admin: who.admin, turnstile }, 200, who.setCookies);
+  return json({ me: shown, admin: who.admin, turnstile, google }, 200, who.setCookies);
 }
 
 // A 1 by 1 clear GIF, for a member with no picture. The page shows their initial under it.
@@ -178,6 +208,11 @@ export async function onRequest(context) {
   if (!configured(env)) return json({ error: "The login is not set up. See README.md, Setup." }, 503);
   const route = [].concat(params.route || []).join("/");
   if (route === "me" && request.method === "GET") return me(env, request);
+  if (request.method === "GET" && googleOn(env)) {
+    const link = new URL(request.url).searchParams.get("link") || "";
+    if (route === "google") return toGoogle(env, request, TOKEN.test(link) ? link : "");
+    if (route === "google/back") return back(env, request);
+  }
   if (route === "avatar" && request.method === "GET") return avatar(env, request);
   if ((route === "link" || route === "school") && request.method === "GET") {
     const token = new URL(request.url).searchParams.get("token") || "";

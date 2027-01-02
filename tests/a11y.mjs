@@ -125,6 +125,12 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   await page.click("#start button[type=submit]");
   await page.waitForSelector("h1 >> text=You are on the list");
   await check("on-the-list");
+  // Google sends back someone who was not invited, and the page says why.
+  await open("/login");
+  await page.click("#google");
+  await page.click("a >> text=nobody@example.com");
+  await page.waitForSelector(".error >> text=cannot join yet");
+  await check("google-uninvited");
   // Anyone may take the tour from Help. Without an account it goes through the demo.
   await open("/help");
   await page.click("#take-tour");

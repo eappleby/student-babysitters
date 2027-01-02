@@ -171,6 +171,7 @@ shows what it is about to change and asks first.
 | `GMAIL_USER`, `GMAIL_APP_PASSWORD` | A Gmail account to send from until CloudMailin is ready, and an app password from https://myaccount.google.com/apppasswords. The account needs 2-Step Verification on. Everyone sees that address. Gmail allows about 500 emails a day. |
 | `CLOUDMAILIN_USERNAME`, `CLOUDMAILIN_API_KEY`, `FROM_EMAIL` | CloudMailin, Outbound. `FROM_EMAIL` has to be on a domain verified there. Once all three are filled in they are used and Gmail is not. With neither, nobody can sign in from the page. |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | The bot check on Join and Log in. In Cloudflare, Turnstile, Add widget, Managed, with `student-babysitters.pages.dev` as the hostname, and studentbabysitters.com when it is connected. Free. Without both there is no check. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional. Continue with Google on Log in. See below. Without both there is no button. |
 | `GEOAPIFY_KEY` | Optional. Address suggestions while typing. Without it they come from a free server that promises nothing. Get a free key at geoapify.com before launch. |
 | `CANONICAL_URL` | Optional. `https://studentbabysitters.com`, once that domain opens the site. The pages.dev address then redirects. Change `site_url` in `supabase/config.toml` with it. |
 
@@ -184,6 +185,19 @@ Sign in with the address in `SUPERADMIN_EMAILS`. Under Admin, Schools, add your
 school and make its link. Share that link with its families, invite people you know under
 Parents, and approve the others in the waitlist. Before any email is
 set up, `npm run live link you@example.com` prints a link that signs you in.
+
+### Continue with Google
+
+1. At https://console.cloud.google.com, make a project named Student Babysitters.
+2. Open Google Auth Platform, Get started. The app name is Student Babysitters, the audience is External.
+3. Under Clients, Create client, Web application. Under Authorized redirect URIs add
+   `https://student-babysitters.pages.dev/auth/google/back`, and the same path on studentbabysitters.com when it is connected.
+4. Put the client ID and secret in `.env`, then `npm run live keys` and `npm run live deploy`.
+5. Under Audience, Publish app.
+6. To have Google show the site's name and logo on its screen, add them with the links to /privacy and /terms under
+   Branding, and send it for verification. Google asks for proof of the domain, so do this once studentbabysitters.com is connected.
+
+Only the email address is asked for. `npm run dev` has a page that stands in for Google. See ADR 82.
 
 ### Connecting the domain
 

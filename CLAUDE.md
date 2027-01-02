@@ -310,7 +310,7 @@ Later that day:
 * Very secure, since there is information about minors, after an
   adversarial review (2026-12-26).
 
-See ADR 8 to ADR 81.
+See ADR 8 to ADR 82.
 
 ## Architecture
 
@@ -375,6 +375,9 @@ See ADR 8 to ADR 81.
   `/auth/join`, once both keys are set. `botCheck()` in `app.js` draws it.
   A new form for people signed out goes through both. `/auth/verify` does
   not: it takes a code that only the email holds.
+* `functions/_google.js` is Continue with Google, once both its keys are set. `/auth/google` leaves for Google and
+  `/auth/google/back` returns with a proved email, which goes through `sbs_session()` like any other. Supabase's
+  own Google login is not used. An address Google cannot speak for is refused, so keep the check on `hd` (ADR 82).
 * `functions/_mail.js` sends through CloudMailin, or through a Gmail
   account (`_gmail.js`, SMTP over `cloudflare:sockets`) until its three
   settings are filled in. A failure is in the Pages log, not on the page. The sign-in email is

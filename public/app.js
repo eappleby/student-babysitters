@@ -27,7 +27,7 @@ const nothingKept = () => ({
   // The parents, and an admin's list, being gone through one after another, and the dates of Overview.
   parents: null, found: null, kept: null, range: null,
   f: noFilters() });
-const S = { me: null, admin: false, turnstile: null, down: "", signin: null, ...nothingKept() };
+const S = { me: null, admin: false, turnstile: null, google: false, down: "", signin: null, ...nothingKept() };
 let turn = 0;
 
 // Under /demo the same pages run on made up families, and demo.js answers in
@@ -237,6 +237,7 @@ async function loadMe() {
     S.me = data.me || null;
     S.admin = !!data.admin;
     S.turnstile = data.turnstile || null;
+    S.google = !!data.google;
   } else {
     S.down = (data && data.error) || "The site could not be reached. Try again in a minute.";
   }
@@ -904,13 +905,15 @@ const loginForm = () => '<form id="start" novalidate>' + field("Email", '<input 
 /**
  * The way in: a form with an email, then the code sent to it. link is the
  * token of a student's link, ask is where the form goes, and late is
- * said under the form and under the code. The page never
+ * said under the form and under the code. token goes along to Google, for
+ * a school's link as well as a student's. The page never
  * says whether an address is a member's.
  */
-function signInCard(top, { link, form = loginForm(), late = "", ask = (v) => ["/auth/start", { email: v.email, link }], action = "login" } = {}) {
+function signInCard(top, { link, form = loginForm(), late = "", token = link, ask = (v) => ["/auth/start", { email: v.email, link }], action = "login" } = {}) {
   const step = S.signin;
+  const google = !step && S.google && action === "login" ? '<a class="btn google" id="google" href="/auth/google' + (token ? "?link=" + esc(token) : "") + '"><img src="/google.png" alt="" width="20" height="20">Continue with Google</a><p class="or">or</p>' : "";
   return {
-    html: top + (step
+    html: top + google + (step
       ? '<form id="code" novalidate><p>Use the link, or enter the code.</p><div class="block-s">' + field("Code", '<input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required>') + "</div>" +
         '<p class="error" role="alert" tabindex="-1" hidden></p><div class="actions"><button class="btn primary" type="submit">Sign in</button>' +
         '<button type="button" class="linkish" id="again">Use a different email</button></div>' + late + "</form>"
@@ -918,6 +921,7 @@ function signInCard(top, { link, form = loginForm(), late = "", ask = (v) => ["/
       : form + (invited || !late ? "" : '<div class="block-s">' + late + "</div>")),
     bind() {
       if (!step) {
+        if (google && link) $("#google").addEventListener("click", () => keepAfter("/s/" + link));
         const check = botCheck($("#start"), action);
         onSubmit($("#start"), async (v) => {
           if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email)) throw new Error("Enter your email address.");
@@ -1053,8 +1057,12 @@ function homePage() {
   };
 }
 
-function logInPage() {
-  const card = signInCard("<h1>" + (S.signin ? "Check your email" : invited ? "Join" : "Log in") + "</h1>", { late: '<p class="sub">Don\'t have an account? <a href="/join">Join the waitlist</a></p>' });
+// Why someone is back from Google and not signed in.
+const GOOGLE_SAY = { uninvited: "That Google account's email cannot join yet. If you were invited, use the address the invitation went to.", suspended: "This account is suspended.",
+  unsure: "Google could not confirm that address for us. Enter it below and we will email you a link.", failed: "Signing in with Google did not work. Try again, or enter your email." };
+
+function logInPage(why) {
+  const card = signInCard("<h1>" + (S.signin ? "Check your email" : invited ? "Join" : "Log in") + "</h1>" + (GOOGLE_SAY[why] ? '<p class="error" role="alert">' + GOOGLE_SAY[why] + "</p>" : ""), { late: '<p class="sub">Don\'t have an account? <a href="/join">Join the waitlist</a></p>' });
   return { title: "Log in", html: hero(card.html), bind: card.bind };
 }
 
@@ -1098,7 +1106,7 @@ async function linkFor(kind, token) {
 async function schoolLinkPage(token) {
   const s = await linkFor("school", token);
   if (!s) return lost("This link is not in use", "You can still ask to join from the homepage.");
-  const card = signInCard("<h1>" + (S.signin ? "Check your email" : "Join other parents at " + esc(s.name)) + "</h1>", { ask: (v) => ["/auth/start", { email: v.email, link: token }] });
+  const card = signInCard("<h1>" + (S.signin ? "Check your email" : "Join other parents at " + esc(s.name)) + "</h1>", { token, ask: (v) => ["/auth/start", { email: v.email, link: token }] });
   return { title: "Join", html: hero(card.html), bind: card.bind };
 }
 
@@ -1144,9 +1152,10 @@ function takeAfter() {
 
 // The link in the email lands here. A button finishes it, because mail scanners open links.
 function loginPage() {
-  const hash = new URLSearchParams(location.search).get("token_hash") || "";
+  const asked = new URLSearchParams(location.search);
+  const hash = asked.get("token_hash") || "";
   history.replaceState(null, "", "/login");
-  if (!hash) return logInPage();
+  if (!hash) return logInPage(asked.get("google"));
   return {
     title: "Finish signing in",
     html: hero('<h1>Finish signing in</h1><form id="finish"><p class="error" role="alert" tabindex="-1" hidden></p>' +
@@ -4342,6 +4351,8 @@ async function render(firstLoad) {
     else if (/^\/unsubscribe\/\w+$/.test(path)) view = unsubscribePage(path.slice(13), S.unsubscribed === path.slice(13));
     else if (path === "/contact") view = contactPage();
     else if (/^\/help(\/[a-z-]+)?$/.test(path)) view = helpPage(path.slice(6));
+    // Back from Google, signed in.
+    else if (S.me && path === "/login" && new URLSearchParams(location.search).get("in") === "google") return signedIn();
     else if (!S.me) {
       if (path === "/login") view = loginPage();
       else if (path === "/") view = homePage();
@@ -4390,7 +4401,7 @@ document.addEventListener("click", async (e) => {
   const a = e.target.closest && e.target.closest("a[href]");
   if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target) return;
   const href = a.getAttribute("href");
-  if (!href.startsWith("/") || href.startsWith("//") || href === "/privacy" || href === "/terms" || (!BASE && /^\/demo(\/|$)/.test(href)) || href === "/demo" || a.closest(".demo-bar")) return;
+  if (!href.startsWith("/") || href.startsWith("//") || href === "/privacy" || href === "/terms" || (!BASE && /^\/demo(\/|$)/.test(href)) || href === "/demo" || href.startsWith("/auth/") || a.closest(".demo-bar")) return;
   e.preventDefault();
   if (await mayLeave()) go(href);
 });

@@ -5,7 +5,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { makeWorld, ADMIN_EMAIL, setSchools } from "./world.mjs";
+import { makeWorld, ADMIN_EMAIL, backFromGoogle, setSchools } from "./world.mjs";
 import { mime } from "../functions/_gmail.js";
 
 /** Who is on a Notifications page for having joined from a link, and what else is there. */
@@ -1742,6 +1742,60 @@ test("Join and Log in take a Turnstile token made for that form, once", async ()
   assert.equal(w.outbox.length, 2);
 });
 
+test("Continue with Google signs in whoever an emailed code would, and nobody else", async () => {
+  const w = await makeWorld();
+  const out = w.browser();
+  assert.equal((await out.get("/auth/me")).data.google, false);
+  assert.equal((await out.get("/auth/google")).status, 404, "not without its keys");
+  Object.assign(w.env, { GOOGLE_CLIENT_ID: "client", GOOGLE_CLIENT_SECRET: "secret" });
+  assert.equal((await out.get("/auth/me")).data.google, true);
+  const log = console.error;
+  console.error = () => {};
+  const leave = async (b, link = "") => (await b.get("/auth/google" + link)).headers.get("location");
+  const come = async (b, email, { link, claims } = {}) => (await b.get(backFromGoogle(await leave(b, link), email, claims))).headers.get("location");
+  const to = new URL(await leave(out));
+  assert.equal(to.origin, "https://accounts.google.com");
+  assert.equal(to.searchParams.get("scope"), "openid email", "the address and nothing else");
+  assert.equal(to.searchParams.get("redirect_uri"), w.origin + "/auth/google/back");
+
+  const dana = w.browser();
+  assert.equal(await come(dana, "Dana@example.com"), "/login?in=google");
+  assert.equal((await dana.get("/auth/me")).data.me.login, "dana@example.com");
+  assert.equal(dana.jar.has("sbs_g"), false);
+  assert.equal(w.outbox.length, 0, "and no email goes out");
+
+  // Someone who was not invited does not become a user, and a suspended member stays out.
+  const nobody = w.browser();
+  assert.equal(await come(nobody, "nobody@example.com"), "/login?google=uninvited");
+  assert.equal(nobody.jar.size, 0);
+  assert.equal(w.users.has("nobody@example.com"), false);
+  assert.equal(Number((await w.one("select count(*) n from accounts where email = 'nobody@example.com'")).n), 0);
+  // A link lets them in, as it does by email.
+  const token = "abcdefghijklmnop";
+  await w.db.query("insert into school_links (school_id, token) select id, $1 from schools limit 1", [token]);
+  assert.equal(await come(nobody, "nobody@example.com", { link: "?link=" + token }), "/login?in=google");
+  await w.db.exec("update accounts set status = 'suspended' where email = 'priya@example.com'");
+  assert.equal(await come(w.browser(), "priya@example.com"), "/login?google=suspended");
+
+  // What Google says has to be for this site, for this try, and of an address it can speak for.
+  for (const [claims, why] of [[{ aud: "other" }, "failed"], [{ nonce: "other" }, "failed"], [{ iss: "https://evil.example" }, "failed"], [{ exp: 1 }, "failed"],
+    [{ email_verified: false }, "unsure"], [{ hd: undefined }, "unsure"], [{ hd: undefined, email: "someone@gmail.com" }, "uninvited"]]) {
+    assert.equal(await come(w.browser(), "hannah@example.com", { claims }), "/login?google=" + why, JSON.stringify(claims));
+  }
+  // The answer to one browser opens nothing in another, nor twice in the same.
+  const hannah = w.browser();
+  const answer = backFromGoogle(await leave(hannah), "hannah@example.com");
+  const other = w.browser();
+  assert.equal((await other.get(answer)).headers.get("location"), "/login?google=failed");
+  await leave(other);
+  assert.equal((await other.get(answer)).headers.get("location"), "/login?google=failed");
+  assert.equal((await hannah.get(answer)).headers.get("location"), "/login?in=google");
+  assert.equal((await hannah.get(answer)).headers.get("location"), "/login?google=failed");
+  await leave(hannah);
+  assert.equal((await hannah.get("/auth/google/back?error=access_denied")).headers.get("location"), "/login?google=stopped");
+  console.error = log;
+});
+
 test("the admin corrects a school, and everyone who has it keeps it", async () => {
   const w = await makeWorld();
   const admin = await signedIn(w, ADMIN_EMAIL);
@@ -1762,7 +1816,7 @@ test("someone who logs out can log in again without loading the page again", asy
   Object.assign(w.env, { TURNSTILE_SITE_KEY: "site", TURNSTILE_SECRET_KEY: "secret" });
   const dana = w.browser();
   const before = (await dana.get("/auth/me")).data;
-  assert.deepEqual(before, { me: null, reason: "signed_out", turnstile: "site" });
+  assert.deepEqual(before, { me: null, reason: "signed_out", turnstile: "site", google: false });
   Object.assign(w.env, { TURNSTILE_SITE_KEY: "", TURNSTILE_SECRET_KEY: "" });
   await dana.signIn("dana@example.com");
   Object.assign(w.env, { TURNSTILE_SITE_KEY: "site", TURNSTILE_SECRET_KEY: "secret" });

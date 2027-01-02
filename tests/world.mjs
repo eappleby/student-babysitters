@@ -40,6 +40,17 @@ const photon = (text) => ({ type: "FeatureCollection", features: PLACES.filter((
       properties: { type: "house", housenumber, street, district: "Brooklyn", city: "New York", state: "New York", postcode, countrycode: "US" } };
   }) });
 
+/**
+ * The way back from Google for whoever picks this address there. location is where the site sent the browser, and
+ * claims is anything Google should say differently. The code holds it all, and the stand-in below reads it.
+ */
+export function backFromGoogle(location, email, claims = {}) {
+  const q = new URL(location).searchParams;
+  const says = { iss: "https://accounts.google.com", aud: q.get("client_id"), exp: Math.floor(Date.now() / 1000) + 3600, nonce: q.get("nonce"), email, email_verified: true, hd: "example.com", ...claims };
+  const code = b64url(JSON.stringify({ says, challenge: q.get("code_challenge"), to: q.get("redirect_uri") }));
+  return new URL(q.get("redirect_uri")).pathname + "?state=" + q.get("state") + "&code=" + code;
+}
+
 // The migrations and the sample families, applied once and copied for each world, which is most of what a test would wait for.
 let prepared = null;
 const open = [];
@@ -115,6 +126,12 @@ export async function makeWorld({ origin = "http://localhost:8788", live = false
   async function outside(input, init = {}) {
     const url = new URL(typeof input === "string" ? input : input.url);
     const headers = new Headers(init.headers || {});
+    if (url.hostname === "oauth2.googleapis.com") {
+      const q = new URLSearchParams(init.body);
+      const { says, challenge, to } = JSON.parse(Buffer.from(q.get("code"), "base64url").toString());
+      const proved = Buffer.from(await sha256(q.get("code_verifier")), "hex").toString("base64url") === challenge;
+      return proved && to === q.get("redirect_uri") && q.get("client_secret") === env.GOOGLE_CLIENT_SECRET ? reply({ id_token: "x." + b64url(JSON.stringify(says)) + ".x" }) : reply({ error: "invalid_grant" }, 400);
+    }
     const body = init.body ? JSON.parse(init.body) : {};
     if (url.hostname === "api.cloudmailin.com") {
       const hash = (String(body.html).match(/token_hash=(\w+)/) || [])[1];

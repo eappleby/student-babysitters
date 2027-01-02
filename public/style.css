@@ -226,6 +226,11 @@ form .actions { margin-top: 20px; }
 .hero-card form { margin-top: 28px; }
 .hero.lost > img { object-position: 50% 50%; }
 .hero-card .btn.primary { width: 100%; }
+/* Google's colors for its button. */
+.google { width: 100%; margin-top: 28px; border-color: #747775; color: #1f1f1f; }
+.or { display: flex; align-items: center; gap: 16px; margin-top: 20px; color: var(--ink-2); }
+.or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+.or + form { margin-top: 12px; }
 .hero-card > .btn + .btn { width: 100%; margin-top: 12px; }
 
 .demo-bar .btn { flex: none; white-space: nowrap; }

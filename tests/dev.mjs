@@ -10,13 +10,13 @@
 // when a function, a migration or a test file changes, so that the pages and
 // the database are never of two different days.
 //
-// /dev lists the sample people, signs in as any of them with one click,
+// Google is a page of sample addresses. /dev lists the sample people, signs in as any of them with one click,
 // and shows every email the site has sent, sign-in codes included.
 
 import http from "node:http";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { makeWorld, ROOT, ADMIN_EMAIL } from "./world.mjs";
+import { backFromGoogle, makeWorld, ROOT, ADMIN_EMAIL } from "./world.mjs";
 
 const port = Number(process.argv[2]) || 8788;
 const origin = "http://localhost:" + port;
@@ -38,6 +38,8 @@ for (const key of ["GEOAPIFY_KEY"]) {
 }
 // The bot check runs here only with keys given on the command line, such as Turnstile's own test keys.
 for (const key of ["TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY"]) if (process.env[key]) w.env[key] = process.env[key];
+// Continue with Google leads to a page here that stands in for it.
+Object.assign(w.env, { GOOGLE_CLIENT_ID: "dev", GOOGLE_CLIENT_SECRET: "dev" });
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 async function devPage() {
@@ -53,6 +55,11 @@ async function devPage() {
 async function files(request) {
   const url = new URL(request.url);
   if (url.pathname === "/dev") return devPage();
+  if (url.pathname === "/dev/google") {
+    const people = (await w.db.query("select email from accounts order by created_at")).rows.map((p) => p.email).concat("sam.patel@example.com", "nobody@example.com");
+    return new Response("<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width, initial-scale=1'><title>Stand-in for Google</title><h1>Stand-in for Google</h1><ul>" +
+      people.map((e) => "<li><a href='" + esc(backFromGoogle(url.searchParams.get("to"), e)) + "'>" + esc(e) + "</a></li>").join("") + "</ul></html>", { headers: { "Content-Type": TYPES[".html"] } });
+  }
   if (url.pathname === "/dev/as") {
     const headers = new Headers({ Location: "/" });
     for (const c of w.cookiesFor(String(url.searchParams.get("email") || "").toLowerCase())) headers.append("Set-Cookie", c);
@@ -80,6 +87,7 @@ http.createServer(async (req, res) => {
     // Plain http here, so the cookies drop Secure. On Pages they keep it.
     const cookies = resp.headers.getSetCookie().map((c) => c.replace("; Secure", ""));
     if (cookies.length) headers["set-cookie"] = cookies;
+    if (String(headers.location).startsWith("https://accounts.google.com/")) headers.location = "/dev/google?to=" + encodeURIComponent(headers.location);
     delete headers["strict-transport-security"];
     res.writeHead(resp.status, headers);
     res.end(Buffer.from(await resp.arrayBuffer()));
